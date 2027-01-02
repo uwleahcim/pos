@@ -113,6 +113,10 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Holding a dish back (a dish dragged onto Hold at the foot of the check is left by the next fire, even the
   fire of its own course; once that fire sent other dishes the hold is over; the mark on the dish takes no
   room): `docs/hold.md`
+- The same round again (the last line of the Fire button's menu: the drinks a table or a tab had last come up
+  already picked, one tap more or fewer of any, and go on the check and to the bar at once, each for its seat
+  with its choices and note; earlier rounds are under it, and what is sold out is left out):
+  `docs/round-again.md`
 - Bar tabs (a check with a name and no table, opened with the Tab button; found again under Tabs or by its
   name; on no floor map; given a table when the party sits down, onto that table's check or beside it):
   `docs/bar-tabs.md`

@@ -106,6 +106,14 @@ cooks is counted for that station.
 Each line is a switch, on to start: **Location settings**, on the Printers card, **Number the tickets of
 one send** and **Name the other stations on each ticket** (`GET`/`PUT /settings/tickets`).
 
+**A change, and a dish that only came late.** `CHG` before a dish says that it is a change to one the
+kitchen has. A dish whose choices or note were changed after it was sent prints so, under the `VOID` of the
+one it takes the place of. A dish rung in after its course went is no change: the next round of a tab, one
+more of a dish on the table, a table's entrees after its starters went with **Fire everything**. The cook
+never had it, so it reads like any new dish, on a ticket of its own. (Until January 2027 those said `CHG`
+too, and "CHG  1 x" of a dish the kitchen had two of could be read as one in place of two.) The check says
+"added after fire" under it, for the server. A kitchen screen says CHANGED by the same rule.
+
 **DELIVERY.** An order that is brought to the customer says so on every station's ticket: the head reads
 "delivery" and the line that says how it came in reads "Phone  DELIVERY". No ticket says the address or the
 phone number; they are on the bill, which goes with the bag (`delivery.md`).

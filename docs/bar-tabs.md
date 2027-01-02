@@ -16,7 +16,9 @@ It may stay empty: the tab is then "A tab" until somebody types its name. A tab 
 on it and no name typed leaves nothing behind. It
 is rung in like a table's check: dishes and drinks from the same menu, **Fire** to send a round and stay
 on the tab or to send and leave, discounts, the bill, a split, and **Close**, which asks how it was paid
-(`voids.md`, "Closing a check with money owed"). It is eaten in, so it is taxed as a table's check is.
+(`voids.md`, "Closing a check with money owed"). It is eaten in, so it is taxed as a table's check is. The next
+round is often the last one over: **Same round again**, on the **Fire** button's menu, has it ready
+(`round-again.md`).
 
 What a tab does not have is seats or courses. Where a table's check has its seats, a tab has **Seat at a
 table**, and no dish of a tab says a seat, on its check, where it is split, on its ticket or on a kitchen

@@ -60,7 +60,7 @@ class TicketLine:
     note: str = ""
     seat: int | None = None  # a table's dish: its seat; a to-go order's: the bag it leaves in (`Ticket.bags`)
     void: bool = False
-    changed: bool = False  # modified after the course was fired
+    changed: bool = False  # a change to a dish the kitchen has (`pos.printing.reading.changes_of`)
     header: str | None = None  # the dish this one is part of, when it is a combo's or a lunch special's choice
     allergy: str = ""  # the allergy told for this dish's seat ("Peanuts - no MSG"), printed under the dish
     # where it is cooked, of the stations this ticket is for: for a screen (the pass); the paper does not print it

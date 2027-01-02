@@ -128,6 +128,9 @@ screen says, while the customer is still on the call:
 Nothing is sent to the kitchen by Same again: the dishes are on the check like any others, to change, take
 off, pay and send. A dish that was voided on the past order is not had again.
 
+The drinks a table or a tab had a while ago are had again on its own check, with **Same round again**
+(`round-again.md`).
+
 ## On the order
 
 A to-go order whose number has a note shows it in a slim strip under the app bar, `Customer note: no MSG,
