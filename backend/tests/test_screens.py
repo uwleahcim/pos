@@ -446,8 +446,8 @@ def test_the_screens_keys_and_the_staff_s_tokens_are_made_with_different_keys_fr
     answer = hub.c.get("/screens", headers={**key(made), "authorization": f"Bearer {made['token']}"})
     assert (answer.status_code, answer.json()["detail"]["error"]) == (401, "sign_in")
     # the other hub of the location, with the same secret, takes the same key; another location's does not
-    assert ScreenKeys("the location's secret").read(made["token"]) is not None
-    assert ScreenKeys("another location").read(made["token"]) is None
+    assert ScreenKeys("the location's secret", clock=hub.clock).read(made["token"]) is not None
+    assert ScreenKeys("another location", clock=hub.clock).read(made["token"]) is None
     assert ScreenKeys("the location's secret").kept is True
 
 

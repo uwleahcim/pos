@@ -140,8 +140,12 @@ class Rig:
         async def resolve(name: str) -> list[str]:
             return self.dns.get(name, [PUBLIC])
 
-        self.wayin = WayIn(self.door_dir, None, client=httpx.AsyncClient(transport=self.world), resolve=resolve)
-        store = OpStore(physical=lambda: int(self.now * 1000))
+        def clock() -> int:
+            return int(self.now * 1000)
+
+        street = httpx.AsyncClient(transport=self.world)
+        self.wayin = WayIn(self.door_dir, None, client=street, resolve=resolve, now=clock)
+        store = OpStore(physical=clock)
         self.keys = hub_keys()
         self.app = create_app(
             store,
@@ -177,6 +181,7 @@ class Rig:
             twilio=self.door_dir / TWILIO_FILE,
             knocks=self.door_dir / KNOCK_FILE,
             client=inside,
+            now=clock,
         )
         if door:
             self.world.door = httpx.ASGITransport(app=self.the_door)
