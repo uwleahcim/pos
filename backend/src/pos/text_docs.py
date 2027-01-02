@@ -41,6 +41,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from xml.parsers import expat
 
+from .localtime import clock_words
 from .words import one_line
 
 SHEET, WORDS = "sheet", "words"
@@ -271,8 +272,9 @@ def _number(raw: str, shape: tuple[str, int, bool, bool], early: bool) -> str:
         at = _EPOCH + timedelta(days=value + (1462 if early else 0))
         at += timedelta(microseconds=500_000)  # to the nearest second, not the one before
         if kind == "time" or (kind == "both" and value < 1):
-            return f"{at:%H:%M}"
-        return f"{at:%Y-%m-%d %H:%M}" if kind == "both" and value % 1 else f"{at:%Y-%m-%d}"
+            return clock_words(at)
+        day = f"{at:%b} {at.day}, {at.year}"
+        return f"{day}, {clock_words(at)}" if kind == "both" and value % 1 else day
     if kind == "percent":
         return f"{value * 100:.{places}f}%"
     if kind == "number":

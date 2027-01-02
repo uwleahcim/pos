@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/hub_keys.dart';
 import 'package:pos_app/screens/hub_keys_screen.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 
 import 'hub.dart';
 import 'hub_keys_test.dart' show clipboard, pumpKeys, tapKey, textOf;

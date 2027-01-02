@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/delivery_fee.dart';
 import 'package:pos_app/screens/live_drive_dialog.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
@@ -228,7 +229,7 @@ void main() {
         {'address': elm},
       ]);
       expect(key('fee-lookup-now'), findsNothing);
-      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
+      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 1 h before its time.');
       await stop(tester);
     });
 
@@ -469,14 +470,20 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('a hub with no Google Maps key says so, and keeps the switch for the day it has one', (tester) async {
+    testWidgets('a hub with no key for the roads says so, and keeps the switch for the day it has one', (tester) async {
       final t = await pumpLocation(tester, live: {...Hub.liveOff, 'traffic': false});
       await tapKey(tester, 'live-traffic');
-      expect(said(tester, 'live-says'), startsWith('This hub has no Google Maps key yet'));
+      expect(
+        said(tester, 'live-says'),
+        startsWith('This hub has no map service yet that it can ask about the roads right now'),
+      );
       await tapKey(tester, 'live-enabled');
       await tapKey(tester, 'live-save');
       expect((t.hub.liveDrive?['enabled'], t.hub.liveDrive?['live']), (true, false));
-      expect(rowWords(tester), startsWith('On, but not used yet. This hub has no Google Maps key yet'));
+      expect(
+        rowWords(tester),
+        startsWith('On, but not used yet. This hub has no map service yet that it can ask about the roads'),
+      );
       await stop(tester);
     });
 
@@ -515,7 +522,7 @@ void main() {
 
     testWidgets('a hub older than live traffic says so, and the row opens nothing', (tester) async {
       await pumpLocation(tester);
-      expect(rowWords(tester), 'The hub has not answered about live traffic (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than live traffic: update it (sudo hubctl update)');
       expect(tester.widget<ListTile>(key('live-traffic')).onTap, isNull);
       await stop(tester);
     });

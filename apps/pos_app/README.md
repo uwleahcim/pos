@@ -21,7 +21,7 @@ folder and `android/local.properties`. They are ignored and must stay out of git
 iOS signing team on purpose, so Xcode has no reason to rewrite it. If a pull is still refused over a generated
 file, run `git checkout -- <the paths it lists>` from the repository root and pull again.
 
-On first start the app asks for a device name and the backend addresses. The name box starts with the
+On first start the app asks for a device name and the hub addresses. The name box starts with the
 device's own name, and the hubs found on the network are shown over the address box and written into it
 (`docs/finding-hubs.md`); both can be typed by hand. The addresses go hub first and cloud after, one per
 line, for example `http://10.27.1.81:8000`. The app talks to the first address that answers and moves down
@@ -241,9 +241,11 @@ what a change to a screen must not undo:
   screen listens to `api.live.changes` and reads through a `Paced` reader, which never has two reads out at
   a time and turns a burst of changes into one read now and one after. The old two-second timer stays, as
   the fallback: `SafetyPoll.due()` is true on every tick while the feed is not live (an older hub, a feed
-  that dropped, a test that never started it) and on every fifteenth while it is. A new screen that shows
-  something another terminal can change does the same three things; the status sheet says which way the
-  screen is being updated.
+  that dropped, a test that never started it) and on every fifteenth while it is. A read that came to nothing
+  is asked again at the next tick, for which the screen says so (`SafetyPoll.missed()`, first thing in its
+  `catch`). A new screen that shows something another terminal can change does the same four things
+  (`test/screens_shape_test.dart` looks for the last); the status sheet says which way the screen is being
+  updated.
 - A widget that moves by `setState` on every frame (the menu's trays) hands its children the same widget
   objects from frame to frame (`_tilesOf` in `screens/menu/tiles.dart`), so only what moves is built again.
   `test/menu_frames_test.dart` counts the rebuilds.
@@ -273,7 +275,9 @@ Under it, What went wrong lists what the app could not do on this device and wen
 A place the hub could not fill says so in its middle with Try again under the words (`MiddleWords`, the
 words from `notRead` in `lib/screens/not_read.dart`; `docs/one-look.md`, "A place the hub could not fill").
 A new screen that reads from the hub starts from the `...Held` getter where there is one, shows
-`ExpressiveLoadingIndicator` while nothing is read, and says a failed read this way.
+`ExpressiveLoadingIndicator` while nothing is read, and says a failed read this way. A page that is read by hand has
+its bar from `readBar` (`lib/screens/read_bar.dart`): with something read before, the page stays up and the bar says
+why it could not be read again.
 
 ## Android tablets and phones
 
@@ -447,8 +451,6 @@ Layout:
   once after the change feed said it changed, and now and then while nobody can say, never oftener; nothing
   answers and the screen keeps what it showed. The seven things the home screen keeps beside its checks go
   by it (`screens/orders/reads.dart`); `test/stale_read_test.dart` moves its clock.
-- `lib/side_by_side.dart` reads a page's many answers side by side, six on their way at a time
-  (`sideBySide`): the Location page, which asks the hub about some forty things.
 - `lib/screens/between_the_sides.dart` keeps every screen clear of what a phone's camera and round corners
   take at its sides when it is held sideways (`BetweenTheSides`, `docs/window-size.md`).
 - `lib/screens/check_list.dart` the check's rows as a list arranged by hand: a held dish lifts into a stack,

@@ -3,18 +3,29 @@ part of '../menu_panel.dart';
 /// The choices on a dish as chips, group by group: a tap picks one, the kitchen's words mark one ("No
 /// peanuts"), and a chosen choice that is a dish shows the questions its defaults leave open in a block right
 /// under it. A hold on a choice that is a dish opens that dish's own sheet, with every choice on it and a note
-/// to the kitchen, as a hold on its menu tile would. The item sheet and a dish's own sheet share it, so a dish
-/// inside a dish reads the same at every level.
+/// to the kitchen, as a hold on its menu tile would; a hold on any other choice opens its 86 box. The item sheet
+/// and a dish's own sheet share it, so a dish inside a dish reads the same at every level.
 class ChoicesEditor extends StatefulWidget {
   const ChoicesEditor({
     super.key,
+    required this.api,
     required this.groups,
     required this.choices,
     required this.onChanged,
+    required this.onMarked,
     this.kitchenNotes = const [],
+    this.by,
   });
 
+  final PosApi api;
   final List<GroupDetail> groups;
+
+  /// Who is at the screen, by name: the 86 board says who marked what is held here.
+  final String? by;
+
+  /// Told when something held here was marked sold out or brought back ([EightySixDialog.onMarked]): whoever gave
+  /// [groups] gives them again as they stand now ([marked]).
+  final ValueChanged<Map<String, bool>> onMarked;
 
   /// The location's one-tap notes, for the sheet of a dish opened from here.
   final List<String> kitchenNotes;
@@ -30,55 +41,46 @@ class ChoicesEditor extends StatefulWidget {
 class _ChoicesEditorState extends State<ChoicesEditor> {
   String? _armed; // No, Extra, On the side or Light, waiting for the choice it is about
 
+  // the menus as they were read last: what a hold can mark. Looked up once, so that the words under the buttons are
+  // the same for as long as the sheet is up
+  late final _menus = widget.api.menusHeld()?.$2;
+
   /// A tap on a choice, on the dish or on a chosen dish one level down ([choices] is that level's).
   void _toggle(Choices choices, GroupDetail group, OptionDetail option) {
     setState(() {
-      final current = choices.selections[group.groupId] ?? [];
-      final chosen = current.contains(option.optionId);
       final armed = _armed;
       _armed = null;
-      if (armed != null) {
-        // "No peanuts": the word goes on this choice, which has to be on the line for it to mean anything.
-        // The same word again takes it off and leaves the plain choice.
-        // a full group takes no new choice, and a "no" in it cannot turn back into one more
-        final full = !group.single && !choices.room(group) && (!chosen || choices.prefixes[option.optionId] == 'no');
-        if (!full) {
-          if (choices.prefixes[option.optionId] == armed) {
-            choices.prefixes.remove(option.optionId);
-          } else {
-            choices.prefixes[option.optionId] = armed;
-          }
-          if (!chosen) {
-            choices.selections[group.groupId] = group.single ? [option.optionId] : [...current, option.optionId];
-          }
-        }
-      } else if (group.single) {
-        choices.selections[group.groupId] = chosen && !group.required ? [] : [option.optionId];
-      } else if (chosen && group.allowQuantity) {
-        // several of the same choice: a tap on a chosen one adds another; its minus takes one off
-        choices.addOne(group, option);
-      } else if (chosen) {
-        choices.selections[group.groupId] = [...current]..remove(option.optionId);
-      } else if (choices.room(group)) {
-        choices.selections[group.groupId] = [...current, option.optionId];
-      }
-      // a word or a count only means something on a choice that is on the line
-      choices.settle(group);
-      final kept = choices.selections[group.groupId] ?? const <String>[];
-      // a dish chosen as a choice comes with its own defaults; what they leave open is asked right under it
-      if (option.groups.isNotEmpty && kept.contains(option.optionId) && !choices.nested.containsKey(option.optionId)) {
-        fillDefaults(option.groups, choices.inside(option.optionId));
+      if (armed == null) {
+        choices.tap(group, option);
+      } else {
+        choices.mark(group, option, armed);
       }
     });
     widget.onChanged();
   }
 
+  /// What a hold on a choice opens: the sheet of a dish that can be sold, else the 86 box where there is one to open.
+  VoidCallback? _hold(Choices choices, GroupDetail group, OptionDetail option) {
+    if (option.isDish && option.available) return () => _openDish(choices, group, option);
+    return (_menus?.marks(option) ?? false) ? () => _eightySix(option) : null;
+  }
+
+  Future<void> _eightySix(OptionDetail option) =>
+      eightySixChoice(context, widget.api, option, by: widget.by, onMarked: widget.onMarked);
+
   /// A hold on a choice that is a dish: its own sheet. Done takes the choices made there and chooses the dish.
   Future<void> _openDish(Choices choices, GroupDetail group, OptionDetail option) async {
     final inside = await showDialog<Choices>(
       context: context,
-      builder: (_) =>
-          DishChoicesSheet(option: option, initial: choices.nested[option.optionId], kitchenNotes: widget.kitchenNotes),
+      builder: (_) => DishChoicesSheet(
+        api: widget.api,
+        option: option,
+        initial: choices.nested[option.optionId],
+        kitchenNotes: widget.kitchenNotes,
+        by: widget.by,
+        onMarked: widget.onMarked,
+        onEightySix: (_menus?.marks(option) ?? false) ? () => _eightySix(option) : null,
+      ),
     );
     if (inside == null || !mounted) return;
     setState(() {
@@ -107,17 +109,22 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
 
   /// One fewer of a choice in a group that takes several: the minus on its chip.
   void _removeOne(Choices choices, GroupDetail group, OptionDetail option) {
-    setState(() {
-      choices.removeOne(group, option.optionId);
-      choices.settle(group);
-    });
+    setState(() => choices.removeOne(group, option.optionId));
     widget.onChanged();
   }
 
-  /// The dish behind a choice was changed: a choice on it differs from its defaults, or it carries a note.
+  /// Whether there is a minus on [o]: on what the group takes several of, once it is on the line. Not on what the dish
+  /// comes with and has been left off: there is no fewer than none, and a tap brings it back.
+  bool _hasFewer(Choices choices, GroupDetail g, OptionDetail o) =>
+      g.allowQuantity &&
+      choices.picked(g.groupId, o.optionId) &&
+      !(o.isDefault && choices.prefixes[o.optionId] == 'no');
+
+  /// The dish behind a choice was changed: a choice on it differs from its defaults, or it carries a note. Not one
+  /// that was left off: nothing on it goes anywhere.
   bool _changed(Choices choices, OptionDetail o) {
     final inside = choices.nested[o.optionId];
-    if (inside == null) return false;
+    if (inside == null || choices.prefixes[o.optionId] == 'no') return false;
     return (inside.notes?.isNotEmpty ?? false) || pickedModifiers(o.groups, inside).isNotEmpty;
   }
 
@@ -137,7 +144,7 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
         g.minSelect > 1
             ? '${g.name} (${choices.taken(g.groupId)}/${g.minSelect})'
             : (g.required ? '${g.name} (required)' : g.name),
-        style: theme.textTheme.titleSmall?.copyWith(color: g.required ? scheme.primary : scheme.onSurface),
+        style: theme.textTheme.titleSmall,
       ),
       if (g.allowQuantity)
         Text(
@@ -153,21 +160,23 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
               groupLabel: g.name,
               name: _optionLabel(choices, o),
               priceLabel: _optionPrice(choices, g, o),
-              available: o.available,
+              // (a choice left off is as good as one there is: "No brown rice" asks the kitchen for nothing)
+              available: o.available || choices.prefixes[o.optionId] == 'no',
               selected: choices.picked(g.groupId, o.optionId),
+              // one that ran out since it was picked is turned by a tap as well: it comes off
+              counts: g.allowQuantity && o.available,
+              taps: o.available || _armed == 'no' || (_armed == null && choices.picked(g.groupId, o.optionId)),
               dish: o.isDish,
               changed: o.isDish && _changed(choices, o),
               onTap: () => _toggle(choices, g, o),
-              onLongPress: o.isDish ? () => _openDish(choices, g, o) : null,
-              onRemove: g.allowQuantity && o.available && choices.picked(g.groupId, o.optionId)
-                  ? () => _removeOne(choices, g, o)
-                  : null,
+              onLongPress: _hold(choices, g, o),
+              onRemove: _hasFewer(choices, g, o) ? () => _removeOne(choices, g, o) : null,
             ),
         ],
       ),
       const SizedBox(height: 14),
-      for (final o in g.options)
-        if (choices.picked(g.groupId, o.optionId) && openGroups(o).isNotEmpty)
+      for (final (o, _) in choices.dishes([g]))
+        if (openGroups(o).isNotEmpty)
           Container(
             key: ValueKey('inside:${o.optionId}'),
             margin: const EdgeInsets.only(bottom: 14),
@@ -193,13 +202,15 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // (close enough together that a phone has the four on one row)
         Wrap(
-          spacing: 8,
+          spacing: 6,
           runSpacing: 6,
           children: [
             for (final MapEntry(key: code, value: word) in instructions.entries)
               ChoiceChip(
                 key: ValueKey('instruction:$code'),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                 label: Text(word),
                 selected: _armed == code,
                 onSelected: (on) => setState(() => _armed = on ? code : null),
@@ -208,9 +219,11 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
         ),
         const SizedBox(height: 4),
         Text(
-          _armed == null
-              ? 'To mark a choice, tap a word and then the choice. Hold a dish to open it.'
-              : 'Now tap the choice to mark “${instructions[_armed]}”.',
+          _armed != null
+              ? 'Now tap the choice to mark “${instructions[_armed]}”.'
+              : (_menus?.choices.isNotEmpty ?? false)
+              ? 'To mark a choice, tap a word and then the choice. Hold a choice to 86 it, or a dish to open it.'
+              : 'To mark a choice, tap a word and then the choice. Hold a dish to open it.',
           style: theme.textTheme.bodySmall?.copyWith(color: _armed == null ? scheme.onSurfaceVariant : scheme.primary),
         ),
       ],
@@ -231,12 +244,59 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
   }
 }
 
+/// A sheet that is up while another screen marks something sold out, or brings it back: it hears of it as the menu
+/// behind it does, and its sizes and choices stand as they are then. (What is held on the sheet itself it is told by
+/// the 86 box, [EightySixDialog.onMarked].)
+mixin _HearsMarks<S extends StatefulWidget> on State<S> {
+  PosApi get _hub;
+
+  /// Has the sheet as it stands now that of what it asks some can be sold and some cannot ([onSale], by the id of a
+  /// size or a choice).
+  void _stand(Map<String, bool> onSale);
+
+  late final StreamSubscription<LiveChange> _live;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = _hub.live.changes.listen((change) {
+      if (change.menu) unawaited(_hear());
+    });
+  }
+
+  Future<void> _hear() async {
+    try {
+      final (_, menus) = await _hub.menus();
+      if (mounted) _stand(menus.onSale);
+    } on ApiException {
+      // nothing answers, and no menu is saved: the hub says it when the dish goes on the check
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_live.cancel());
+    super.dispose();
+  }
+}
+
 /// A dish chosen as a choice on another dish, opened on its own by a hold: every choice on it, as its own
 /// sheet shows them, and a note to the kitchen that prints with it. Done hands the choices back, and the dish
-/// is chosen with them; Cancel changes nothing.
+/// is chosen with them; Cancel changes nothing. What Done still waits for stands over it, in view, as at the
+/// foot of the dish's own sheet.
 class DishChoicesSheet extends StatefulWidget {
-  const DishChoicesSheet({super.key, required this.option, this.initial, this.kitchenNotes = const []});
+  const DishChoicesSheet({
+    super.key,
+    required this.api,
+    required this.option,
+    this.initial,
+    this.kitchenNotes = const [],
+    this.by,
+    this.onMarked,
+    this.onEightySix,
+  });
 
+  final PosApi api;
   final OptionDetail option;
 
   /// The choices already on the dish, when it was chosen before.
@@ -245,13 +305,36 @@ class DishChoicesSheet extends StatefulWidget {
   /// The location's one-tap notes: the buttons over this dish's note.
   final List<String> kitchenNotes;
 
+  /// Who is at the screen, and who is told what was marked here: see [ChoicesEditor].
+  final String? by;
+  final ValueChanged<Map<String, bool>>? onMarked;
+
+  /// 86 the dish itself, as its own sheet does ([ItemSheet.onEightySix]).
+  final VoidCallback? onEightySix;
+
   @override
   State<DishChoicesSheet> createState() => _DishChoicesSheetState();
 }
 
-class _DishChoicesSheetState extends State<DishChoicesSheet> {
+class _DishChoicesSheetState extends State<DishChoicesSheet> with _HearsMarks {
+  @override
+  PosApi get _hub => widget.api;
+
+  late List<GroupDetail> _groups = widget.option.groups;
   late final Choices _choices = _start();
   late final _note = TextEditingController(text: widget.initial?.notes ?? '');
+
+  /// Whether something may be missing while this is open: only then is there room for the words that say what.
+  late final bool _mayWait = _canWait(widget.option.groups, _choices);
+
+  /// A question with one answer that has it keeps it: another choice takes its place, and none takes it back.
+  static bool _canWait(List<GroupDetail> groups, Choices choices) => groups.any(
+    (g) =>
+        g.required && (!g.single || choices.units(g.groupId) < g.minSelect) ||
+        g.options.any(
+          (o) => o.groups.isNotEmpty && _canWait(o.groups, choices.nested[o.optionId] ?? defaultChoices(o.groups)),
+        ),
+  );
 
   /// The choices as they stand, or the dish's defaults when it has not been chosen yet.
   Choices _start() {
@@ -259,6 +342,9 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
     if (initial != null && initial.selections.isNotEmpty) return initial.copyChoices();
     return defaultChoices(widget.option.groups)..notes = initial?.notes;
   }
+
+  @override
+  void _stand(Map<String, bool> onSale) => setState(() => _groups = marked(_groups, onSale));
 
   @override
   void dispose() {
@@ -269,40 +355,47 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
   @override
   Widget build(BuildContext context) {
     final option = widget.option;
+    final missing = choicesWrong(_groups, _choices);
+    final all = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ChoicesEditor(
+          api: widget.api,
+          groups: _groups,
+          choices: _choices,
+          kitchenNotes: widget.kitchenNotes,
+          by: widget.by,
+          onChanged: () => setState(() {}),
+          onMarked: (marks) {
+            if (mounted) _stand(marks);
+            widget.onMarked?.call(marks);
+          },
+        ),
+        KitchenNoteChips(notes: widget.kitchenNotes, controller: _note),
+        TextField(key: const ValueKey('dish-note'), controller: _note, decoration: _kitchenNote),
+      ],
+    );
     return AlertDialog(
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text(option.name),
       content: SizedBox(
         width: 490,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ChoicesEditor(
-                groups: option.groups,
-                choices: _choices,
-                kitchenNotes: widget.kitchenNotes,
-                onChanged: () => setState(() {}),
-              ),
-              KitchenNoteChips(notes: widget.kitchenNotes, controller: _note),
-              TextField(
-                key: const ValueKey('dish-note'),
-                controller: _note,
-                decoration: const InputDecoration(
-                  labelText: 'Note to the kitchen',
-                  prefixIcon: Icon(Icons.edit_note_outlined),
-                  isDense: true,
+        child: _mayWait
+            ? FootInView(
+                foot: SizedBox(
+                  height: linesTall(context, 2, _WaitsFor.styleOf(context)),
+                  child: _WaitsFor(missing, saidKey: const ValueKey('dish-waits-for')),
                 ),
-              ),
-            ],
-          ),
-        ),
+                child: all,
+              )
+            : SingleChildScrollView(child: all),
       ),
       actions: [
+        if (widget.onEightySix != null) _EightySixButton(option.name, widget.onEightySix!),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
-          onPressed: choicesComplete(option.groups, _choices)
+          onPressed: missing.isEmpty
               ? () {
                   final note = _note.text.trim();
                   Navigator.of(context).pop(_choices..notes = note.isEmpty ? null : note);
@@ -314,6 +407,15 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
     );
   }
 }
+
+/// The box a dish's note to the kitchen is typed in. (Its label stands on its edge from the start: in the box, beside
+/// the pencil, it is cut on a small phone.)
+const _kitchenNote = InputDecoration(
+  labelText: 'Note to the kitchen',
+  floatingLabelBehavior: FloatingLabelBehavior.always,
+  prefixIcon: Icon(Icons.edit_note_outlined),
+  isDense: true,
+);
 
 /// The location's one-tap notes to the kitchen (docs/kitchen-notes.md), a button each, over the box a dish's
 /// note is typed in. A tap puts the words in the note, after what is there; another tap takes them out. What

@@ -1,8 +1,10 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/sales_report.dart' show Change;
 import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/report_cards.dart';
+import 'package:pos_app/screens/span_report.dart' show pairedBars;
 import 'package:pos_app/screens/theme.dart';
 
 /// What every report is built of (docs/reports-look.md): the page of cards in one column or two, what
@@ -59,7 +61,7 @@ Container _tagBox(WidgetTester tester) =>
 Color? _tagGround(WidgetTester tester) => (_tagBox(tester).decoration! as BoxDecoration).color;
 
 Color? _tagInk(WidgetTester tester) =>
-    tester.widget<Text>(find.descendant(of: find.byType(ChangeTag), matching: find.byType(Text))).style?.color;
+    tester.widget<Text>(find.descendant(of: find.byType(ChangeTag), matching: find.bySubtype<Text>())).style?.color;
 
 const Change _up = (words: 'up 12%', up: true), _down = (words: 'down 2%', up: false);
 
@@ -67,6 +69,24 @@ Container _tileBox(WidgetTester tester, String name) =>
     tester.widget<Container>(find.descendant(of: find.byKey(ValueKey(name)), matching: find.byType(Container)).first);
 
 Text _words(WidgetTester tester, String words) => tester.widget<Text>(find.text(words));
+
+/// The words of [said] that go on in the next line, in the middle.
+List<String> _brokenIn(WidgetTester tester, String said) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(of: find.text(said), matching: find.byType(RichText)),
+  );
+  return [
+    for (final word in RegExp(r'\S+').allMatches(said))
+      if ({
+            for (final box in paragraph.getBoxesForSelection(
+              TextSelection(baseOffset: word.start, extentOffset: word.end),
+            ))
+              box.top.round(),
+          }.length >
+          1)
+        word[0]!,
+  ];
+}
 
 /// The sizes of the type as the screen has them.
 TextTheme _type(WidgetTester tester) => Theme.of(tester.element(find.byType(Scaffold))).textTheme;
@@ -188,6 +208,35 @@ void main() {
       }
     });
 
+    testWidgets('a page whose days can leave its second column empty stays as wide as what stands over it', (
+      tester,
+    ) async {
+      Widget over({required bool quiet}) => Column(
+        children: [
+          const ReportTop(
+            child: SizedBox(key: ValueKey('top'), height: 40, width: double.infinity),
+          ),
+          Expanded(
+            child: ReportPage(
+              listKey: const ValueKey('list'),
+              columns: true,
+              first: [_card('a')],
+              second: [if (!quiet) _card('c')],
+            ),
+          ),
+        ],
+      );
+      for (final size in const [Size(390, 844), Size(1180, 820), Size(1920, 1080)]) {
+        for (final quiet in [false, true]) {
+          await _show(tester, over(quiet: quiet), size: size);
+          final top = _at(tester, 'top'), list = _at(tester, 'list');
+          expect((list.left, list.right), (top.left, top.right), reason: '$size, a day with nothing: $quiet');
+        }
+        // one column of cards over the whole of it: no gap where the second column would be
+        expect(_at(tester, 'a').width, _at(tester, 'list').width - 24, reason: '$size');
+      }
+    });
+
     testWidgets('the bars on a page grow in once, as it opens', (tester) async {
       tester.view
         ..devicePixelRatio = 1
@@ -223,7 +272,7 @@ void main() {
       expect(_words(tester, r'$53.00').style?.fontSize, _type(tester).titleLarge?.fontSize);
       expect(tester.getRect(find.text(r'$53.00')).right, tester.getRect(find.byType(ReportHeading)).right);
       await _show(tester, const ReportCard(children: [ReportHeading('Still open')]));
-      expect(find.descendant(of: find.byType(ReportHeading), matching: find.byType(Text)), findsOneWidget);
+      expect(find.descendant(of: find.byType(ReportHeading), matching: find.bySubtype<Text>()), findsOneWidget);
     });
 
     testWidgets('a note stands before the total, in quieter words', (tester) async {
@@ -240,7 +289,32 @@ void main() {
       expect(_words(tester, '2 dishes').style!.fontSize!, lessThan(_words(tester, r'$53.00').style!.fontSize!));
     });
 
-    testWidgets('a long total on a small phone is written smaller: it leaves its name a quarter of the line', (
+    testWidgets('a total that leaves its name no room stands under it: no word of a name is broken in two', (
+      tester,
+    ) async {
+      const name = 'Comps and discounts', sum = r'$1,234.00';
+      for (final (wide, under) in [(800.0, false), (560.0, false), (390.0, true), (320.0, true)]) {
+        await _show(
+          tester,
+          const ReportCard(
+            children: [ReportHeading(name, total: sum, note: '25 dishes')],
+          ),
+          size: Size(wide, 844),
+        );
+        expect(tester.takeException(), isNull);
+        final line = tester.getRect(find.byType(ReportHeading));
+        final said = tester.getRect(find.text(name)), total = tester.getRect(find.text(sum));
+        expect(total.top >= said.bottom, under, reason: '$wide');
+        // it stands at the right end either way, with its note before it
+        expect(total.right, moreOrLessEquals(line.right, epsilon: 0.01), reason: '$wide');
+        expect(tester.getRect(find.text('25 dishes')).right, lessThan(total.left), reason: '$wide');
+        expect(_brokenIn(tester, name), isEmpty, reason: '$wide');
+        // (no taller than the name on two lines with the total beside it)
+        expect(line.height, lessThanOrEqualTo(4 * _type(tester).titleLarge!.fontSize! * 1.5), reason: '$wide');
+      }
+    });
+
+    testWidgets('a total wider than a small phone is written smaller, whole, and its name keeps a line of its own', (
       tester,
     ) async {
       await _show(
@@ -250,12 +324,90 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       final line = tester.getRect(find.byType(ReportHeading));
-      final total = tester.getRect(find.byType(FittedBox));
-      expect(total.width, lessThanOrEqualTo(line.width * 0.75 + 0.01));
-      expect(total.right, line.right);
-      expect(tester.getRect(find.text('Money taken')).width, greaterThanOrEqualTo(line.width * 0.25 - 0.01));
-      // the whole of it is drawn, smaller: nothing of the figure is cut
-      expect(tester.getRect(find.text(r'$1,234,567,890.00')).width, lessThanOrEqualTo(total.width + 0.01));
+      final name = tester.getRect(find.text('Money taken')), total = tester.getRect(find.text(r'$1,234,567,890.00'));
+      expect(total.top, greaterThanOrEqualTo(name.bottom));
+      expect(total.left, greaterThanOrEqualTo(line.left - 0.01));
+      expect(total.right, moreOrLessEquals(line.right, epsilon: 0.01));
+      expect(_brokenIn(tester, 'Money taken'), isEmpty);
+    });
+
+    testWidgets('a name of two words stands on two lines before its total goes under it', (tester) async {
+      await _show(
+        tester,
+        const ReportCard(children: [ReportHeading('Money taken', total: r'$98.00')]),
+        size: const Size(320, 568),
+      );
+      final name = tester.getRect(find.text('Money taken')), total = tester.getRect(find.text(r'$98.00'));
+      expect(total.top, lessThan(name.bottom));
+      expect(total.left, greaterThanOrEqualTo(name.right - 0.01));
+      expect(name.height, greaterThan(total.height * 1.5)); // (two lines of it)
+      expect(_brokenIn(tester, 'Money taken'), isEmpty);
+    });
+
+    testWidgets('on whatever width, its name takes two lines at the most beside what it came to', (tester) async {
+      const name = 'Comps and other discounts', sum = r'$98.00';
+      var beside = 0, under = 0;
+      for (var wide = 320.0; wide <= 860; wide += 6) {
+        await _show(
+          tester,
+          const ReportCard(
+            children: [ReportHeading(name, total: sum, note: '25 dishes')],
+          ),
+          size: Size(wide, 844),
+        );
+        expect(tester.takeException(), isNull, reason: '$wide');
+        expect(_brokenIn(tester, name), isEmpty, reason: '$wide');
+        if (tester.getRect(find.text(sum)).top >= tester.getRect(find.text(name)).bottom) {
+          under++;
+          continue;
+        }
+        beside++;
+        final drawn = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text(name), matching: find.byType(RichText)),
+        );
+        final boxes = drawn.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: name.length));
+        expect({for (final box in boxes) box.top.round()}.length, lessThanOrEqualTo(2), reason: '$wide');
+      }
+      expect(beside, greaterThan(10)); // (some of each)
+      expect(under, greaterThan(10));
+    });
+  });
+
+  group('the rows with bars', () {
+    testWidgets('the names before the bars are whole where there is room, and never leave a bar none', (tester) async {
+      var beside = 0, under = 0;
+      for (var wide = 300.0; wide <= 480; wide += 12) {
+        await _show(
+          tester,
+          ReportCard(
+            children: [
+              Builder(
+                builder: (context) => Column(
+                  children: pairedBars(context, const [
+                    (key: 'wed', label: 'Wed, Nov 11', now: '12345.67', before: '9876.50'),
+                    (key: 'thu', label: 'Thu, Nov 5', now: '98.00', before: '0.00'),
+                  ], labelWidth: 92),
+                ),
+              ),
+            ],
+          ),
+          size: Size(wide, 844),
+        );
+        expect(tester.takeException(), isNull, reason: '$wide');
+        final bars = [for (var i = 0; i < 4; i++) tester.getRect(find.byType(MeterBar).at(i))];
+        expect({for (final bar in bars) (bar.left, bar.right)}, hasLength(1), reason: '$wide: under each other');
+        expect(bars.first.width, greaterThanOrEqualTo(24), reason: '$wide');
+        for (final sum in [r'$12,345.67', r'$9,876.50', r'$98.00']) {
+          expect(_brokenIn(tester, sum), isEmpty, reason: '$wide');
+          expect(tester.getRect(find.text(sum)).left, greaterThanOrEqualTo(bars.first.right - 0.01), reason: '$wide');
+        }
+        expect(_brokenIn(tester, 'Wed, Nov 11'), isEmpty, reason: '$wide: no word of it is broken');
+        final name = tester.getRect(find.text('Wed, Nov 11'));
+        expect(name.right, lessThanOrEqualTo(bars.first.left - 7.99), reason: '$wide');
+        name.height > 24 ? under++ : beside++;
+      }
+      expect(beside, greaterThan(5)); // (some of each)
+      expect(under, greaterThan(1));
     });
   });
 
@@ -443,7 +595,7 @@ void main() {
       await _show(tester, five());
       List<String?> read(String name) => [
         for (final text in tester.widgetList<Text>(
-          find.descendant(of: find.byKey(ValueKey(name)), matching: find.byType(Text)),
+          find.descendant(of: find.byKey(ValueKey(name)), matching: find.bySubtype<Text>()),
         ))
           text.data,
       ];

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/screens/expressive.dart';
 import 'package:pos_app/setting_search.dart';
 import 'package:pos_app/text_files.dart';
 import 'package:pos_app/texts.dart';
@@ -170,12 +172,15 @@ void main() {
         endsMs: to?.millisecondsSinceEpoch,
         allDay: allDay,
       );
-      expect(inviteWhen(invite(DateTime(2026, 11, 16, 18), DateTime(2026, 11, 16, 21)), now), 'today, 18:00 to 21:00');
-      expect(inviteWhen(invite(DateTime(2026, 11, 16, 18)), now), 'today, 18:00');
+      expect(
+        inviteWhen(invite(DateTime(2026, 11, 16, 18), DateTime(2026, 11, 16, 21)), now),
+        'today, 6:00 PM to 9:00 PM',
+      );
+      expect(inviteWhen(invite(DateTime(2026, 11, 16, 18)), now), 'today, 6:00 PM');
       expect(inviteWhen(const TextCard(what: 'invite'), now), '');
       // one that ends another day says when it starts and leaves the rest to its words
       final late = inviteWhen(invite(DateTime(2026, 11, 16, 22), DateTime(2026, 11, 17, 1)), now);
-      expect(late, 'today, 22:00');
+      expect(late, 'today, 10:00 PM');
       final whole = inviteWhen(invite(DateTime(2026, 11, 16), DateTime(2026, 11, 17), true), now);
       expect(whole, 'today');
     });
@@ -563,7 +568,7 @@ void main() {
       final card = key('text-invite:t1/0');
       for (final words in [
         'Rehearsal dinner, 40 guests',
-        'today, 18:00 to 21:00',
+        'today, 6:00 PM to 9:00 PM',
         'China Sky, Winchester',
         'Private room.',
       ]) {
@@ -601,6 +606,7 @@ void main() {
     testWidgets("a PDF shows its first page, and a tap its pages, each large at a tap", (tester) async {
       final (t, _) = await pumpTexts(
         tester,
+        size: const Size(390, 844),
         hub: carrying(
           ['application/pdf'],
           words: 'Our catering order',
@@ -620,17 +626,57 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(key('text-pages-large'), findsOneWidget);
-      // (a test never gets a picture drawn, so a page has no height here and counts as off the screen)
-      Finder page(int n) => find.byKey(ValueKey('text-page:t1/0/$n'), skipOffstage: false);
-      expect(page(1), findsOneWidget);
-      expect(page(2), findsOneWidget);
+      Finder page(int n) => key('text-page:t1/0/$n');
       expect(t.hub.requests, contains('GET /texts/picture/t1/0?staff_id=s1&as=page&page=2'));
       expect(t.hub.textFileAsks.where((ask) => ask == 'page t1/0').length, 1, reason: 'the first page is kept');
 
-      final second = find.descendant(of: page(2), matching: find.byType(InkWell, skipOffstage: false));
-      tester.widget<InkWell>(second).onTap!();
+      await tester.tap(page(2));
       await tester.pumpAndSettle();
       expect(key('text-picture-large'), findsOneWidget);
+      await stop(tester);
+    });
+
+    // It had 200 while it was read, none while it was made out, and then its own, and what stood under it jumped up and
+    // down.
+    testWidgets('a page has the room of a sheet of paper until it is drawn, and where it cannot be', (tester) async {
+      final (t, _) = await pumpTexts(
+        tester,
+        size: const Size(390, 844),
+        hub: carrying(
+          ['application/pdf'],
+          and: (hub) {
+            hub.textCards['t1/0'] = {'is': 'pages', 'pages': 2, 'more': 0};
+            hub.textMade['t1/0/page'] = dot; // (and none for the second page: the hub cannot read it)
+          },
+        ),
+      );
+      await tapKey(tester, 'text-thread:$pat');
+      final held = t.hub.textMadeHeld = Completer<void>();
+      await tester.tap(key('text-pages:t1/0'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      const lost = 'This page could not be shown. Tap to try again.';
+      void bothAreSheets(String when) {
+        for (final n in [1, 2]) {
+          final Size(:width, :height) = tester.getSize(key('text-page:t1/0/$n'));
+          expect(height, closeTo(width * 11 / 8.5, 0.5), reason: 'page $n $when');
+        }
+      }
+
+      expect(find.byType(ExpressiveLoadingIndicator), findsWidgets);
+      expect(find.text(lost), findsNothing);
+      bothAreSheets('while it is read');
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: key('text-page:t1/0/2'), matching: find.text(lost)), findsOneWidget);
+      bothAreSheets('once it is read'); // (a test never gets a picture drawn: the first is still being made out)
+      t.hub.textMade['t1/0/page/2'] = dot;
+      await tester.tap(key('text-page:t1/0/2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(lost), findsNothing);
+      expect(find.descendant(of: key('text-page:t1/0/2'), matching: find.byType(Image)), findsOneWidget);
+      bothAreSheets('once it is asked for again');
       await stop(tester);
     });
   });
@@ -672,7 +718,7 @@ void main() {
         hub: carrying(['text/vcard'], and: (hub) => hub.textCardRefusals['t1/0'] = (500, '', 'Internal Server Error')),
       );
       await tapKey(tester, 'text-thread:$pat');
-      expect(find.text('A contact. The hub did not answer. Tap to try again.'), findsOneWidget);
+      expect(find.text('A contact. It could not be read. Tap to try again.'), findsOneWidget);
       t.hub.textCardRefusals.clear();
       t.hub.textCards['t1/0'] = contact;
       await tapKey(tester, 'text-file-again:t1/0');

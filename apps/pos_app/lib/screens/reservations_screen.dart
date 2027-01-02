@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../live.dart';
 import '../reservations.dart';
 import '../table_timers.dart' show TimerLevel;
-import '../takeout.dart' show clockTime, dayName;
+import '../takeout.dart' show dayName;
 import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booking_dialog.dart';
@@ -16,10 +17,14 @@ import 'guest_tag_mark.dart';
 import 'guests_picker.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'row_card.dart';
+import 'row_with_button.dart';
 import 'say.dart';
+import 'sheet.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// What the book was left with when a party with a reservation is to sit down: the floor map comes up, and
 /// the next table tapped is theirs.
@@ -92,9 +97,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   // A backend gave the day that is shown. False while a day just picked is asked for: [_book] is then that
   // day with nothing in it, for the days over it and the bar, and nobody knows yet what is booked.
   late bool _given = _book != null;
-  // What the middle says of a day that could not be read (`notRead`), while it was not given. Null while
-  // the hub is asked.
-  String? _notRead;
+  // Why the day could not be read, for the middle to say while it was not given. Null while the hub is asked.
+  Unread? _notRead;
   bool _away = false; // no hub answers: the book is what was last read, or nothing
   String? _refused; // a hub answers and will not give the book: in its words
   bool _older = false; // the hub that answers has no reservations
@@ -156,26 +160,27 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       _armClock();
       _openAsked(book);
     } on ApiException catch (err) {
+      _poll.missed();
       if (!mounted) return;
       // No hub answered, or one did and would not give the book: the bar says which. A day that was not
       // given says in its middle that it could not be read, where "No tables are booked" would be a guess
       // a host tells a caller.
-      final away = err.status == null;
-      final refused = away ? null : (err.detail?['message'] as String?) ?? err.message;
+      final refused = err.away ? null : whyNot(err);
       final shown = _book;
-      final words = day != _day || _given
+      final why = day != _day || _given
           ? _notRead
-          : notRead(
+          : unread(
               err,
               shown == null
                   ? 'The reservations'
                   : 'The reservations for ${_lower(bookDayWords(shown.day, shown.today))}',
+              said: true,
             );
-      if (away == _away && refused == _refused && words == _notRead) return;
+      if (err.away == _away && refused == _refused && why == _notRead) return;
       setState(() {
-        _away = away;
+        _away = err.away;
         _refused = refused;
-        _notRead = words;
+        _notRead = why;
       });
     }
   }
@@ -280,12 +285,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       return book;
     } on ApiException catch (err) {
       if (!mounted) return null;
-      _say(
-        err.status == null
-            ? 'The hub cannot be reached, and the book is kept there. Try again in a moment.'
-            : err.detail?['message'] as String? ?? err.message,
-        key: const ValueKey('book-problem'),
-      );
+      _say(notDone(err, 'nothing was changed'), key: const ValueKey('book-problem'));
       unawaited(_reader.now());
       return null;
     } finally {
@@ -304,7 +304,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     _took(book);
     final saved = book.booking;
     if (saved == null) return;
-    final when = '${_lower(bookDayWords(saved.day, book.today))} at ${saved.time}';
+    final when = '${_lower(bookDayWords(saved.day, book.today))} at ${saved.clock}';
     _say(
       booking == null
           ? '${saved.name} is booked for $when'
@@ -321,11 +321,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   Future<void> _open(Booking booking) async {
     final book = _book;
     if (book == null) return;
-    final picked = await showModalBottomSheet<_Do>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final picked = await showSheet<_Do>(
+      context,
       builder: (_) =>
           _BookingSheet(booking: booking, book: book, tags: widget.device != null && canTagGuest(booking.phone)),
     );
@@ -412,23 +409,27 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind),
         title: BarTitle(
-          title: const Text('Reservations'),
+          title: const OneLine('Reservations'),
           note: behind
               ? (refused ?? (_given ? awayWords : 'The hub is not answering: the book is kept there'))
               : (book != null && !_older)
               ? [
                   if (words == 'Today' || words == 'Tomorrow' || words == 'Yesterday')
-                    '$words, ${dayName(bookDay(shown)!)}'
+                    '$words · ${dayName(bookDay(shown)!)}'
                   else
                     words,
                   if (booked.isNotEmpty) bookedWords(booked.length, counts.guests),
                 ].join(' · ')
               : null,
           briefer: !behind
-              ? const []
-              : refused == null
-              ? awayBriefer
-              : [firstOf(refused)],
+              ? [
+                  if (booked.isNotEmpty) ...[
+                    '$words · ${bookedWords(booked.length, counts.guests)}',
+                    '$words · ${booked.length} booked',
+                  ],
+                  words,
+                ]
+              : brieferOf(refused ?? hubAway),
           noteKey: ValueKey(behind ? 'book-away' : 'book-count'),
           noteColor: behind ? null : scheme.onSurfaceVariant,
         ),
@@ -467,18 +468,17 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
           Expanded(
             child: _older
                 // a hub from before reservations: said as every such place says it
-                ? const NotRead(
+                ? const NotRead.because(
+                    Unread('This hub is older than reservations. Update the hub for them.', older: true),
                     key: ValueKey('book-older'),
-                    older: true,
-                    words: 'This hub is older than reservations. Update the hub for them.',
                   )
                 : !_given
                 // Nothing a hub said of this day yet: reading, or (no hub gave it) not read, with the way to
                 // ask again. Never "No tables are booked": that is for the hub to say (docs/one-look.md).
                 ? (_notRead != null
-                      ? NotRead(
+                      ? NotRead.because(
+                          _notRead!,
                           key: const ValueKey('book-not-read'),
-                          words: _notRead!,
                           onAgain: () {
                             setState(() => _notRead = null); // reading again, and it shows
                             unawaited(_reader.now());
@@ -549,31 +549,28 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               for (final booking in earlier)
-                                ListTile(
+                                RowWithButton(
                                   key: ValueKey('earlier:${booking.id}'),
                                   dense: true,
-                                  contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                                  padding: const EdgeInsets.only(left: 12, right: 4),
                                   leading: GuestsBadge(size: booking.size, muted: true),
+                                  leadingWide: 40,
                                   title: Text(
                                     booking.name.isEmpty ? 'Name not kept' : booking.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  subtitle: Text(
+                                  says: UnbrokenText(
                                     [
                                       endedWords(booking),
-                                      'booked for ${booking.time}',
+                                      'booked for ${booking.clock}',
                                       if (booking.endedBy.isNotEmpty) booking.endedBy,
                                     ].join(' · '),
                                   ),
                                   onTap: () => _open(booking),
-                                  trailing: over
-                                      ? null
-                                      : TextButton(
-                                          key: ValueKey('booking-back:${booking.id}'),
-                                          onPressed: _busy != null ? null : () => _back(booking),
-                                          child: const Text('Put back'),
-                                        ),
+                                  button: over ? null : 'Put back',
+                                  buttonKey: ValueKey('booking-back:${booking.id}'),
+                                  onPressed: _busy != null ? null : () => _back(booking),
                                 ),
                             ],
                           ),
@@ -698,9 +695,9 @@ class _BookingCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
               decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(8)),
               child: Text(
-                booking.time,
+                booking.clock,
                 semanticsLabel:
-                    'booked for ${booking.time}'
+                    'booked for ${booking.clock}'
                     '${level == TimerLevel.late
                         ? ', past its time'
                         : level == TimerLevel.warn
@@ -757,7 +754,7 @@ class _BookingCard extends StatelessWidget {
               ),
             if (booking.note.isNotEmpty) Text(booking.note, style: small),
             if (clash != null)
-              Text(
+              UnbrokenText(
                 '${booking.tableLabel} is also held for ${booking.clashName} at ${clockTime(clash)}',
                 key: ValueKey('booking-clash:${booking.id}'),
                 style: small?.copyWith(color: scheme.error, fontWeight: FontWeight.w600),
@@ -823,9 +820,9 @@ class _BookingSheet extends StatelessWidget {
           children: [
             Text(booking.name.isEmpty ? 'Party of ${booking.size}' : booking.label, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(
+            UnbrokenText(
               [
-                '${on == null ? booking.day : dayName(on)} at ${booking.time}',
+                '${on == null ? booking.day : dayName(on)} at ${booking.clock}',
                 if (booking.tableLabel.isNotEmpty) 'table ${booking.tableLabel}',
                 if (!booking.isBooked) endedWords(booking),
                 if (booking.bookedBy.isNotEmpty) booking.bookedBy,

@@ -161,13 +161,25 @@ mixin _PrintLayoutsAdding on _PrintLayoutsCore, _PrintLayoutsPreview, _PrintLayo
       if (!mounted) return;
       final ctx = _insertedAnchorKey.currentContext;
       if (ctx == null) return;
+      final list = Scrollable.of(ctx).context.findRenderObject();
+      final over = (ctx.findRenderObject()! as RenderBox).localToGlobal(Offset.zero, ancestor: list).dy < 0;
       Scrollable.ensureVisible(
         ctx,
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        alignmentPolicy: over
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       );
     });
+  }
+
+  /// What is moved out of its box or its row of columns stands over that from now on, whose head may be far over the
+  /// top of the screen: the list goes there with it.
+  void _moveOut(LayoutProfile profile, String elementId, {required String from}) {
+    setState(() => _justInsertedElementId = elementId);
+    _updateActiveProfile(profile.moveToFullWidthRow(elementId, beforeRowId: from), focusElementId: elementId);
+    _scrollInsertedIntoView();
   }
 
   Widget _wrapInsertedAnchor(String elementId, Widget child) {

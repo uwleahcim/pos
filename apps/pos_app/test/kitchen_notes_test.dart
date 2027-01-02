@@ -86,14 +86,14 @@ void main() {
       expect(noteParts(' a ,, b '), ['a', 'b']);
     });
 
-    test('the list is read as the hub keeps it; a hub older than the notes has none', () async {
+    test('the list is read as the hub keeps it', () async {
       expect(
         KitchenNotes.fromJson({
           'notes': ['Rush', ' Split for 2 ', '', 7],
         }).notes,
         ['Rush', 'Split for 2'],
       );
-      expect(KitchenNotes.fromJson({}).notes, isEmpty);
+      expect(KitchenNotes.fromJson({'notes': <Object>[]}).notes, isEmpty);
       expect(const KitchenNotes(['Rush']).toJson(), {
         'notes': ['Rush'],
       });
@@ -216,6 +216,7 @@ void main() {
     });
 
     testWidgets('a dish chosen inside another dish has the buttons over its own note', (tester) async {
+      final t = await terminal(tester);
       final plate = ItemDetail.fromJson(fixture('item_c5'));
       final entree = plate.groups.first.options.firstWhere((o) => o.optionId == 'entree_slot:gtc');
       Choices? result;
@@ -227,7 +228,8 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () async => result = await showDialog<Choices>(
                 context: context,
-                builder: (_) => DishChoicesSheet(option: entree, kitchenNotes: const ['Rush', 'Split for 2']),
+                builder: (_) =>
+                    DishChoicesSheet(api: t.api, option: entree, kitchenNotes: const ['Rush', 'Split for 2']),
               ),
               child: const Text('open'),
             ),
@@ -342,7 +344,7 @@ void main() {
 
     testWidgets('a hub older than the notes says so on the row, which opens nothing', (tester) async {
       await pumpLocation(tester);
-      expect(rowWords(tester), 'The hub has not answered about the kitchen notes (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than the kitchen notes: update it (sudo hubctl update)');
       await tapKey(tester, 'kitchen-notes');
       expect(find.byType(KitchenNotesDialog), findsNothing);
     });

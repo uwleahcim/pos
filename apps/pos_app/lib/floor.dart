@@ -1,6 +1,7 @@
 /// The floor plan as the backend serves it, with the open checks on each table.
 library;
 
+import 'clock.dart';
 import 'coursing.dart';
 import 'kitchen_word.dart';
 import 'order_fields.dart' show guessedGuests;
@@ -70,6 +71,9 @@ class TableSpot {
 
   bool get round => shape == 'round';
 }
+
+/// How many items a check has, in words: "1 item", "8 items".
+String itemWords(int items) => items == 1 ? '1 item' : '$items items';
 
 /// One open check on a table.
 class TableCheck {
@@ -213,6 +217,10 @@ class TableHold {
   final int atMs;
   final String time;
 
+  /// [time] as this device writes it, "6:30 PM"; and in the few letters a table of the map has the room for, "6:30".
+  String get clock => hubTimeWords(time);
+  String get clockBrief => hubTimeWords(time, brief: true);
+
   /// When the party came in, for one that waits for its table; null when it has not.
   final int? arrivedMs;
 
@@ -253,7 +261,7 @@ class FloorPlanEdit {
     this.booked = const {},
   });
   factory FloorPlanEdit.fromJson(Map<String, dynamic> json) => FloorPlanEdit(
-    plan: FloorPlan.fromJson(json),
+    plan: FloorPlan.fromJson(json, drawn: true),
     edited: json['edited'] == true,
     by: json['by'] as String? ?? '',
     savedMs: (json['saved_ms'] as num? ?? 0).toInt(),
@@ -293,17 +301,21 @@ class FloorPlan {
     this.turn,
     this.seated = const {},
   });
-  factory FloorPlan.fromJson(Map<String, dynamic> json) => FloorPlan(
+
+  /// The floor as the hub says it (`GET /floor`). [drawn]: the plan alone, for the page that draws it, which is told
+  /// nothing of who sits where.
+  factory FloorPlan.fromJson(Map<String, dynamic> json, {bool drawn = false}) => FloorPlan(
     width: (json['width'] as num).toDouble(),
     height: (json['height'] as num).toDouble(),
-    rooms: (json['rooms'] as List? ?? const []).map((r) => Room.fromJson(r as Map<String, dynamic>)).toList(),
-    tables: (json['tables'] as List? ?? const []).map((t) => TableSpot.fromJson(t as Map<String, dynamic>)).toList(),
+    rooms: (json['rooms'] as List).map((r) => Room.fromJson(r as Map<String, dynamic>)).toList(),
+    tables: (json['tables'] as List).map((t) => TableSpot.fromJson(t as Map<String, dynamic>)).toList(),
     courses:
         (json['courses'] as List?)?.map((c) => Course.fromJson(c as Map<String, dynamic>)).toList() ?? Course.defaults,
     timers: json['timers'] is Map ? TableTimers.fromJson((json['timers'] as Map).cast()) : TableTimers.off,
     status: {
-      for (final e in (json['status'] as Map<String, dynamic>? ?? const {}).entries)
-        e.key: (e.value as List).map((c) => TableCheck.fromJson(c as Map<String, dynamic>)).toList(),
+      if (!drawn)
+        for (final e in (json['status'] as Map<String, dynamic>).entries)
+          e.key: (e.value as List).map((c) => TableCheck.fromJson(c as Map<String, dynamic>)).toList(),
     },
     moves: json['moves'] == true,
     holds: {

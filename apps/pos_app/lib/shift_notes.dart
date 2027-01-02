@@ -1,4 +1,4 @@
-import 'takeout.dart' show clockTime;
+import 'clock.dart';
 
 /// Notes for the shift and the manager's log, as the hub answers them (docs/shift-notes.md).
 ///
@@ -105,7 +105,7 @@ class MyNotes {
   const MyNotes({this.notes = const []});
 
   factory MyNotes.fromJson(Map<String, dynamic> json) =>
-      MyNotes(notes: [for (final row in _rows(json['notes'])) ShiftNote.fromJson(row)]);
+      MyNotes(notes: [for (final row in _rows(json['notes'] as List)) ShiftNote.fromJson(row)]);
 
   /// The newest first.
   final List<ShiftNote> notes;
@@ -129,7 +129,7 @@ class NotesBoard {
   });
 
   factory NotesBoard.fromJson(Map<String, dynamic> json) => NotesBoard(
-    notes: [for (final row in _rows(json['notes'])) ShiftNote.fromJson(row)],
+    notes: [for (final row in _rows(json['notes'] as List)) ShiftNote.fromJson(row)],
     earlier: [for (final row in _rows(json['earlier'])) ShiftNote.fromJson(row)],
     staff: _i(json['staff']),
     most: json['most'] is num ? _i(json['most']) : 12,
@@ -220,7 +220,7 @@ class Logbook {
   factory Logbook.fromJson(Map<String, dynamic> json) => Logbook(
     subjects: [for (final row in _rows(json['subjects'])) LogSubject.fromJson(row)],
     count: _i(json['count']),
-    entries: [for (final row in _rows(json['entries'])) LogEntry.fromJson(row)],
+    entries: [for (final row in _rows(json['entries'] as List)) LogEntry.fromJson(row)],
     more: json['more'] == true,
     textMax: json['text_max'] is num ? _i(json['text_max']) : 2000,
   );
@@ -240,26 +240,17 @@ class Logbook {
   final int textMax;
 }
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/// A day as the notes and the log say it: "today", "yesterday", or "Sat, Nov 14" (with its year when that is not
+/// this one).
+String dayWords(DateTime day, DateTime now) => switch (daysAfter(day, now)) {
+  0 => 'today',
+  -1 => 'yesterday',
+  _ => weekdayDay(day, now: now),
+};
 
-/// A day as the notes and the log say it: "today", "yesterday", or "Sat Nov 14" (with its year when that
-/// is not this one).
-String dayWords(DateTime day, DateTime now) {
-  final days = DateTime(now.year, now.month, now.day).difference(DateTime(day.year, day.month, day.day)).inDays;
-  if (days == 0) return 'today';
-  if (days == 1) return 'yesterday';
-  final words = '${_weekdays[day.weekday - 1]} ${_months[day.month - 1]} ${day.day}';
-  return day.year == now.year ? words : '$words, ${day.year}';
-}
-
-/// When something was written or seen: "today 16:05", "yesterday 22:10", "Sat Nov 14, 16:05".
-String whenWords(int atMs, DateTime now) {
-  final at = DateTime.fromMillisecondsSinceEpoch(atMs);
-  final day = dayWords(at, now);
-  final time = clockTime(atMs);
-  return day == 'today' || day == 'yesterday' ? '$day $time' : '$day, $time';
-}
+/// When something was written or seen: "today 4:05 PM", "yesterday 10:10 PM", "Sat, Nov 14, 4:05 PM".
+String whenWords(int atMs, DateTime now) =>
+    onDay(dayWords(DateTime.fromMillisecondsSinceEpoch(atMs), now), clockTime(atMs));
 
 /// How long a note is up, under it: "For tonight" or "Until taken down".
 String lastsWords(ShiftNote note) => note.stays ? 'Until taken down' : 'For tonight';
@@ -284,7 +275,7 @@ double seenShare(ShiftNote note, int staff) {
   return of <= 0 ? 0 : (note.seenBy.length / of).clamp(0.0, 1.0).toDouble();
 }
 
-/// How a note that has come down ended: "Taken down by Mike, today 19:00" or "Came down yesterday 04:00".
+/// How a note that has come down ended: "Taken down by Mike, today 7:00 PM" or "Came down yesterday 4:00 AM".
 String endedWords(ShiftNote note, DateTime now) {
   final ended = note.endedMs;
   final when = ended == null ? '' : whenWords(ended, now);
@@ -292,7 +283,7 @@ String endedWords(ShiftNote note, DateTime now) {
   return when.isEmpty ? 'Came down' : 'Came down $when';
 }
 
-/// A day of the log as its heading: "Today", "Yesterday", "Sat Nov 14". [day] is the hub's "2026-11-14".
+/// A day of the log as its heading: "Today", "Yesterday", "Sat, Nov 14". [day] is the hub's "2026-11-14".
 String logDayWords(String day, DateTime now) {
   final parsed = DateTime.tryParse(day);
   if (parsed == null) return day;

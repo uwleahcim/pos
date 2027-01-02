@@ -261,7 +261,7 @@ void main() {
         'No order from this number yet. They are in the list for the tags they carry.',
       ]);
       expect(find.text('Latest visits'), findsNothing);
-      expect(find.text('Favourite dishes'), findsNothing);
+      expect(find.text('Favorite dishes'), findsNothing);
       expect(find.byKey(const ValueKey('guest-rate:$novak')), findsNothing);
       expect(find.byKey(const ValueKey('guest-reading:$novak')), findsNothing);
       // a guest of long ago says since when, and that the year has no order of theirs

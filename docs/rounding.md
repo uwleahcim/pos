@@ -163,9 +163,10 @@ These are shared out or rounded for a reason of their own, and the rule does not
   (`backend/src/pos/printing/layouts/render.py`, by the bill's `cent_rule`) go by it;
   `backend/src/pos/orders/voids.py` and `taken_off.py` too.
 - **App**: `lib/money.dart` (`CentRule`, with the hub's names as `id`; `CentRule.of`; `Dec.centsBy`;
-  `cents`, `percentOf` and `divided` take a rule); `Check.centRule` and `TaxTable.taxOn` in `lib/menu.dart`;
-  `estimateCheck` in `lib/local_order.dart`; `lib/cent_rounding.dart` (`CentRounding`, the names and the
-  lines, `centExamples`, `triedAmount`); `CentRoundingDialog` (`lib/screens/cent_rounding_dialog.dart`);
+  `cents`, `percentOf` and `divided` take a rule); `Check.centRule` in `lib/menu.dart`; `TaxTable.taxOn` in
+  `lib/check_tax.dart`; `estimateCheck` in `lib/local_order.dart`; `lib/cent_rounding.dart` (`CentRounding`, the
+  names and the lines, `centExamples`, `triedAmount`); `CentRoundingDialog`
+  (`lib/screens/cent_rounding_dialog.dart`);
   `PosApi.centRounding` and `saveCentRounding` (`lib/api/orders.dart`), which keep the last answer under
   `cent_rounding` in the read cache for `savedTaxesFor`.
 - **Held together**: `backend/tests/contract/golden.json` has every rule's answer for the amounts in

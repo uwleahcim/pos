@@ -4,10 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart' show dollars;
 import '../live.dart';
 import '../money.dart' show cents, money, typedCents;
-import '../price_changes.dart' show shortDayWords;
 import '../prices_ahead.dart';
 import 'compact.dart';
 import 'expressive.dart';
@@ -18,9 +18,11 @@ import 'prices_ahead_again.dart';
 import 'prices_ahead_end.dart';
 import 'prices_ahead_last.dart';
 import 'prices_ahead_name.dart';
+import 'read_bar.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show ReportLine;
+import 'unbroken_text.dart';
 
 /// New prices that start on a day (docs/prices-ahead.md): the prices that stand in the boxes of the page
 /// of every price are kept for a day picked here, and the hub puts them on the menu by itself as that
@@ -180,7 +182,7 @@ const pricesAheadChangeUnsure =
 /// "Changed today by Holly", "Changed Dec 20 by Holly", "Changed Dec 20": who last changed a set while it
 /// waited and when, beside [now].
 String changedWords(String by, DateTime at, DateTime now) =>
-    'Changed ${shortDayWords(at, now)}${by.isEmpty ? '' : ' by $by'}';
+    'Changed ${dayGone(at, now)}${by.isEmpty ? '' : ' by $by'}';
 
 /// "Chicken Wings, 6 pieces: $12.50 from Friday, January 1." What is said once a price that waits was changed.
 String priceChangedSaid(String what, String price, String day) => '$what: ${dollars(price)} from $day.';
@@ -249,8 +251,7 @@ class _Asked {
 
 class _PricesAheadScreenState extends State<PricesAheadScreen> {
   PricesAhead? _list; // what the hub listed, once it answered
-  String? _stopped; // why the list could not be read
-  bool _old = false; // a hub from before prices were kept for a day
+  Unread? _stopped; // why the list could not be read
   bool _reading = false;
   int _asked = 0;
   bool _news = false; // the hub lists something else since: a mark on the button that reads it again
@@ -316,7 +317,6 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       // (a set that is gone leaves its number here: the hub gives a number once, so it opens nothing again)
       _open.addAll(open);
       _list = list;
-      _old = false;
       _news = false;
       _reading = false;
       _stopped = null;
@@ -341,13 +341,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       if (!mounted || ask != _asked) return;
       setState(() {
         _reading = false;
-        _old = err.status == 404;
-        _stopped = switch (err.status) {
-          401 || 403 => pricesAheadHourOver,
-          404 => pricesAheadOldHub,
-          null => 'The hub is not answering.',
-          _ => (err.detail?['message'] as String?) ?? err.message,
-        };
+        _stopped = unread(err, 'The prices that wait', hour: 'the menu editor', older: pricesAheadOldHub);
       });
     }
   }
@@ -380,6 +374,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     builder: (context) => AlertDialog(
       key: const ValueKey('prices-ahead-refused'),
       title: Text(title),
+      scrollable: true,
       content: Text(words, key: const ValueKey('prices-ahead-refused-words')),
       actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
     ),
@@ -549,10 +544,9 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     return switch (err.status) {
       401 || 403 => pricesAheadHourOver,
       404 => pricesAheadOldHub,
-      null when err.unsure => pricesAheadUnsure,
-      null => 'The hub is not answering: nothing was kept.',
+      _ when err.unsure => pricesAheadUnsure,
       409 when message == null => stale,
-      _ => message ?? 'The prices could not be kept: ${err.message}',
+      _ => notDone(err, 'nothing was kept'),
     };
   }
 
@@ -626,15 +620,13 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       if (!mounted) return;
       setState(() => _changing.remove(id));
       final gone = err.status == 404 && err.word == Refusal.noSuchSet;
-      final message = err.detail?['message'] as String?;
       // (a set that somebody took back is no longer in the hub's list)
       if (gone) unawaited(_read());
       await _refused('Not named', switch (err.status) {
         401 || 403 => pricesAheadHourOver,
         404 when !gone => pricesNameOldHub,
         405 => pricesNameOldHub,
-        null => 'The hub is not answering: the name was not changed.',
-        _ => message ?? 'Could not name them: ${err.message}',
+        _ => notDone(err, 'the name was not changed'),
       });
     }
   }
@@ -678,6 +670,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       builder: (context) => AlertDialog(
         key: const ValueKey('prices-ahead-back-ask'),
         title: const Text('Take these prices back?'),
+        scrollable: true,
         content: Text(
           back
               ? '$many from before will not come back on $day. The menu keeps the prices it has now.'
@@ -712,16 +705,10 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _taking.remove(set.id));
-      final message = err.detail?['message'] as String?;
       _say(switch (err.status) {
         401 || 403 => pricesAheadHourOver,
-        null when err.unsure => tookTooLong(
-          err,
-          may: 'The prices may have been taken back',
-          again: 'taking them back',
-        )!,
-        null => 'The hub is not answering: nothing was taken back',
-        _ => message ?? 'Could not take the prices back: ${err.message}',
+        _ when err.unsure => tookTooLong(err, may: 'The prices may have been taken back', again: 'taking them back')!,
+        _ => notDone(err, 'nothing was taken back'),
       });
       // (a set that started meanwhile, or that somebody else took back, is no longer in the hub's list)
       if (err.status == 409 || err.status == 404 || err.unsure) unawaited(_read());
@@ -754,7 +741,6 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _changing.remove(id));
-      final message = err.detail?['message'] as String?;
       // (a set that started meanwhile, or that somebody took back, is no longer in the hub's list; and what
       // may have been changed all the same is looked for at once)
       if (err.status == 409 || err.status == 404 || err.unsure) unawaited(_read());
@@ -763,8 +749,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         _ when err.unsure => pricesAheadChangeUnsure,
         401 || 403 => pricesAheadHourOver,
         405 => pricesAheadOldHubChange,
-        null => 'The hub is not answering: nothing was changed.',
-        _ => message ?? 'Could not change it: ${err.message}',
+        _ => notDone(err, 'nothing was changed'),
       });
     }
   }
@@ -864,9 +849,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     } on ApiException catch (err) {
       said = switch (err.status) {
         401 || 403 => pricesAheadHourOver,
-        null when err.unsure => tookTooLong(err, may: 'The prices may still have printed', again: 'printing')!,
-        null => 'The hub is not answering: nothing was printed',
-        _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',
+        _ when err.unsure => tookTooLong(err, may: 'The prices may still have printed', again: 'printing')!,
+        _ => notDone(err, 'nothing was printed'),
       };
     }
     if (!mounted) return;
@@ -1086,12 +1070,12 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                             // prices for a stretch of days say their last day, and the prices that come
                             // back after such days say which they end: a line of its own, as the hub lists it
                             if (set.backFrom ?? set.last case final ends?)
-                              Text(
+                              UnbrokenText(
                                 set.comesBack ? endsWords(ends, _now) : lastDayWords(ends, _now),
                                 key: ValueKey('prices-ahead-set-ends:$id'),
                                 style: theme.textTheme.bodyMedium,
                               ),
-                            Text(
+                            UnbrokenText(
                               [
                                 keptWords(set.by, set.savedAt, _now),
                                 if (set.changedAt case final at?) changedWords(set.changedBy, at, _now),
@@ -1236,11 +1220,10 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final scheme = theme.colorScheme;
     final list = _list;
     final Widget body;
-    if (_stopped case final words?) {
-      body = NotRead(
-        key: ValueKey(_old ? 'prices-ahead-old' : 'prices-ahead-stopped'),
-        older: _old,
-        words: words,
+    if (_stopped case final why? when list == null) {
+      body = NotRead.because(
+        why,
+        key: ValueKey(why.older ? 'prices-ahead-old' : 'prices-ahead-stopped'),
         onAgain: _read,
       );
     } else if (list == null) {
@@ -1298,23 +1281,14 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Start on a day'),
-        actions: [
-          IconButton(
-            key: const ValueKey('prices-ahead-refresh'),
-            tooltip: _news ? 'The list changed since: read again' : 'Read again',
-            onPressed: _reading ? null : _read,
-            // The news is a mark on the button: it lies over the button and takes no room, so a set kept or
-            // started elsewhere moves nothing here. In the colour of a count, not of trouble.
-            icon: Badge(
-              key: const ValueKey('prices-ahead-news'),
-              isLabelVisible: _news,
-              backgroundColor: scheme.primary,
-              child: const Icon(Icons.refresh),
-            ),
-          ),
-        ],
+      appBar: readBar(
+        context,
+        'Start on a day',
+        prefix: 'prices-ahead',
+        failed: list == null ? null : _stopped,
+        onRead: _reading ? null : _read,
+        news: _news,
+        tip: _news ? 'The list changed since: read again' : 'Read again',
       ),
       body: ReadingColumn(child: body),
     );

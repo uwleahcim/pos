@@ -814,8 +814,12 @@ void main() {
         expect(key('costs-option/$option'), findsOneWidget, reason: option);
       }
       expect(key('costs-group:addons'), findsNothing);
+      expect(key('costs-options-note'), findsNothing, reason: 'what was found has that room');
+      final line = find.descendant(of: key('costs-options'), matching: find.byType(Divider));
+      expect(line, findsOneWidget, reason: 'between the dishes and them');
       await tester.enterText(key('costs-search'), 'SHRIMP');
       await tester.pumpAndSettle();
+      expect(line, findsNothing, reason: 'they are the first of the list');
       expect(key('costs-option/addons:shrimp'), findsOneWidget);
       expect(key('costs-option/addons:sauce'), findsNothing); // of its group, the one that was asked for
       expect(key('costs-options'), findsOneWidget);

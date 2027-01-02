@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../deliveries.dart';
 import '../delivery_board.dart';
 import '../live.dart';
@@ -12,7 +13,6 @@ import '../outbox.dart';
 import '../roster.dart';
 import '../session.dart';
 import '../shipday.dart';
-import '../takeout.dart';
 import '../to_go_stages.dart';
 import 'bar_note.dart';
 import 'compact.dart';
@@ -20,10 +20,15 @@ import 'driver_picker.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'hand_over.dart';
+import 'not_read.dart';
+import 'one_line.dart';
 import 'runs_screen.dart';
 import 'say.dart';
 import 'shipday_pickers.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
+
+part 'deliveries/cards.dart';
 
 /// The deliveries (docs/delivery.md): the orders that are brought to the customer, on one screen, the
 /// POS's own and the ones Shipday has (docs/shipday.md), every delivery once ([DeliveryBoard]).
@@ -51,7 +56,9 @@ import 'theme.dart';
 /// It reads the open orders and the hub's picture of Shipday when the hub says one changed, and now and
 /// then while the hub cannot say. Every read of Shipday's picture tells the hub that somebody is looking,
 /// which makes it ask Shipday oftener. With the hub away it keeps its last picture and says it may be
-/// behind; what is tapped on a check here is queued like any change to a check.
+/// behind; what is tapped on a check here is queued like any change to a check. It opens with the orders as
+/// the list of checks last read them; a device that has read none says that they could not be read, never
+/// that nothing waits (docs/one-look.md, "A place the hub could not fill").
 class DeliveriesScreen extends StatefulWidget {
   const DeliveriesScreen({
     super.key,
@@ -97,8 +104,10 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   ShipdayBoard? _shipdayDrawn;
   final _leaving = <String>{}; // the waiting orders tapped to leave together
   String _drawn = ''; // what the screen says now, to tell whether it has to be drawn again
-  bool _read = false; // the hub answered once
-  bool _away = false; // the last read got no answer
+  bool _read = false; // the open orders are known: read here, or by the list of checks before
+  String? _failed; // why the last read gave nothing
+  bool _away = false; // because no hub answered it
+  Unread? _notRead; // the same for the middle of the screen, where nothing is known yet
   bool _busy = false; // a tap on a check is being written
   bool _asking = false; // "Ask Shipday now" is under way
   bool _showDone = false;
@@ -113,6 +122,11 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.api.ordersHeld(status: 'open') case final held?) {
+      _orders = held;
+      _read = true;
+      _draw();
+    }
     _timer = Timer.periodic(const Duration(seconds: 2), (_) {
       if (!_poll.due()) return;
       unawaited(_reader.now(must: false));
@@ -122,6 +136,8 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       if (change.anyOrder) _reader();
       // a check that changed may be the one a delivery is: the hub puts the two together when it is asked
       if (change.shipday || change.anyOrder) _shipdayReader();
+      // somebody who drives was added or left, or this device had the list from its own copy while no hub answered
+      if (change.settings || change.everything) unawaited(_readRoster());
     });
     unawaited(_reader.now());
     unawaited(_shipdayReader.now());
@@ -140,7 +156,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   Future<void> _readRoster() async {
     try {
       final roster = await widget.api.staff();
-      if (mounted) setState(() => _roster = roster);
+      if (mounted && !identical(roster, _roster)) setState(() => _roster = roster);
     } on ApiException {
       // keeps what the list of checks read
     }
@@ -158,10 +174,13 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       }
       _orders = orders;
       _read = true;
-      _away = false;
-    } on ApiException {
+      _failed = null;
+    } on ApiException catch (err) {
+      _poll.missed();
       if (!mounted) return;
-      _away = true;
+      _failed = whyNot(err);
+      _away = err.away;
+      _notRead = unread(err, 'The deliveries', said: true);
     }
     _draw();
   }
@@ -176,7 +195,8 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       _shipday = board;
       _draw();
     } on ApiException {
-      // the orders' own read says that the hub is away
+      // the orders' own read says that the hub is away. Shipday's change is told once: what was lost is asked for again
+      _poll.missed();
     }
   }
 
@@ -198,7 +218,8 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     _leaving.removeWhere((id) => !board.waiting.any((row) => row.order?.orderId == id && canLeave(row.order!, now)));
     final says = [
       _read,
-      _away,
+      _failed,
+      _notRead?.words,
       _leaving.join(','),
       for (final o in deliveries.waiting)
         [
@@ -303,6 +324,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         builder: (context) => AlertDialog(
           key: const ValueKey('deliveries-delivered'),
           title: const Text('Delivered?'),
+          scrollable: true,
           content: Text(
             "${_title(order)} is closed as delivered, and its delivery leaves Shipday's active deliveries as "
             'Delivered. That cannot be taken back from the POS.',
@@ -330,7 +352,8 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       theirs,
       (staffId) => widget.api.shipdayMark(theirs.id, 'ALREADY_DELIVERED', was: theirs.state, staffId: staffId),
       'Delivered. Shipday has it as delivered too.',
-      otherwise: (words) => 'The check is closed as delivered. The delivery in Shipday is not: $words',
+      otherwise: (words, {required maybe}) =>
+          'The check is closed as delivered. The delivery in Shipday ${maybe ? 'may not be' : 'is not'}: $words',
     );
   }
 
@@ -359,8 +382,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       words = switch (err.status) {
         409 => 'This hub has no key for Shipday.',
         404 || 405 => 'This hub is older than reading Shipday. Update it first.',
-        null => 'The hub did not answer.',
-        _ => 'Shipday was not asked: ${err.message}.',
+        _ => notDone(err, 'Shipday was not asked'),
       };
     } finally {
       if (mounted) setState(() => _asking = false);
@@ -425,8 +447,9 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         (404, Refusal.unknownStaff) => 'The hub does not know who is signed in. Nothing was sent.',
         (404, Refusal.unknownOrder) => 'The hub does not know that check. Nothing was sent.',
         (404 || 405, _) => 'This hub is older than sending to Shipday. Update it first (sudo hubctl update).',
-        (null, _) => 'The hub did not answer. Look at the list before trying again: it may have been sent.',
-        _ => 'Nothing was sent: ${err.message}.',
+        // (the hub asks Shipday first and writes down after: one that failed on it may have sent it as well)
+        _ when err.unsure || err.faulted => '${whyNot(err)}. It may have been sent: look before sending again.',
+        _ => notDone(err, 'nothing was sent'),
       };
     } finally {
       if (mounted) setState(() => _sending.remove(delivery.orderId));
@@ -476,6 +499,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       builder: (context) => AlertDialog(
         key: const ValueKey('shipday-back'),
         title: Text('Take it back from ${driver.called}?'),
+        scrollable: true,
         content: Text(
           "${order.title}'s delivery goes back to waiting for a driver. Shipday tells ${driver.called}.",
           key: const ValueKey('shipday-back-words'),
@@ -510,6 +534,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         builder: (context) => AlertDialog(
           key: const ValueKey('shipday-end'),
           title: Text('Mark it $as?'),
+          scrollable: true,
           content: Text(
             [
               "${order.title}'s delivery leaves Shipday's active deliveries as ${shipdayStateWords(step)}. "
@@ -560,21 +585,22 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
 
   /// One change in Shipday that a tap asked for: the hub is asked, the screen takes the picture it answers
   /// with, and says what came of it. [listed] is false for a change Shipday's list has no place for.
-  /// [otherwise] words what went wrong where the tap did more than this one change. [didMore] words what
+  /// [otherwise] words what went wrong where the tap did more than this one change: `maybe`, where it may have
+  /// been done in Shipday all the same. [didMore] words what
   /// was done where the hub's answer says more came of it than [did]; null from it leaves [did].
   Future<void> _change(
     ShipdayOrder order,
     Future<ShipdayChanged> Function(String staffId) ask,
     String did, {
     bool listed = true,
-    String Function(String words)? otherwise,
+    String Function(String words, {required bool maybe})? otherwise,
     String? Function(ShipdayChanged changed)? didMore,
   }) async {
     final staffId = _staffId;
     if (staffId == null || _changing.contains(order.id)) return;
     setState(() => _changing.add(order.id));
     String words;
-    var bad = false;
+    var bad = false, maybe = false;
     try {
       final changed = await ask(staffId);
       if (!mounted) return;
@@ -586,18 +612,20 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       bad = true;
+      // (the hub asks Shipday first and writes down after: one that failed on it may have done it as well)
+      maybe = err.unsure || err.faulted;
       words = switch ((err.status, err.word)) {
         (409, _) => 'This hub has no key for Shipday. Nothing was changed.',
         (404, Refusal.unknownStaff) => 'The hub does not know who is signed in. Nothing was changed.',
         (404 || 405, _) => 'This hub only reads Shipday. Update it first (sudo hubctl update).',
-        (null, _) => 'The hub did not answer. Look at the list before trying again: it may have been done.',
-        _ => 'Nothing was changed: ${err.message}.',
+        _ when maybe => '${whyNot(err)}. It may have been done: look before trying again.',
+        _ => notDone(err, 'nothing was changed'),
       };
     } finally {
       if (mounted) setState(() => _changing.remove(order.id));
     }
     if (!mounted) return;
-    _say(bad && otherwise != null ? otherwise(words) : words, bad: bad);
+    _say(bad && otherwise != null ? otherwise(words, maybe: maybe) : words, bad: bad);
     unawaited(_shipdayReader.now());
   }
 
@@ -759,7 +787,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         Padding(
           key: ValueKey('driver-load:${load.driverId}'),
           padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
-          child: Text(
+          child: UnbrokenText(
             [
               load.driverId == me && me != null
                   ? 'You'
@@ -833,17 +861,22 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         builder: (_) => RunsScreen(api: widget.api, session: widget.session),
       ),
     );
+    // With nothing read the middle says so, with what a hub said that would not give it: all the bar adds is that
+    // no hub answers, and there is nothing that may be behind.
+    final failed = _read || _away ? _failed : null;
     return Scaffold(
       // While the hub is not answering the bar says so, in its colour and under its title: the lists under
       // it stay where they are (bar_note.dart).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: _away),
-        title: BarTitle(
-          title: const Text('Deliveries'),
-          note: _away ? awayWords : null,
-          briefer: awayBriefer,
-          noteKey: const ValueKey('deliveries-away'),
-        ),
+        backgroundColor: awayBarColor(context, away: failed != null),
+        title: _read
+            ? failedTitle('Deliveries', failed, noteKey: const ValueKey('deliveries-away'))
+            : BarTitle(
+                title: const OneLine('Deliveries'),
+                note: failed,
+                briefer: failed == null ? const [] : brieferOf(failed),
+                noteKey: const ValueKey('deliveries-away'),
+              ),
         actions: [
           if (hub != null && hub.on)
             _asking
@@ -872,8 +905,18 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: !_read && !_away
-          ? const Center(child: ExpressiveLoadingIndicator())
+      body: !_read
+          ? (_notRead != null
+                ? NotRead.because(
+                    _notRead!,
+                    key: const ValueKey('deliveries-not-read'),
+                    onAgain: () {
+                      _notRead = null; // reading again, and it shows
+                      _draw();
+                      unawaited(_reader.now());
+                    },
+                  )
+                : const Center(child: ExpressiveLoadingIndicator()))
           : Column(
               children: [
                 if (hub != null && hub.on && hub.trouble != null)
@@ -998,7 +1041,7 @@ class _Banner extends StatelessWidget {
     width: double.infinity,
     color: color,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    child: Text(words, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: on)),
+    child: UnbrokenText(words, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: on)),
   );
 }
 
@@ -1225,7 +1268,7 @@ List<Widget> _shipdayButtons(BuildContext context, ShipdayOrder order, _ShipdayT
 Widget _shipdayProgress(ThemeData theme, ShipdayOrder order, {String lead = ''}) {
   final progress = order.progress;
   final expected = order.expected;
-  return Text.rich(
+  return UnbrokenText.rich(
     TextSpan(
       children: [
         if (lead.isNotEmpty) TextSpan(text: lead),
@@ -1241,317 +1284,4 @@ Widget _shipdayProgress(ThemeData theme, ShipdayOrder order, {String lead = ''})
     key: ValueKey('shipday-progress-${order.id}'),
     style: theme.textTheme.bodyMedium,
   );
-}
-
-/// A delivery that is a check on the POS: its number and name, where it goes, what is to pay, and the
-/// arrow that opens the order. One that has not left says how far the kitchen is, and where [selects] a tap
-/// picks it to leave with the POS's own staff (or lets it go again). One that is [out] says when it left and
-/// has the two things that can become of it: Delivered and Came back.
-///
-/// Where the hub reads Shipday ([shipdayOn]), the card says how the delivery stands there: who has it and
-/// what happened last, with the buttons that change it in Shipday ([taps]); or that it is not in Shipday,
-/// with **Send to Shipday** where it can be sent ([onSend]) and what it lacks where it cannot.
-class _CheckCard extends StatelessWidget {
-  const _CheckCard({
-    super.key,
-    required this.row,
-    required this.now,
-    required this.out,
-    required this.selects,
-    required this.leaving,
-    required this.busy,
-    required this.shipdayOn,
-    required this.taps,
-    required this.sending,
-    required this.onSend,
-    required this.onTap,
-    required this.onDelivered,
-    required this.onBack,
-    required this.onOpen,
-  });
-
-  final DeliveryRow row;
-  final DateTime now;
-  final bool out;
-  final bool selects;
-  final bool leaving;
-
-  /// A tap on a check is being written: nothing else is taken meanwhile.
-  final bool busy;
-  final bool shipdayOn;
-  final _ShipdayTaps? taps;
-
-  /// It is being sent to Shipday: the hub is asking.
-  final bool sending;
-  final VoidCallback? onSend;
-  final VoidCallback? onTap;
-  final VoidCallback onDelivered;
-  final VoidCallback onBack;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final soft = scheme.onSurfaceVariant;
-    final small = theme.textTheme.bodySmall?.copyWith(color: soft);
-    final order = row.order!;
-    final theirs = row.shipday;
-    final unsent = row.unsent;
-    final stage = waitingStage(order, now);
-    final promised = order.promisedAt;
-    final left = order.outAt;
-    final told = theirs?.toldReady;
-    // the restaurant's own name and address are said once, under the heading: not on every card
-    final lacks = unsent == null || unsent.why == 'no_pickup' ? null : unsent.lacks;
-    final check = theirs?.check;
-    final buttons = <Widget>[
-      if (out) ...[
-        FilledButton.tonal(
-          key: ValueKey('delivered-${order.orderId}'),
-          onPressed: busy ? null : onDelivered,
-          child: const Text('Delivered'),
-        ),
-        // one the POS never sent out (Shipday says a driver picked it up) has nowhere to come back to here
-        if (order.isOut)
-          TextButton(
-            key: ValueKey('back-${order.orderId}'),
-            onPressed: busy ? null : onBack,
-            child: const Text('Came back'),
-          ),
-      ],
-      // beside Delivered, what is done in Shipday alone is the quiet one
-      if (theirs != null && taps != null) ..._shipdayButtons(context, theirs, taps!, quiet: out),
-      if (sending)
-        Padding(
-          key: ValueKey('shipday-sending-${order.orderId}'),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text('Sending to Shipday…', style: theme.textTheme.labelLarge?.copyWith(color: soft)),
-              ),
-            ],
-          ),
-        )
-      else if (onSend != null)
-        TextButton.icon(
-          key: ValueKey('shipday-send-${order.orderId}'),
-          style: _plain(),
-          onPressed: onSend,
-          icon: const Icon(Icons.send_outlined, size: 18),
-          label: const Text('Send to Shipday'),
-        ),
-      if (theirs != null && (theirs.number.isNotEmpty || check?.how != null))
-        Text([if (theirs.number.isNotEmpty) 'Shipday no. ${theirs.number}', ?check?.how].join(' · '), style: small)
-      else if (theirs == null && shipdayOn && !out)
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: onSend == null && !sending ? 2 : 0),
-          child: Text('Not in Shipday', key: ValueKey('shipday-not-${order.orderId}'), style: small),
-        ),
-    ];
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(_title(order), style: theme.textTheme.titleMedium),
-            if (!out)
-              Text(
-                waitingWords(order, now),
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: stage == Waiting.ready ? scheme.primary : soft,
-                  fontWeight: stage == Waiting.ready ? FontWeight.w800 : null,
-                ),
-              ),
-          ],
-        ),
-        ..._whereTo(theme, order),
-        Text(
-          [
-            if (out && order.phone.trim().isNotEmpty) order.phone.trim(),
-            if (out && left != null) 'left ${clockTime(left)}',
-            if (!out && promised != null && !order.forLater) 'there ${clockTime(promised)}',
-            moneyWords(order),
-          ].join(' · '),
-          style: small,
-        ),
-        // what Shipday says now is under it where the delivery is still there; else what it last said
-        if (theirs == null) ..._shipdaySays(theme, order),
-      ],
-    );
-    // what Shipday says of it and what can be done about it: under the rest, across the card, where the
-    // buttons have the room the arrow would take
-    final under = <Widget>[
-      if (theirs != null) _shipdayProgress(theme, theirs, lead: 'Shipday: '),
-      if (told != null)
-        Text(
-          told,
-          key: ValueKey('shipday-ready-told-${theirs!.id}'),
-          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary, fontWeight: FontWeight.w700),
-        ),
-      if (lacks != null)
-        Text(
-          lacks,
-          key: ValueKey('shipday-unsent-lacks-${order.orderId}'),
-          style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-        ),
-      // buttons that wrap: side by side they do not fit the narrowest phone with large type
-      if (buttons.isNotEmpty) Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: buttons),
-    ];
-    // A bag picked to leave is lit, with no tick and no ring to tick (docs/one-look.md); one the kitchen has
-    // not got says so in its words.
-    final card = Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: leaving ? scheme.secondaryContainer : null,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: leaving ? scheme.secondary : scheme.outlineVariant, width: leaving ? 2 : 1),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 8, 4, buttons.isEmpty ? 8 : 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: words),
-                  IconButton(
-                    key: ValueKey('open-${order.orderId}'),
-                    tooltip: 'Open the order',
-                    onPressed: onOpen,
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
-              if (under.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: under),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return selects ? Semantics(selected: leaving, child: card) : card;
-  }
-}
-
-/// A delivery Shipday has that is on no open check here: whose it is and where it goes, who has it and
-/// what happened last, when it is expected, and the check it was on the POS, which a tap opens; or that it
-/// is not on the POS. With the buttons that change it in Shipday ([taps]). One the hub said ready says so,
-/// with when.
-class _ShipdayCard extends StatelessWidget {
-  const _ShipdayCard({super.key, required this.order, required this.taps, required this.onOpen});
-
-  final ShipdayOrder order;
-  final _ShipdayTaps taps;
-  final Future<void> Function(ShipdayCheck check) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final soft = scheme.onSurfaceVariant;
-    final small = theme.textTheme.bodySmall?.copyWith(color: soft);
-    final (pill, onPill) = switch (order.state) {
-      'NOT_ASSIGNED' || 'FAILED_DELIVERY' || 'INCOMPLETE' => (scheme.errorContainer, scheme.onErrorContainer),
-      'NOT_ACCEPTED' => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
-      'PICKED_UP' || 'READY_TO_DELIVER' => (scheme.primaryContainer, scheme.onPrimaryContainer),
-      _ => (scheme.surfaceContainerHighest, scheme.onSurface),
-    };
-    final facts = order.facts;
-    final check = order.check;
-    final told = order.finished ? null : order.toldReady;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: scheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // the name and where it stands on one line, the second under the first where the two do not fit
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 2,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(order.title, style: theme.textTheme.titleMedium),
-                  Container(
-                    key: ValueKey('shipday-state-${order.id}'),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(10)),
-                    child: Text(
-                      shipdayStateWords(order.state),
-                      style: theme.textTheme.labelMedium?.copyWith(color: onPill, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              order.address.trim().isEmpty ? 'No address was given' : order.address.trim(),
-              style: theme.textTheme.bodyMedium?.copyWith(color: order.address.trim().isEmpty ? scheme.error : null),
-            ),
-            if (order.progress.isNotEmpty || order.expected != null) _shipdayProgress(theme, order),
-            if (told != null)
-              Text(
-                told,
-                key: ValueKey('shipday-ready-told-${order.id}'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary, fontWeight: FontWeight.w700),
-              ),
-            // what a driver needs on the way; of one that finished, who had it and how it ended is enough
-            if (facts.isNotEmpty && !order.finished) Text(facts, style: small),
-            if (order.note.trim().isNotEmpty && !order.finished) Text(order.note.trim(), style: small),
-            // the check it is on the POS, which opens with a tap, and the number Shipday's apps show it by
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                ..._shipdayButtons(context, order, taps),
-                if (check != null)
-                  TextButton.icon(
-                    key: ValueKey('shipday-check-${order.id}'),
-                    style: _plain(),
-                    onPressed: () => onOpen(check),
-                    icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                    label: Text(check.words),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Not on the POS',
-                      key: ValueKey('shipday-nocheck-${order.id}'),
-                      style: theme.textTheme.labelLarge?.copyWith(color: soft),
-                    ),
-                  ),
-                Text(
-                  [if (order.number.isNotEmpty) 'Shipday no. ${order.number}', ?check?.how].join(' · '),
-                  style: small,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

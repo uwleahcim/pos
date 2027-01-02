@@ -20,6 +20,7 @@ class MenuVariant(TypedDict):
     price_source: str
     status: str  # available | sold_out | ...
     left: int | None  # how many more can be sold, where someone typed a number left
+    until: str | None  # when it is on sale again by itself (or its number clears); null: when somebody says so
 
 
 class MenuEntry(TypedDict):
@@ -59,10 +60,22 @@ class OpenMenu(TypedDict):
     sections: list[MenuSection]
 
 
+class WordChoice(TypedDict):
+    """A choice that is only a word (brown rice, cucumber) in one of the groups dishes ask: what a screen
+    marks sold out where it is picked, and wherever else the same thing stands."""
+
+    option_id: str
+    name: str
+    group: str  # the group's name: the same rice is in several
+    status: str  # available | sold_out | ...
+    until: str | None  # as on a size (`MenuVariant.until`)
+
+
 class Menus(TypedDict):
     """`GET /menu`. `revision` moves whenever the menu is edited."""
 
     menus: list[OpenMenu]
+    choices: list[WordChoice]
     revision: int
 
 
@@ -157,15 +170,17 @@ class MenuHits(TypedDict):
 
 class EightySixed(TypedDict):
     """A size or an option on the 86 board: out (`sold_out`), or a dish with a number left, which stays
-    `available` while any is."""
+    `available` while any is. The same choice marked in several groups is one of these."""
 
     target_id: str
     name: str
     status: str
     by: str | None
-    left: NotRequired[int]  # these three only on a dish with a number left
+    until: str | None  # when it ends by itself; null: when somebody brings it back
+    left: NotRequired[int]  # these two only on a dish with a number left
     total: NotRequired[int | None]  # the number that was typed
-    until: NotRequired[str | None]  # when the count clears
+    groups: NotRequired[list[str]]  # these two only on a choice: the names of the groups it is out in
+    also: NotRequired[list[str]]  # and the same choice's other ids, brought back with `target_id`
 
 
 class EightySixBoard(TypedDict):

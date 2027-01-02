@@ -54,7 +54,7 @@ def test_a_notice_is_its_headline_and_what_there_is_to_say():
         words=("NOT ON THE POS", "Online order 301: it has no dishes.", "Look at it in GloriaFood's own app."),
     )
     lines = paper(slip)
-    assert lines[0] == "*** LOOK *** TAKEOUT" and lines[1].strip() == "18:01"
+    assert lines[0] == "*** LOOK *** TAKEOUT" and lines[1].strip() == "6:01 PM"
     assert [line.strip() for line in lines if "POS" in line or "301" in line or "app" in line] == [
         "NOT ON THE POS",
         "Online order 301: it has no dishes.",

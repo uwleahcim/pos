@@ -24,7 +24,7 @@ Finder key(String name) => find.byKey(ValueKey(name));
 String typed(WidgetTester tester, String name) => tester.widget<TextField>(key(name)).controller!.text;
 
 String says(WidgetTester tester, String name) =>
-    tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data!;
 
 Future<void> tapKey(WidgetTester tester, String name) async {
   await tester.ensureVisible(key(name));
@@ -220,7 +220,7 @@ void main() {
       final t = await pumpOrders(tester, const []);
       await tapKey(tester, 'to-go');
       expect(detailsOpen(tester), isFalse); // in view with the arrow shut
-      expect(whenButtons(tester), ['ASAP', '15 min', '30 min', '1 hr', 'Later']);
+      expect(whenButtons(tester), ['ASAP', '15 min', '30 min', '1 h', 'Later']);
       expect(whenLit(tester), 'asap');
       expect(key('takeout-later'), findsNothing); // the switch they took the place of
       expect(quote(tester), 'Ready in about 15 min');
@@ -301,9 +301,9 @@ void main() {
       await typeTime(tester, '6', '30', 'PM');
       expect(
         tester.widget<ChoiceChip>(key('when:later')).label,
-        isA<Text>().having((t) => t.data, 'words', 'tomorrow 18:30'),
+        isA<Text>().having((t) => t.data, 'words', 'tomorrow 6:30 PM'),
       );
-      expect(quote(tester), 'For tomorrow 18:30: the ticket prints 15 min before');
+      expect(quote(tester), 'For tomorrow 6:30 PM: the ticket prints 15 min before');
       expect(missing(tester), isNull);
       // the time picked, the day and the time fold away, so the check and the menu have the room again;
       // a tap on the button brings them back, and another puts them away
@@ -346,7 +346,7 @@ void main() {
       final t = await pumpOrders(tester, [kept('o5', promisedAt: noon)]);
       await tester.tap(find.text('Linda · phone'));
       await tester.pumpAndSettle();
-      expect(whenButtons(tester), ['ASAP', '15 min', '30 min', '1 hr', 'tomorrow 12:00']);
+      expect(whenButtons(tester), ['ASAP', '15 min', '30 min', '1 h', 'tomorrow 12:00 PM']);
       expect(whenLit(tester), 'later');
       expect(key('takeout-time'), findsNothing); // put away until somebody wants to change it
       await tapKey(tester, 'when:later');
@@ -388,7 +388,7 @@ void main() {
       };
       await pumpOrdersOn(tester, t);
       await tapKey(tester, 'to-go');
-      expect(whenButtons(tester), ['ASAP', '20 min', '45 min', '1 hr 30', '2 hr', 'Later']);
+      expect(whenButtons(tester), ['ASAP', '20 min', '45 min', '1 h 30 min', '2 h', 'Later']);
       final before = fromNow(90);
       await pickWhen(tester, '90');
       final after = fromNow(90);
@@ -415,7 +415,7 @@ void main() {
       expect(key('when:asap'), findsNothing); // the menu has the room
       await tapKey(tester, 'takeout-when-line');
       expect(tester.takeException(), isNull);
-      expect(whenButtons(tester), ['ASAP', '15 min', '30 min', '1 hr', 'Later']);
+      expect(whenButtons(tester), ['ASAP', '15 min', '30 min', '1 h', 'Later']);
       expect(key('takeout-name'), findsNothing); // the boxes stay folded
       final before = fromNow(15);
       await tapKey(tester, 'when:15');

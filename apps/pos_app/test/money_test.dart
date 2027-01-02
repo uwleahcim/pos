@@ -7,6 +7,35 @@ import 'package:pos_app/screens/pay_dialog.dart';
 /// examples in golden_contract_test.dart; here is the rest of what a number is and does, and the screens
 /// that take an amount somebody typed.
 void main() {
+  group('a sum as a person reads it', () {
+    test('has a comma after its thousands, whatever stands around it', () {
+      expect(grouped('58.60'), '58.60');
+      expect(grouped('999.99'), '999.99');
+      expect(grouped('1250.35'), '1,250.35');
+      expect(grouped('12345.50'), '12,345.50');
+      expect(grouped('1234567.89'), '1,234,567.89');
+      expect(grouped('-1250.35'), '-1,250.35');
+      expect(grouped('\u22121250.35'), '\u22121,250.35'); // what was paid, on a check
+      expect(grouped('(1200.00)'), '(1,200.00)'); // what a comp took off
+      expect(grouped('1000'), '1,000');
+      expect(grouped(''), ''); // nothing said
+      expect(grouped('1,250.35'), '1,250.35'); // written so already
+    });
+
+    test('and with its dollar sign both places of the cents', () {
+      expect(dollars('58.60'), r'$58.60');
+      expect(dollars('12345.5'), r'$12,345.50');
+      expect(dollars('1000'), r'$1,000.00');
+      expect(dollars('1234567.89'), r'$1,234,567.89');
+      expect(dollars('-2.00'), r'-$2.00');
+      expect(dollars('-1250.35'), r'-$1,250.35');
+      expect(dollars('0'), r'$0.00');
+      expect(dollars(''), r'$0.00');
+      // a sum that is not known is a dash, not a dash with a dollar's sign and two noughts
+      expect((dollars(notKnown), grouped(notKnown)), (notKnown, notKnown));
+    });
+  });
+
   group('a number as it is written', () {
     test('keeps every place: a rate is not cut to hundredths', () {
       expect(Dec.tryParse('6.875').toString(), '6.875');
@@ -137,7 +166,7 @@ void main() {
       await pumpPay(tester, partial: true);
       await tester.enterText(find.byKey(const ValueKey('pay-amount')), '5.005');
       await tester.pump();
-      expect(find.text('From 0.01 to 10.71'), findsOneWidget);
+      expect(find.text(r'From $0.01 to $10.71'), findsOneWidget);
       expect(canPay(tester), isFalse);
       await tester.enterText(find.byKey(const ValueKey('pay-amount')), '5.5');
       await tester.pump();

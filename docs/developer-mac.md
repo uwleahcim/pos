@@ -172,7 +172,7 @@ flutter run -d macos --release
 
 The first build downloads the WebRTC framework for the phone (a few minutes); macOS asks for the camera and
 the microphone the first time the app uses them. On its first start the app asks for a device name and the
-backend addresses. The name box starts with the Mac's own name; any name of letters and digits no other
+hub addresses. The name box starts with the Mac's own name; any name of letters and digits no other
 screen has will do (`mac3`, since `mac1` and `mac2` are the other two Macs). On the restaurant's network the
 hub is found and its address written into the box (`finding-hubs.md`); anywhere else it is typed,
 `http://172.19.1.179:8000`, and the hub answers only from the restaurant's network. Sign in with a PIN (Mike

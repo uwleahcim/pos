@@ -76,7 +76,7 @@ class TableTimers {
     enabled: json['enabled'] as bool? ?? true,
     stages: {
       ...standard,
-      for (final e in (json['stages'] as Map? ?? const {}).entries)
+      for (final e in (json['stages'] as Map).entries)
         if (e.value is Map) e.key as String: StageTimes.fromJson((e.value as Map).cast<String, dynamic>()),
     },
   );

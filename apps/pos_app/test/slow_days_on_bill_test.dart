@@ -5,6 +5,7 @@ import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/points_dialog.dart';
 import 'package:pos_app/setting_search.dart';
 
+import 'dish_for_points_test.dart' show twoDishes;
 import 'hub.dart';
 import 'location_rows.dart';
 import 'slow_days_test.dart' show afternoons, mondays, slowed;
@@ -37,7 +38,7 @@ void main() {
     test('a hub from before it says nothing of it, and nothing is said for it', () {
       final older = PointsRules.fromJson(Hub.pointsBeforeSlowOnBill);
       expect((older.slows, older.namesSlow, older.slowOnBill), (true, false, false));
-      expect(older.summary, isNot(contains('slow days on the bill')));
+      expect(older.summary, isNot(contains('slow days')));
       // and the hubs from before slow times, and before spending
       expect(PointsRules.fromJson(Hub.pointsBeforeSlow).namesSlow, isFalse);
       expect(PointsRules.fromJson(Hub.pointsOn).namesSlow, isFalse);
@@ -49,18 +50,28 @@ void main() {
       expect(off.summary, endsWith('100 points take \$10.00 off · on the bill'));
       final on = PointsRules.fromJson(mondaysOnTheBill(named: true));
       expect((on.namesSlow, on.slowOnBill), (true, true));
-      expect(on.summary, endsWith('100 points take \$10.00 off · on the bill · slow days on the bill'));
+      expect(on.summary, endsWith('100 points take \$10.00 off · on the bill with slow days'));
       // where the bills ask for a number, they say what a check would earn too
       final asks = PointsRules.fromJson({...mondaysOnTheBill(named: true), 'on_bill': false, 'ask_number': true});
-      expect(asks.summary, endsWith('bills ask for a number · slow days on the bill'));
+      expect(asks.summary, endsWith('100 points take \$10.00 off · slow days on the bill · bills ask for a number'));
+      // beside the free dishes that a bill can name: one part of the line, not two that each say "on the bill"
+      final both = {...mondaysOnTheBill(named: true), 'rewards': twoDishes['rewards'], 'rewards_on_bill': true};
+      expect(
+        PointsRules.fromJson(both).summary,
+        endsWith('2 dishes for points · on the bill with free dishes and slow days'),
+      );
+      expect(
+        PointsRules.fromJson({...both, 'on_bill': false, 'ask_number': true}).summary,
+        endsWith('2 dishes for points · free dishes and slow days on the bill · bills ask for a number'),
+      );
       // not where no bill says what a check earns, nor where no slow time is set: nothing names one
       final silent = PointsRules.fromJson({...mondaysOnTheBill(named: true), 'on_bill': false});
-      expect((silent.slowOnBill, silent.summary.contains('slow days on the bill')), (true, false));
+      expect((silent.slowOnBill, silent.summary.contains('slow days')), (true, false));
       final none = PointsRules.fromJson({...Hub.pointsSpent, 'on_bill': true, 'slow_on_bill': true});
-      expect((none.slowOnBill, none.summary.contains('slow days on the bill')), (true, false));
+      expect((none.slowOnBill, none.summary.contains('slow days')), (true, false));
       // nor while nobody earns
       final stopped = PointsRules.fromJson({...mondaysOnTheBill(named: true), 'on': false, 'per_dollar': '0'});
-      expect(stopped.summary, isNot(contains('slow days on the bill')));
+      expect(stopped.summary, isNot(contains('slow days')));
       // only a plain true is on
       expect(PointsRules.fromJson({...mondaysOnTheBill(), 'slow_on_bill': 'yes'}).slowOnBill, isFalse);
     });
@@ -147,7 +158,7 @@ void main() {
 
     testWidgets('no bill names a slow day until a manager turns it on', (tester) async {
       final t = await pumpLocation(tester, points: mondaysOnTheBill());
-      expect(rowWords(tester), isNot(contains('slow days on the bill')));
+      expect(rowWords(tester), isNot(contains('slow days')));
       await tapKey(tester, 'points');
       // with the other switches of the bill, the last of them
       expect(said(tester, 'points-bill'), 'On the bill');
@@ -169,7 +180,7 @@ void main() {
       // earning, the slow times and the other switches are saved as they stood
       expect((saved['per_dollar'], saved['on_bill'], saved['ask_number']), ('1', true, false));
       expect(saved['slow'], [mondays]);
-      expect(rowWords(tester), endsWith('on the bill · slow days on the bill'));
+      expect(rowWords(tester), endsWith('· on the bill with slow days'));
       expect(find.text('Points saved: the next bill printed names the slow days'), findsOneWidget);
 
       // a save that leaves the switch alone says who earns, as it always did
@@ -185,7 +196,7 @@ void main() {
       expect(under(tester), offWords);
       await tapKey(tester, 'points-save');
       expect(t.hub.pointsSaves.last['slow_on_bill'], isFalse);
-      expect(rowWords(tester), isNot(contains('slow days on the bill')));
+      expect(rowWords(tester), isNot(contains('slow days')));
       expect(find.text('Points saved: bills name no slow day'), findsOneWidget);
       await stop(tester);
     });
@@ -211,7 +222,7 @@ void main() {
       expect((saved['slow_on_bill'], (saved['slow'] as List).length), (true, 1));
       // the slow time is what changed about earning: the save says that
       expect(find.text('Points saved: triple points on Mondays, from today'), findsOneWidget);
-      expect(rowWords(tester), endsWith('on the bill · slow days on the bill'));
+      expect(rowWords(tester), endsWith('· on the bill with slow days'));
       await stop(tester);
     });
 
@@ -222,7 +233,7 @@ void main() {
       await tapKey(tester, 'points-save');
       expect(t.hub.pointsSaves.single['slow_on_bill'], isTrue);
       expect(find.text('Points saved: bills name the slow days once one is set'), findsOneWidget);
-      expect(rowWords(tester), isNot(contains('slow days on the bill')));
+      expect(rowWords(tester), isNot(contains('slow days')));
       await stop(tester);
     });
 

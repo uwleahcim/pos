@@ -277,8 +277,10 @@ void main() {
             'address': '9 Main St, Winchester, MA 01890',
           },
       );
+      // a hub that takes its time: the guest opens with what the list knows of them
       await tester.tap(find.byKey(ValueKey('guest-row:$priya')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       final edit = find.byKey(ValueKey('guest-edit:$priya'));
       final before = tester.getRect(edit);
       // the boxes start with what the hub has of the guest: the button waits for it, and says the same

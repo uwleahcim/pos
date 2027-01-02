@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/local_order.dart' show choicesMissing;
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/theme.dart';
@@ -147,7 +148,10 @@ void main() {
               return http.Response.bytes(utf8.encode(jsonEncode(whisky)), 200);
             case '/menu/price':
               priced.add(jsonDecode(request.body) as Map<String, dynamic>);
-              return http.Response(jsonEncode({'name': "General Tso's Chicken (Pint)", 'unit_price': '15.95'}), 200);
+              return http.Response(
+                jsonEncode({'name': "General Tso's Chicken (Pint)", 'unit_price': '15.95', 'problems': <Object>[]}),
+                200,
+              );
           }
           return http.Response('{}', 404);
         }),
@@ -380,7 +384,10 @@ void main() {
             return http.Response.bytes(utf8.encode(jsonEncode(fixture('item_gtc'))), 200);
           case '/menu/price':
             priced.add(jsonDecode(request.body) as Map<String, dynamic>);
-            return http.Response(jsonEncode({'name': "General Tso's Chicken (Pint)", 'unit_price': '13.95'}), 200);
+            return http.Response(
+              jsonEncode({'name': "General Tso's Chicken (Pint)", 'unit_price': '13.95', 'problems': <Object>[]}),
+              200,
+            );
         }
         return http.Response('{}', 404);
       }),
@@ -662,10 +669,10 @@ void main() {
     expect(fresh.selections, {
       'spice': ['spice:medium'],
     });
-    expect(choicesComplete(openGtc.groups, fresh), isFalse);
+    expect(choicesMissing(openGtc.groups, fresh), hasLength(1));
     fresh.take(noDefault, 'rice:brown');
-    expect(choicesComplete(openGtc.groups, fresh), isTrue);
-    expect(choicesComplete(c5.groups, request), isTrue);
+    expect(choicesMissing(openGtc.groups, fresh), isEmpty);
+    expect(choicesMissing(c5.groups, request), isEmpty);
     // a dish chosen with a hold is taken as a tap takes it: alone in a single-pick group, added in a multi-pick one
     final plate = defaultChoices(c5.groups);
     plate.take(c5.groups.first, 'entree_slot:bb');
@@ -853,7 +860,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(chosen, isEmpty);
     expect(find.text('Roll (1/2)'), findsNWidgets(2));
-    expect(find.text('Kappa Maki · Sauce'), findsNWidgets(2));
+    expect(
+      [for (final tile in tester.widgetList<ChoiceTile>(find.byType(ChoiceTile))) (tile.groupLabel, tile.briefer)],
+      [
+        for (var n = 0; n < 2; n++) ('Roll (1/2)', null),
+        for (var n = 0; n < 2; n++) ('Kappa Maki · Sauce', 'Kappa Maki'),
+      ],
+    );
     await tester.tap(find.text('Tekka Maki'));
     await tester.pumpAndSettle();
     expect(chosen, isEmpty); // two rolls, but the sauce is still open
@@ -995,7 +1008,10 @@ void main() {
           return http.Response.bytes(utf8.encode(jsonEncode(c5)), 200);
         case '/menu/price':
           priced.add(jsonDecode(request.body) as Map<String, dynamic>);
-          return http.Response(jsonEncode({'name': 'Combination Plate', 'unit_price': '19.50'}), 200);
+          return http.Response(
+            jsonEncode({'name': 'Combination Plate', 'unit_price': '19.50', 'problems': <Object>[]}),
+            200,
+          );
       }
       return http.Response('{}', 404);
     }),
@@ -1095,7 +1111,7 @@ void _platterTests() {
     final choices = defaultChoices([platter]);
     expect(choices.selections['platter'], hasLength(6));
     expect(choices.units('platter'), 6);
-    expect(choicesComplete([platter], choices), isTrue);
+    expect(choicesMissing([platter], choices), isEmpty);
     expect(choices.room(platter), isFalse);
     expect(choices.addOne(platter, fingers), isFalse); // six is six
 
@@ -1104,12 +1120,12 @@ void _platterTests() {
     expect(choices.addOne(platter, fingers), isTrue);
     expect(choices.taken('platter'), 6);
     expect(choices.room(platter), isFalse);
-    expect(choicesComplete([platter], choices), isTrue);
+    expect(choicesMissing([platter], choices), isEmpty);
 
     // taken off outright instead: one short until something takes its place
     final swapped = defaultChoices([platter])..removeOne(platter, 'platter:crab_rangoon');
-    expect(choicesComplete([platter], swapped), isFalse);
+    expect(choicesMissing([platter], swapped), hasLength(1));
     expect(swapped.addOne(platter, fingers), isTrue);
-    expect(choicesComplete([platter], swapped), isTrue);
+    expect(choicesMissing([platter], swapped), isEmpty);
   });
 }

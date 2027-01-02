@@ -16,6 +16,7 @@ import 'package:pos_app/rounds.dart';
 import 'package:pos_app/screens/landed.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/round_sheet.dart';
+import 'package:pos_app/screens/sheet.dart';
 import 'package:pos_app/session.dart';
 
 import 'hub.dart';
@@ -155,6 +156,7 @@ Map<String, dynamic> table12(List<Map<String, dynamic>> dishes, {Map<String, Obj
   'fields': {'table': '12', 'guests': 4, 'order_type': 'dine_in', ...more},
   'lines': lines(dishes),
   'fired': <String, dynamic>{},
+  'payments': <String, dynamic>{},
 };
 
 /// The screen of [order], with Amy signed in; [fromTables], opened from there, for a test that leaves it.
@@ -235,11 +237,10 @@ class _StartedAgain extends PosApi {
   _StartedAgain(super.settings, {super.client});
 
   @override
-  (int, List<Menu>)? menusHeld({String channel = 'pos', String locale = 'en'}) => null;
+  (int, Menus)? menusHeld({String channel = 'pos', String locale = 'en'}) => null;
 
   @override
-  Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'}) async =>
-      (3, [for (final menu in barMenus()['menus'] as List) Menu.fromJson(menu as Map<String, dynamic>)]);
+  Future<(int, Menus)> menus({String channel = 'pos', String locale = 'en'}) async => (3, Menus.fromJson(barMenus()));
 }
 
 /// The list of rounds alone, over nothing, on a screen of [size] with the letters [type] times as large. [waiting]
@@ -257,16 +258,13 @@ Future<void> pumpList(
   tester.platformDispatcher.textScaleFactorTestValue = type;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  final order = Order.fromJson(lindasTab(dishes));
+  final order = Order.fromJson({'payments': <String, dynamic>{}, ...lindasTab(dishes)});
   await tester.pumpWidget(
     MaterialApp(
       home: Builder(
         builder: (context) => TextButton(
-          onPressed: () => showModalBottomSheet<RoundAgain>(
-            context: context,
-            showDragHandle: true,
-            isScrollControlled: true,
-            useSafeArea: true,
+          onPressed: () => showSheet<RoundAgain>(
+            context,
             builder: (_) => RoundSheet(
               rounds: roundsOf(order.activeLines, isDrink: (_) => true),
               nameOf: (line) => line.item,
@@ -342,8 +340,8 @@ void main() {
 
     await tap(tester, again);
     expect(key('round-sheet'), findsOneWidget);
-    expect(inside('round:0', find.text('Sent 20:25, 12 min ago')), findsOneWidget);
-    expect(inside('round:1', find.text('Sent 19:59, 38 min ago')), findsOneWidget);
+    expect(inside('round:0', find.text('Sent 8:25 PM, 12 min ago')), findsOneWidget);
+    expect(inside('round:1', find.text('Sent 7:59 PM, 38 min ago')), findsOneWidget);
     expect(key('round:2'), findsNothing); // the egg roll is no drink, and of no round
     expect(inside('round-sheet', find.text('Egg Roll')), findsNothing);
     expect(
@@ -709,6 +707,30 @@ void main() {
     await tap(tester, key('round-fire'));
     expect([for (final line in rungIn(t.hub.batches.single)) line['item']], ['Zombie']);
     expect(said(tester), 'Same round again: 1 dish fired.');
+    await stop(tester);
+  });
+
+  testWidgets('a drink with something on it that is sold out is not had again, and one without it is', (tester) async {
+    Map<String, String> lime([String? word]) => {'group_id': 'fruit', 'option_id': 'fruit:lime', 'prefix': ?word};
+    final t = await pump(
+      tester,
+      lindasTab([
+        dish('MAITAI', 'Mai Tai', ago: 12, choices: [lime()]),
+        dish('ZOMBIE', 'Zombie', ago: 12, choices: [lime('no')]),
+      ]),
+      menu: {
+        ...barMenus(),
+        'choices': [
+          {'option_id': 'fruit:lime', 'name': 'Lime', 'group': 'Fruit', 'status': 'sold_out', 'until': null},
+        ],
+      },
+    );
+    await openRounds(tester);
+    expect(inside('round-drink:L1', find.text('86')), findsOneWidget);
+    expect(inside('round-drink:L2', find.text('86')), findsNothing);
+    expect((picked(tester, 'L1'), picked(tester, 'L2')), (null, 1));
+    await tap(tester, key('round-fire'));
+    expect([for (final line in rungIn(t.hub.batches.single)) line['item']], ['Zombie']);
     await stop(tester);
   });
 

@@ -18,6 +18,7 @@ import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hub.dart' show answeredOrder;
 import 'operations.dart';
 
 /// Discounts, comps and service charges (architecture section 9): the sheet offers the hub's reasons, a
@@ -133,11 +134,13 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(
     client: MockClient((request) async {
       switch (request.url.path) {
         case '/orders/o1':
-          return json({
-            'order_id': 'o1',
-            'fields': fields,
-            'lines': {'L1': line('Egg roll'), 'L2': line('Peking Duck', fired: true)},
-          });
+          return json(
+            answeredOrder({
+              'order_id': 'o1',
+              'fields': fields,
+              'lines': {'L1': line('Egg roll'), 'L2': line('Peking Duck', fired: true)},
+            }),
+          );
         case '/orders/o1/check':
           return json(serves ?? check);
         case '/pricing/rules':
@@ -162,7 +165,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(
         case '/menu':
           return json(fixture('menu'));
       }
-      return json({'revision': 0});
+      return json({'detail': 'Not Found'}, 404);
     }),
   );
   final outbox = Outbox(api, settings, store: MemoryStore());
@@ -381,7 +384,8 @@ void main() {
 
   testWidgets('each discount and charge is a row; a tap takes it off, the gratuity with a manager', (tester) async {
     final (sent, pins) = await pump(tester);
-    expect(find.text('Manager comp · on Peking Duck · Mike approved'), findsOneWidget);
+    // (who approved it has no room in a test's letters, twice as wide as a device's: `check_foot_test.dart`)
+    expect(find.text('Manager comp · on Peking Duck'), findsOneWidget);
     expect(find.text('(30.00)'), findsWidgets); // what came off, the accounting way (the line says it too)
     expect(find.text('−30.00'), findsNothing);
     expect(find.text('Gratuity 18%'), findsOneWidget);

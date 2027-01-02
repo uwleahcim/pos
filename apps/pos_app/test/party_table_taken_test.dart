@@ -50,7 +50,7 @@ void main() {
     expect(justSeated, findsOneWidget);
     expect(
       find.text(
-        'Does Garcia, party of 2 join the table? Its check then counts 4 guests. For a table of their own, tap a '
+        'Does Garcia, party of 2, join the table? Its check then counts 4 guests. For a table of their own, tap a '
         'free one.',
       ),
       findsOneWidget,

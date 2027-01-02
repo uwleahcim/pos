@@ -23,9 +23,9 @@ Where it is not quite the same:
 - **Only the Coke**: **Put back** beside the time takes the whole round off; then tap the Coke.
 - **An earlier round**: every round of the check is on the list, each with when it went ("Sent 20:25, 12 min
   ago"). A tap on a drink picks it with as many as were sent, and **Pick all** picks the whole round.
-- **A drink that is sold out** is crossed out with its **86**, and is not picked. The rest of the round is had
-  without it. Of a bottle with a number left (`eighty-six.md`) the hub sells no more than there are: it says
-  "Only 1 Tsingtao left.", and the other drinks go on the check.
+- **A drink that is sold out**, or has a choice on it that is, is crossed out with its **86**, and is not
+  picked. The rest of the round is had without it. Of a bottle with a number left (`eighty-six.md`) the hub
+  sells no more than there are: it says "Only 1 Tsingtao left.", and the other drinks go on the check.
 
 The buttons say how many drinks are picked. Where other dishes wait in the same course, a fire sends those too,
 as it always does, and the button says it first: **Add 4 and fire all 6**. Dishes on hold stay back (`hold.md`).

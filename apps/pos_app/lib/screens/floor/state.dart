@@ -8,7 +8,7 @@ abstract class _FloorCore extends State<FloorView> with TickerProviderStateMixin
 
   /// What the last read of the floor failed with, in words (`notRead`); null once one went well. With no
   /// plan to draw, the map says it in its middle.
-  String? _notRead;
+  Unread? _notRead;
   String? _room; // null = the whole floor
   bool _inFront = true; // no check, screen or dialog is open over the map
 }

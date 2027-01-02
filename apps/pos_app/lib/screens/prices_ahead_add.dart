@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../prices_ahead.dart';
+import '../why_not.dart';
+import 'pick_row.dart';
 
 /// Adding to prices that wait (docs/prices-ahead.md, "Add to prices that wait"): where new prices are kept
 /// for a day on which prices wait already, a box asks at the press of "Keep for that day" whether the new
@@ -141,10 +143,9 @@ String notAdded(ApiException err, {required String hourOver}) {
     401 || 403 => hourOver,
     404 when err.word != Refusal.noSuchSet => pricesAddOldHub,
     405 => pricesAddOldHub,
-    null when err.unsure => pricesAddUnsure,
-    null => 'The hub is not answering: nothing was added.',
+    _ when err.unsure => pricesAddUnsure,
     409 when message == null => pricesAddStale,
-    _ => message ?? 'The prices could not be added: ${err.message}',
+    _ => notDone(err, 'nothing was added'),
   };
 }
 
@@ -218,10 +219,10 @@ Future<KeepWhere?> askWhereToKeep(
       title: const Text(pricesAddWhichTitle),
       children: [
         for (final set in sets)
-          SimpleDialogOption(
+          PickRow(
+            addToWords(set, now),
             key: ValueKey('prices-add-to:${set.id}'),
             onPressed: () => Navigator.of(context).pop(set),
-            child: Text(addToWords(set, now)),
           ),
       ],
     ),

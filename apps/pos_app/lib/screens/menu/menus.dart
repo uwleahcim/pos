@@ -3,7 +3,7 @@ part of '../menu_panel.dart';
 /// The menus as they stand: which are open now (the tabs), the one on screen, its categories and the ones
 /// that are open, and every place a dish has on them.
 mixin _MenuMenus on _MenuPanelCore {
-  List<Menu>? _menus;
+  Menus? _menus;
   String? _menuCode; // the menu whose categories show (Food, Drinks, Lunch); the first one until a tab is tapped
   var _path = <String>[]; // the open categories, outermost first, by section id
   (List<Menu>?, Map<String, List<(String, MenuEntry)>>)? _placed; // where each dish is, for what menus: [_places]

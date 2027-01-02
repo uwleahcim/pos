@@ -71,6 +71,10 @@ class Kept:
         else:
             self.board[target] = state
 
+    def set_availabilities(self, states: dict[str, Availability | None]) -> None:
+        for target, state in states.items():
+            self.set_availability(state, target)
+
     def save(self, defs: Definitions, *, actor: str | None = None, expect: int | None = None) -> Any:
         raise AssertionError("not in these tests")
 

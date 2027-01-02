@@ -2,7 +2,7 @@ part of '../floor_view.dart';
 
 /// What the floor view draws: the bar of rooms with "Mine" and the count of tables that need a look, the
 /// map on its dotted ground (with the person's own tables beside it where there is room), and the legend
-/// under it.
+/// under it where the screen has the height for one.
 mixin _FloorBuild on _FloorCore, _FloorClock, _FloorReading, _FloorRooms, _FloorAttention, _FloorMap {
   @override
   Widget build(BuildContext context) {
@@ -14,9 +14,9 @@ mixin _FloorBuild on _FloorCore, _FloorClock, _FloorReading, _FloorRooms, _Floor
     if (plan == null) {
       final failed = _notRead;
       if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
-      return NotRead(
+      return NotRead.because(
+        failed,
         key: const ValueKey('floor-away'),
-        words: failed,
         onAgain: () {
           setState(() => _notRead = null); // reading again, and it shows
           unawaited(refresh());
@@ -183,7 +183,8 @@ mixin _FloorBuild on _FloorCore, _FloorClock, _FloorReading, _FloorRooms, _Floor
             ),
           ),
         ),
-        _Legend(booked: plan.holds.isNotEmpty),
+        // (a phone held on its side is too low for it: the tables have that room, docs/floor-map.md)
+        if (!onItsSide(context)) _Legend(booked: plan.holds.isNotEmpty),
       ],
     );
   }

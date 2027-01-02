@@ -4,6 +4,7 @@
 /// app never counts anything itself: it words the hub's answer.
 library;
 
+import 'clock.dart';
 import 'day_report.dart' show dollars;
 import 'powers.dart' show roleLabel;
 
@@ -248,7 +249,7 @@ class ContestList {
     final limits = json['limits'] as Map<String, dynamic>? ?? const {};
     const fallback = ContestList();
     return ContestList(
-      contests: [for (final c in json['contests'] as List? ?? const []) Contest.fromJson(c as Map<String, dynamic>)],
+      contests: [for (final c in json['contests'] as List) Contest.fromJson(c as Map<String, dynamic>)],
       today: json['today'] as String? ?? '',
       roles: json['roles'] is List ? List<String>.from(json['roles'] as List) : fallback.roles,
       standardRoles: json['standard_roles'] is List
@@ -295,7 +296,7 @@ class MyContests {
   const MyContests({this.contests = const [], this.today = ''});
 
   factory MyContests.fromJson(Map<String, dynamic> json) => MyContests(
-    contests: [for (final c in json['contests'] as List? ?? const []) Contest.fromJson(c as Map<String, dynamic>)],
+    contests: [for (final c in json['contests'] as List) Contest.fromJson(c as Map<String, dynamic>)],
     today: json['today'] as String? ?? '',
   );
 
@@ -303,17 +304,11 @@ class MyContests {
   final String today;
 }
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /// "Nov 21", with its year when that is not [today]'s.
-String contestDay(DateTime day, DateTime today) {
-  final words = '${_months[day.month - 1]} ${day.day}';
-  return day.year == today.year ? words : '$words, ${day.year}';
-}
+String contestDay(DateTime day, DateTime today) => monthDay(day, now: today);
 
-/// "Sat Nov 21".
-String _weekDay(DateTime day, DateTime today) => '${_weekdays[day.weekday - 1]} ${contestDay(day, today)}';
+/// "Sat, Nov 21".
+String _weekDay(DateTime day, DateTime today) => weekdayDay(day, now: today);
 
 /// What a contest counts, in a few words: "Most sales", "Most Mai Tai sold".
 String countsWords(Contest contest) => switch (contest.counts) {
@@ -330,7 +325,7 @@ String daysWords(Contest contest, DateTime today) {
 }
 
 /// Where it stands in time, against the hub's day [today]: "Starts tomorrow", "Ends today", "9 days left",
-/// "Ended yesterday", "Ended Mon Nov 9".
+/// "Ended yesterday", "Ended Mon, Nov 9".
 String stateWords(Contest contest, DateTime today) {
   final first = contest.firstDay, last = contest.lastDay;
   if (first == null || last == null) return '';

@@ -252,7 +252,7 @@ void main() {
       );
       expect(words(answered(null, unsure: true)), pricesStartUnsure);
       expect(words(answered(null)), 'The hub is not answering: nothing was started.');
-      expect(words(answered(500)), 'The prices could not be started: failed');
+      expect(words(answered(500)), 'The hub refused.');
       // no word of a start says anything was ended, and an end says what it said
       for (final said in [pricesStartStale, pricesStartOldHub, pricesStartUnsure, pricesStartUnsaved]) {
         expect(said, isNot(contains('end')), reason: said);
@@ -306,7 +306,7 @@ void main() {
       expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
       await bring(tester, 'prices-ahead-back:7');
       expect(
-        tester.widget<Text>(find.descendant(of: key('prices-ahead-start:7'), matching: find.byType(Text))).data,
+        tester.widget<Text>(find.descendant(of: key('prices-ahead-start:7'), matching: find.bySubtype<Text>())).data,
         'Start now',
       );
       expect(

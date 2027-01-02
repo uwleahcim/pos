@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'api.dart';
 import 'live.dart';
+import 'money.dart' show grouped;
 import 'session.dart';
 
 /// A line of words with an amount beside it: a sum under the dishes ("Sales tax 7%", "2.80"), a payment
@@ -93,7 +94,8 @@ class GuestTips {
   bool get dollars => rows.every((row) => row.percent == null);
 
   /// What the percentages are of, in a guest's words; empty for dollar amounts.
-  String get basis => dollars ? '' : (base == 'after_tax' ? 'On the total of \$$of' : 'On \$$of before tax');
+  String get basis =>
+      dollars ? '' : (base == 'after_tax' ? 'On the total of \$${grouped(of)}' : 'On \$${grouped(of)} before tax');
 
   /// A dollar amount as a button says it: "$2", "$2.50".
   static String dollar(String amount) =>

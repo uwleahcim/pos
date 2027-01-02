@@ -102,7 +102,7 @@ void main() {
       ('Table 12', '15.00', 2),
     ]);
 
-    final older = AdjustmentsReport.fromJson({'voids': <Map<String, dynamic>>[]});
+    final older = AdjustmentsReport.fromJson({'voids': <Object>[], 'discounts': <Object>[]});
     expect((older.hasTakenOff, older.takenOff.length, older.takenOffTotal), (false, 0, '0.00'));
   });
 

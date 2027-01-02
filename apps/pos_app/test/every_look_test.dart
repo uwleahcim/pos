@@ -13,14 +13,7 @@ import 'every_look.dart';
 ///
 /// A test draws every letter as a square, wider than a device's letters, so a spill here is the harder case.
 void main() {
-  /// What the sweep reports that is known and left for a later part (the report of this part lists each
-  /// with its picture). A fault put right is taken off this list; one that is not on it fails the sweep.
-  const known = <String, Set<String>>{
-    // 320 across with type at 1.3: another part of the audit has this one
-    'small phone with large type': {'voids and comps'},
-  };
-
-  /// Opens [which] in [theme] at [look]; fails on anything reported that is not [known].
+  /// Opens [which] in [theme] at [look]; fails on anything reported.
   Future<void> sweep(WidgetTester tester, Iterable<Scene> which, ThemeData theme, Look look, String kept) async {
     final found = <String, List<String>>{};
     for (final scene in which) {
@@ -28,8 +21,7 @@ void main() {
       if (reported.isNotEmpty) found[scene.name] = reported;
     }
     keep(kept, found);
-    final fresh = {...found}..removeWhere((name, _) => known[look.name]?.contains(name) ?? false);
-    expect(fresh, isEmpty, reason: listed(fresh));
+    expect(found, isEmpty, reason: listed(found));
   }
 
   group('every screen and box draws with nothing reported', () {
@@ -82,8 +74,8 @@ void main() {
     });
 
     test('the list is as long as it was', () {
-      expect(scenes.length, greaterThanOrEqualTo(59));
-      expect(scenes.where((scene) => scene.service).length, greaterThanOrEqualTo(23));
+      expect(scenes.length, greaterThanOrEqualTo(78));
+      expect(scenes.where((scene) => scene.service).length, greaterThanOrEqualTo(26));
       expect((sizes.length, looks().length), (6, 20));
     });
   });
@@ -154,7 +146,7 @@ void main() {
         final apart = <double>[];
         final reported = await draw(
           tester,
-          named('the waste log'),
+          named('the waste log, nothing in it yet'),
           theme,
           phone,
           drawn: () async {

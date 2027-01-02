@@ -28,8 +28,8 @@ const mon = '2026-11-16', tue = '2026-11-17', sat = '2026-11-21';
 /// Five in the afternoon on the hub's clock, on Monday 16 November 2026.
 final five = DateTime(2026, 11, 16, 17).millisecondsSinceEpoch;
 
-/// Monday: Okafor at 17:30 at B5, Chen at 18:30 at A7 with a note and a number, Garcia at 19:15 at A7 too
-/// (three quarters of an hour after Chen). Tuesday: Silva at 18:00. Saturday: Nguyen at 12:00, Park at 19:00.
+/// Monday: Okafor at 5:30 PM at B5, Chen at 6:30 PM at A7 with a note and a number, Garcia at 7:15 PM at A7 too
+/// (three quarters of an hour after Chen). Tuesday: Silva at 6:00 PM. Saturday: Nguyen at 12:00 PM, Park at 7:00 PM.
 List<Map<String, dynamic>> week() => [
   Hub.booking('b2', 'Chen', 4, time: '18:30', table: 'A7', phone: '781 555 0101', note: 'Birthday'),
   Hub.booking('b1', 'Okafor', 6, time: '17:30', table: 'B5', by: 'Amy'),
@@ -56,7 +56,7 @@ List<String> standing(WidgetTester tester) {
       (
         tester.getTopLeft(find.byWidget(element.widget)).dy,
         tester
-            .widget<Text>(find.descendant(of: find.byWidget(element.widget), matching: find.byType(Text)).at(1))
+            .widget<Text>(find.descendant(of: find.byWidget(element.widget), matching: find.bySubtype<Text>()).at(1))
             .data!,
       ),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -84,8 +84,9 @@ Future<(Terminal, List<Object?>)> pumpBook(
   Size size = const Size(1100, 800),
   bool older = false,
   String? device, // with it, the opened reservation offers Tags (tag_guest_test.dart)
+  Near? near,
 }) async {
-  final t = await terminal(tester);
+  final t = await terminal(tester, near: near);
   tester.view.physicalSize = size;
   t.session.staff = who;
   t.hub
@@ -235,7 +236,7 @@ void main() {
       expect(bookDayWords(mon, mon), 'Today');
       expect(bookDayWords(tue, mon), 'Tomorrow');
       expect(bookDayWords('2026-11-15', mon), 'Yesterday');
-      expect(bookDayWords(sat, mon), 'Sat 21 Nov');
+      expect(bookDayWords(sat, mon), 'Sat, Nov 21');
       expect(bookDayWords('2027-01-01', '2026-12-31'), 'Tomorrow'); // over the turn of the year
       expect(bookDayWords('someday', mon), 'someday');
       // half past midnight comes after a quarter to twelve: it is the same night
@@ -264,8 +265,8 @@ void main() {
       final book = Book.fromJson({...hub.bookFor(mon), 'booking': hub.bookFor(mon)['booked'][1]});
       expect((book.day, book.today, book.isToday), (mon, mon, true));
       expect(
-        [for (final b in book.booked) '${b.time} ${b.name} ${b.size} ${b.tableLabel}'],
-        ['18:30 Chen 4 A7', '19:15 Garcia 2 A7'],
+        [for (final b in book.booked) '${b.clock} ${b.name} ${b.size} ${b.tableLabel}'],
+        ['6:30 PM Chen 4 A7', '7:15 PM Garcia 2 A7'],
       );
       final chen = book.booked.first;
       expect(
@@ -285,14 +286,17 @@ void main() {
       ]);
       expect(
         (book.holdMinutes, book.mostGuests, book.mostAheadDays, book.nameMax, book.noteMax),
-        (90, 60, 366, 24, 80),
+        (90, 60, 366, 40, 80),
       );
       expect(book.booking?.name, 'Garcia');
 
-      final unknown = Book.fromJson({'booked': 'none', 'ahead': 7, 'counts': null});
-      expect([unknown.booked.length, unknown.earlier.length, unknown.ahead.length], [0, 0, 0]);
-      expect(unknown.booking, isNull);
-      expect((unknown.holdMinutes, unknown.noteMax, unknown.counts.booked), (90, 80, 0));
+      // (what stands beside the reservations may be new to this build: the book is read all the same)
+      final newer = Book.fromJson({'booked': <dynamic>[], 'ahead': 7, 'counts': null});
+      expect([newer.booked.length, newer.earlier.length, newer.ahead.length], [0, 0, 0]);
+      expect(newer.booking, isNull);
+      expect((newer.holdMinutes, newer.noteMax, newer.counts.booked), (90, 80, 0));
+      // (the reservations themselves may not: a book without them is none, and never an empty evening)
+      expect(() => Book.fromJson({'booked': 'none'}), throwsA(isA<TypeError>()));
     });
 
     test('tables are listed the way their names are read', () {
@@ -310,18 +314,18 @@ void main() {
     ) async {
       final (t, _) = await pumpBook(tester);
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia']);
-      expect(tester.widget<Text>(key('book-count')).data, 'Today, Mon 16 Nov · 3 reservations · 12 guests');
+      expect(tester.widget<Text>(key('book-count')).data, 'Today · Mon, Nov 16 · 3 reservations · 12 guests');
       expect(t.hub.bookAsks.first, isNull); // today's book is asked for as today's
       // the time, the table held, the note
-      expect(find.descendant(of: key('booking-time:b2'), matching: find.text('18:30')), findsOneWidget);
+      expect(find.descendant(of: key('booking-time:b2'), matching: find.text('6:30 PM')), findsOneWidget);
       expect(tester.widget<Text>(key('booking-table:b2')).data, 'table A7');
       expect(find.descendant(of: key('booking:b2'), matching: find.text('Birthday')), findsOneWidget);
       // two reservations of one table close together say so, each of the other
-      expect(tester.widget<Text>(key('booking-clash:b2')).data, 'A7 is also held for Garcia at 19:15');
-      expect(tester.widget<Text>(key('booking-clash:b3')).data, 'A7 is also held for Chen at 18:30');
+      expect(tester.widget<Text>(key('booking-clash:b2')).data, 'A7 is also held for Garcia at 7:15 PM');
+      expect(tester.widget<Text>(key('booking-clash:b3')).data, 'A7 is also held for Chen at 6:30 PM');
       expect(key('booking-clash:b1'), findsNothing);
       // the days: today and tomorrow, and each later day that has a table booked, with how many
-      expect(days(tester), ['Today · 3', 'Tomorrow · 1', 'Sat 21 Nov · 2']);
+      expect(days(tester), ['Today · 3', 'Tomorrow · 1', 'Sat, Nov 21 · 2']);
       expect(tester.widget<ChoiceChip>(key('book-day:$mon')).selected, isTrue);
       // every reservation of today can be seated
       for (final id in ['b1', 'b2', 'b3']) {
@@ -359,7 +363,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(key('booking-sheet-when')).data,
-        'Mon 16 Nov at 19:30 · booked on the website (GloriaFood 401)',
+        'Mon, Nov 16 at 7:30 PM · booked on the website (GloriaFood 401)',
       );
       expect(tester.widget<SelectableText>(key('booking-sheet-phone')).data, '+1 781 555 0142');
       for (final what in ['seat', 'here', 'change', 'cancel', 'no_show']) {
@@ -371,7 +375,7 @@ void main() {
     testWidgets('with no tables booked it says so', (tester) async {
       await pumpBook(tester, bookings: []);
       expect(find.text('No tables are booked for today.'), findsOneWidget);
-      expect(tester.widget<Text>(key('book-count')).data, 'Today, Mon 16 Nov');
+      expect(tester.widget<Text>(key('book-count')).data, 'Today · Mon, Nov 16');
       expect(days(tester), ['Today', 'Tomorrow']);
       await tapKey(tester, 'book-day:$tue');
       expect(find.text('No tables are booked for tomorrow.'), findsOneWidget);
@@ -399,7 +403,7 @@ void main() {
       await tapKey(tester, 'book-day:$sat');
       expect(t.hub.bookAsks.last, sat);
       expect(standing(tester), ['Nguyen', 'Park']);
-      expect(tester.widget<Text>(key('book-count')).data, 'Sat 21 Nov · 2 reservations · 12 guests');
+      expect(tester.widget<Text>(key('book-count')).data, 'Sat, Nov 21 · 2 reservations · 12 guests');
       expect(tester.widget<ChoiceChip>(key('book-day:$sat')).selected, isTrue);
       expect(key('booking-seat:b5'), findsNothing);
       // a later day's time has no colour, whatever the clock says
@@ -407,7 +411,10 @@ void main() {
       // what can be done with it: change it, or cancel it
       await tester.tap(find.text('Park'));
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(key('booking-sheet-when')).data, 'Sat 21 Nov at 19:00 · table A8 · booked by Holly');
+      expect(
+        tester.widget<Text>(key('booking-sheet-when')).data,
+        'Sat, Nov 21 at 7:00 PM · table A8 · booked by Holly',
+      );
       for (final what in ['change', 'cancel']) {
         expect(key('booking-do:$what'), findsOneWidget);
       }
@@ -433,8 +440,8 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(t.hub.bookAsks.last, '2026-11-19');
-      expect(days(tester), ['Today · 3', 'Tomorrow · 1', 'Thu 19 Nov', 'Sat 21 Nov · 2']);
-      expect(find.text('No tables are booked for Thu 19 Nov.'), findsOneWidget);
+      expect(days(tester), ['Today · 3', 'Tomorrow · 1', 'Thu, Nov 19', 'Sat, Nov 21 · 2']);
+      expect(find.text('No tables are booked for Thu, Nov 19.'), findsOneWidget);
       await stop(tester);
     });
 
@@ -443,7 +450,7 @@ void main() {
       await tapKey(tester, 'booking-add');
       expect(find.text('Book a table'), findsNWidgets(2)); // the button underneath and the form's title
       expect(tester.widget<FilledButton>(key('booking-save')).onPressed, isNull); // no name and no time yet
-      expect(tester.widget<Text>(key('booking-when')).data, 'Mon 16 Nov, pick a time');
+      expect(tester.widget<Text>(key('booking-when')).data, 'Mon, Nov 16, pick a time');
       await tester.enterText(key('booking-name'), '  Silva  ');
       await tester.pump();
       expect(tester.widget<FilledButton>(key('booking-save')).onPressed, isNull); // still no time
@@ -455,7 +462,7 @@ void main() {
       expect(key('time:17:00'), findsOneWidget);
       expect(key('time:19:45'), findsOneWidget);
       await tapKey(tester, 'time:19:30');
-      expect(tester.widget<Text>(key('booking-when')).data, 'Mon 16 Nov at 19:30');
+      expect(tester.widget<Text>(key('booking-when')).data, 'Mon, Nov 16 at 7:30 PM');
       await tester.enterText(key('booking-phone'), '781 555 0199');
       await tester.enterText(key('booking-note'), 'High chair');
       await tester.pump();
@@ -474,8 +481,8 @@ void main() {
       });
       expect(find.byType(BookingDialog), findsNothing);
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia', 'Silva']);
-      expect(find.text('Silva is booked for today at 19:30'), findsOneWidget);
-      expect(tester.widget<Text>(key('book-count')).data, 'Today, Mon 16 Nov · 4 reservations · 18 guests');
+      expect(find.text('Silva is booked for today at 7:30 PM'), findsOneWidget);
+      expect(tester.widget<Text>(key('book-count')).data, 'Today · Mon, Nov 16 · 4 reservations · 18 guests');
       await stop(tester);
     });
 
@@ -491,7 +498,7 @@ void main() {
       await tapKey(tester, 'booking-save');
       expect(find.byType(BookingDialog), findsOneWidget);
       expect(
-        find.text('The hub cannot be reached, and the book is kept there. Try again in a moment.'),
+        find.text('The hub took too long to answer. It may be done all the same: try again to be sure.'),
         findsOneWidget,
       );
       expect(t.hub.bookings, hasLength(before + 1));
@@ -516,12 +523,12 @@ void main() {
       await tester.enterText(key('booking-name'), 'Adams');
       await tapKey(tester, 'booking-day:tomorrow');
       await pickTime(tester, '12:15');
-      expect(tester.widget<Text>(key('booking-when')).data, 'Tue 17 Nov at 12:15');
+      expect(tester.widget<Text>(key('booking-when')).data, 'Tue, Nov 17 at 12:15 PM');
       await tapKey(tester, 'booking-save');
       expect(carried(t.hub), containsPair('day', tue));
       expect(standing(tester), ['Adams', 'Silva']); // Tuesday's book, in the order of the times
       expect(tester.widget<ChoiceChip>(key('book-day:$tue')).selected, isTrue);
-      expect(find.text('Adams is booked for tomorrow at 12:15'), findsOneWidget);
+      expect(find.text('Adams is booked for tomorrow at 12:15 PM'), findsOneWidget);
       // a new table starts on the day the book is open at
       await tapKey(tester, 'booking-add');
       expect(tester.widget<ChoiceChip>(key('booking-day:tomorrow')).selected, isTrue);
@@ -531,8 +538,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(key('booking-when')).data, 'Fri 27 Nov, pick a time');
-      expect(find.descendant(of: key('booking-day:other'), matching: find.text('Fri 27 Nov')), findsOneWidget);
+      expect(tester.widget<Text>(key('booking-when')).data, 'Fri, Nov 27, pick a time');
+      expect(find.descendant(of: key('booking-day:other'), matching: find.text('Fri, Nov 27')), findsOneWidget);
       await stop(tester);
     });
 
@@ -555,10 +562,20 @@ void main() {
       await tapKey(tester, 'booking-add');
       await tester.enterText(key('booking-name'), 'Adams');
       await pickTime(tester, '19:00');
+      // (tables that cannot be read: why, what can be done without them, and the button is there to press again)
+      t.hub.failsOn.add('/floor');
+      await tapKey(tester, 'booking-table');
+      expect(find.text('Table to hold'), findsNothing);
+      expect(
+        find.text('The tables could not be read. Something went wrong on the hub. Book without one, or try again.'),
+        findsOneWidget,
+      );
+      t.hub.failsOn.clear();
       await tapKey(tester, 'booking-table');
       expect(find.text('Table to hold'), findsOneWidget);
-      // A7 is Chen's at 18:30 and Garcia's at 19:15; B5 was Okafor's at 17:30, an hour and a half before
-      expect(tester.widget<Text>(key('table-held:A7')).data, anyOf('18:30 Chen', '19:15 Garcia'));
+      // A7 is Chen's at 6:30 PM and Garcia's at 7:15 PM; B5 was Okafor's at 5:30 PM, an hour and a half before
+      // (this test's letters are twice as wide as real ones: the time alone has room, booking_boxes_test.dart)
+      expect(tester.widget<Text>(key('table-held:A7')).data, anyOf('6:30 PM', '7:15 PM'));
       expect(key('table-held:B5'), findsNothing);
       expect(find.descendant(of: key('table:A8'), matching: find.textContaining('seat')), findsOneWidget);
       // a held table can still be picked: the form says whose it is as well
@@ -595,7 +612,7 @@ void main() {
       // and so is a hub that does not answer
       t.hub.bookDown = true;
       await tapKey(tester, 'booking-save');
-      expect(tester.widget<Text>(key('booking-problem')).data, startsWith('The hub cannot be reached'));
+      expect(tester.widget<Text>(key('booking-problem')).data, 'The hub is not answering: nothing was saved.');
       t.hub.bookDown = false;
       await tester.enterText(key('booking-phone'), '');
       await tapKey(tester, 'booking-save');
@@ -611,7 +628,10 @@ void main() {
       await tester.tap(find.text('Chen'));
       await tester.pumpAndSettle();
       expect(find.text('Chen, party of 4'), findsOneWidget);
-      expect(tester.widget<Text>(key('booking-sheet-when')).data, 'Mon 16 Nov at 18:30 · table A7 · booked by Holly');
+      expect(
+        tester.widget<Text>(key('booking-sheet-when')).data,
+        'Mon, Nov 16 at 6:30 PM · table A7 · booked by Holly',
+      );
       expect(tester.widget<SelectableText>(key('booking-sheet-phone')).data, '781 555 0101');
       expect(tester.widget<Text>(key('booking-sheet-note')).data, 'Birthday');
       for (final what in ['seat', 'here', 'change', 'cancel', 'no_show']) {
@@ -620,7 +640,7 @@ void main() {
       await tapKey(tester, 'booking-do:here');
       expect(t.hub.bookPosts.single.$1, 'POST /reservations/b2/arrived');
       expect(carried(t.hub), {'on': true});
-      expect(tester.widget<Text>(key('booking-here:b2')).data, 'here since 17:00');
+      expect(tester.widget<Text>(key('booking-here:b2')).data, 'here since 5:00 PM');
       // and it was not them after all
       await tester.tap(find.text('Chen'));
       await tester.pumpAndSettle();
@@ -639,11 +659,11 @@ void main() {
       expect(find.text('Change Chen'), findsOneWidget);
       expect(tester.widget<TextField>(key('booking-name')).controller!.text, 'Chen');
       expect(tester.widget<Text>(key('booking-size')).data, '4 guests');
-      expect(tester.widget<Text>(key('booking-when')).data, 'Mon 16 Nov at 18:30');
+      expect(tester.widget<Text>(key('booking-when')).data, 'Mon, Nov 16 at 6:30 PM');
       expect(find.descendant(of: key('booking-table'), matching: find.text('Table A7')), findsOneWidget);
       expect(tester.widget<TextField>(key('booking-note')).controller!.text, 'Birthday');
       // its own hold of A7 is not held against it; Garcia's, three quarters of an hour later, is
-      expect(tester.widget<Text>(key('booking-held')).data, 'A7 is also held for Garcia at 19:15.');
+      expect(tester.widget<Text>(key('booking-held')).data, 'A7 is also held for Garcia at 7:15 PM.');
       await tapKey(tester, 'booking-size:8');
       await pickTime(tester, '20:45');
       expect(key('booking-held'), findsNothing); // an hour and a half after Garcia: the table is free again
@@ -674,7 +694,7 @@ void main() {
       await tapKey(tester, 'booking-save');
       expect(carried(t.hub), containsPair('day', sat));
       expect(standing(tester), ['Nguyen', 'Park', 'Chen']);
-      expect(find.text('Chen is now booked for Sat 21 Nov at 20:45'), findsOneWidget);
+      expect(find.text('Chen is now booked for Sat, Nov 21 at 8:45 PM'), findsOneWidget);
       await stop(tester);
     });
 
@@ -719,8 +739,8 @@ void main() {
       expect(find.text('1 seated · 1 no-show'), findsOneWidget);
       expect(key('earlier:b1'), findsNothing); // folded away until asked for
       await tapKey(tester, 'book-earlier');
-      expect(find.text('No-show · booked for 19:15 · Amy'), findsOneWidget);
-      expect(find.text('Seated at B6 · booked for 17:30 · Holly'), findsOneWidget);
+      expect(find.text('No-show · booked for 7:15 PM · Amy'), findsOneWidget);
+      expect(find.text('Seated at B6 · booked for 5:30 PM · Holly'), findsOneWidget);
       // the last to end is first
       expect(tester.getTopLeft(key('earlier:b3')).dy < tester.getTopLeft(key('earlier:b1')).dy, isTrue);
       // one that ended shows what the host knew of it, with nothing to do to it but put it back
@@ -740,6 +760,29 @@ void main() {
       await stop(tester);
     });
 
+    // The button is gray until the hub has answered, and the tap went on to the row behind it: the page of the party
+    // came up over the list (until 2026-12-29).
+    testWidgets('Put back pressed again while the hub is asked opens nothing', (tester) async {
+      final near = Near();
+      final (t, _) = await pumpBook(
+        tester,
+        near: near,
+        bookings: week()..[1].addAll({'status': 'no_show', 'ended_ms': five - 5 * minute, 'ended_by': 'Amy'}),
+      );
+      await tapKey(tester, 'book-earlier');
+      near.took = (path) => Duration(milliseconds: path.endsWith('/back') ? 1500 : 10);
+      await tester.tap(key('booking-back:b1'));
+      await tester.pump(const Duration(milliseconds: 900)); // long after a double tap: somebody presses it again
+      await tester.tap(key('booking-back:b1'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(key('booking-sheet-when'), findsNothing);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(t.hub.bookPosts.single.$1, 'POST /reservations/b1/back');
+      expect(standing(tester), contains('Okafor'));
+      expect(key('booking-sheet-when'), findsNothing);
+      await stop(tester);
+    });
+
     testWidgets('a day that is over is read, and nothing in it changes', (tester) async {
       final bookings = week()
         ..add(Hub.booking('y1', 'Lopez', 4, day: '2026-11-13', time: '18:00', phone: '781 555 0123'))
@@ -748,7 +791,7 @@ void main() {
             ..addAll({'status': 'cancelled', 'ended_ms': five - 4000 * minute, 'ended_by': 'Holly'}),
         );
       final (t, _) = await pumpBook(tester, bookings: bookings);
-      expect(days(tester), ['Today · 3', 'Tomorrow · 1', 'Sat 21 Nov · 2']); // no day that is over
+      expect(days(tester), ['Today · 3', 'Tomorrow · 1', 'Sat, Nov 21 · 2']); // no day that is over
       await tapKey(tester, 'book-day:pick');
       await tester.tap(find.text('13'));
       await tester.pumpAndSettle();
@@ -756,8 +799,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.bookAsks.last, '2026-11-13');
       expect(key('book-over'), findsOneWidget);
-      expect(tester.widget<Text>(key('book-count')).data, 'Fri 13 Nov · 1 reservation · 4 guests');
-      expect(days(tester).first, 'Fri 13 Nov');
+      expect(tester.widget<Text>(key('book-count')).data, 'Fri, Nov 13 · 1 reservation · 4 guests');
+      expect(days(tester).first, 'Fri, Nov 13');
       expect(standing(tester), ['Lopez']); // nobody marked how it ended
       expect(key('booking-add'), findsNothing);
       expect(key('booking-seat:y1'), findsNothing);
@@ -770,7 +813,7 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       await tapKey(tester, 'book-earlier');
-      expect(find.text('Cancelled · booked for 19:00 · Holly'), findsOneWidget);
+      expect(find.text('Cancelled · booked for 7:00 PM · Holly'), findsOneWidget);
       expect(key('booking-back:y2'), findsNothing);
       expect(t.hub.bookPosts, isEmpty);
       await stop(tester);
@@ -804,7 +847,7 @@ void main() {
       await tester.tap(find.text('Garcia'));
       await tester.pumpAndSettle();
       await tapKey(tester, 'booking-do:cancel');
-      expect(find.textContaining('The hub cannot be reached'), findsOneWidget); // the line in the box
+      expect(find.text('The hub is not answering: nothing was changed.'), findsOneWidget); // the line in the box
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia']);
       // the hub is back: the next reading takes the words away
       t.hub.bookDown = false;
@@ -1077,7 +1120,7 @@ void main() {
       await tester.tap(find.text('A7'));
       await tester.pumpAndSettle();
       expect(find.text('A7 is seated'), findsOneWidget);
-      expect(find.textContaining('Does Garcia, party of 2 join the table? Its check then counts 6 guests.'), findsOne);
+      expect(find.textContaining('Does Garcia, party of 2, join the table? Its check then counts 6 guests.'), findsOne);
       await tapKey(tester, 'party-join');
       expect(sentTo(t.hub), [
         [

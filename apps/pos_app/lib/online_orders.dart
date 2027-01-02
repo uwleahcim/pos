@@ -4,8 +4,10 @@
 library;
 
 import 'api.dart';
+import 'clock.dart';
 import 'day_report.dart' show dollars, methodLabel;
-import 'takeout.dart' show clockTime, oneLine;
+import 'takeout.dart' show oneLine;
+import 'words.dart' show capital;
 
 /// What a screen says of such an order, in the list of checks (as the mark's name) and on the order.
 const fromTheWebsite = 'From the website';
@@ -261,9 +263,21 @@ class OnlineTrouble {
     _ => 'Online orders: something is wrong',
   };
 
+  /// The same on a row that has "Online orders" for its name already.
+  String get underTheirName => switch (code) {
+    'not_answering' when urgent && _whose != null => '${capital(_whose!)}: not arriving$_since',
+    'not_answering' when urgent => 'Not arriving$_since',
+    'not_answering' => headline,
+    'pushes_refused' => 'Arriving a minute late',
+    _ => 'Something is wrong',
+  };
+
+  /// Since when, for the end of a sentence; empty where the hub does not say.
+  String get _since => sinceMs > 0 ? ' since ${clockTime(sinceMs)}' : '';
+
   /// The whole of it, with what to do.
   String get words {
-    final since = sinceMs > 0 ? ' since ${clockTime(sinceMs)}' : '';
+    final since = _since;
     final why = reason.isEmpty ? '' : ' ($reason)';
     final whose = _whose;
     return switch (code) {
@@ -503,7 +517,7 @@ class OnlineStatus {
     int count(Object? value) => _whole(value) ?? 0;
     List<Object?> rows(Object? value) => value is List ? value : const [];
     final push = json['push'] is Map ? json['push'] as Map : const <String, dynamic>{};
-    final today = json['today'] is Map ? json['today'] as Map : const <String, dynamic>{};
+    final today = json['today'] as Map;
     final look = [
       for (final row in rows(json['look']))
         if (row is Map) OnlineLook.fromJson(row.cast<String, dynamic>()),
@@ -528,7 +542,7 @@ class OnlineStatus {
       // a hub older than the count says which are new on none of them: nothing alerts
       news: json['news'] is num ? count(json['news']) : look.where((row) => row.isNew).length,
       trouble: [
-        for (final row in rows(json['trouble']))
+        for (final row in json['trouble'] as List)
           if (row is Map) OnlineTrouble.fromJson(row.cast<String, dynamic>()),
       ],
       accounts: [
@@ -598,10 +612,7 @@ class OnlineStatus {
   /// there are to look at. Null while there is nothing to alert anybody to.
   String? get alert {
     final urgent = this.urgent;
-    if (urgent != null) {
-      final since = urgent.sinceMs > 0 ? ' since ${clockTime(urgent.sinceMs)}' : '';
-      return '${urgent.headline}$since';
-    }
+    if (urgent != null) return '${urgent.headline}${urgent._since}';
     // not all of them are orders: something the website sent that could not be read is one too
     if (news > 0) return 'Online orders: $news to look at';
     return null;
@@ -611,7 +622,7 @@ class OnlineStatus {
   /// what its button in the bar says when pointed at. Null while there is nothing to alert anybody to.
   String? get mark {
     final urgent = this.urgent;
-    if (urgent != null) return urgent.sinceMs > 0 ? 'Not arriving since ${clockTime(urgent.sinceMs)}' : 'Not arriving';
+    if (urgent != null) return 'Not arriving${urgent._since}';
     return news > 0 ? '$news to look at' : null;
   }
 
@@ -624,17 +635,22 @@ class OnlineStatus {
     return const [];
   }
 
-  /// One line for the row under Location.
+  /// One line for the row under Location and the one in the list of reports. Both have "Online orders" for
+  /// their name, so it does not say that over again.
   String get summary {
     if (!isOn) return 'Off: the hub has no key from GloriaFood';
-    final alert = this.alert;
-    if (alert != null) return alert;
+    final urgent = this.urgent;
+    if (urgent != null) return urgent.underTheirName;
+    final tables = booked == 0 ? '' : ', $booked in the reservation book';
+    final today = came == 0 ? null : 'today $came came, $placed on the POS$tables';
+    if (news > 0) return ['$news to look at', ?today].join(' · ');
     final late = trouble.firstOrNull;
-    if (late != null) return late.headline;
+    if (late != null) return late.underTheirName;
     if (!writable) return 'This hub is the standby: it takes no online orders now';
     if (asks && !running) return 'The hub has stopped asking GloriaFood: sudo hubctl restart';
-    final tables = booked == 0 ? '' : ', $booked in the reservation book';
-    final today = came == 0 ? 'None yet today' : 'Today $came came, $placed on the POS$tables';
-    return look.isEmpty ? today : '$today · ${look.length} to look at';
+    return [
+      today == null ? 'None yet today' : capital(today),
+      if (look.isNotEmpty) '${look.length} to look at',
+    ].join(' · ');
   }
 }

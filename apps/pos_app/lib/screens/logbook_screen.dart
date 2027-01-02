@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../made_once.dart';
 import '../shift_notes.dart';
-import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
 import 'compact.dart';
 import 'expressive.dart';
@@ -14,6 +14,7 @@ import 'not_read.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show reportError;
+import 'unbroken_text.dart';
 
 /// What a manager typed for the log: what it is about, and the words.
 typedef LogDraft = ({String subject, String text});
@@ -46,7 +47,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
   bool _more = false;
   bool _reading = false; // older entries are being read
   String? _subject;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
   final _find = TextEditingController();
   Timer? _typing;
@@ -107,7 +108,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
       setState(() => _reading = false);
-      _say(reportError(err, "the manager's log"));
+      _say(reportError(err, "the manager's log").why);
     }
   }
 
@@ -153,7 +154,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
       _say('Written in the log.', key: 'log-written');
     } on ApiException catch (err) {
       if (!mounted) return;
-      _say(reportError(err, "the manager's log"), key: 'log-refused');
+      _say(reportError(err, "the manager's log").why, key: 'log-refused');
     }
     if (mounted) await _load();
   }
@@ -162,8 +163,8 @@ class _LogbookScreenState extends State<LogbookScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: boxInset(context),
         title: const Text('Strike this entry out?'),
+        scrollable: true,
         content: const Text(
           'It stays in the log, crossed out, with your name and the time. Nothing in the log is deleted.',
         ),
@@ -182,7 +183,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
       await widget.api.strikeLogEntry(widget.token, entry.id);
     } on ApiException catch (err) {
       if (!mounted) return;
-      _say(reportError(err, "the manager's log"), key: 'log-refused');
+      _say(reportError(err, "the manager's log").why, key: 'log-refused');
     }
     if (mounted) await _load();
   }
@@ -263,7 +264,8 @@ class _LogbookScreenState extends State<LogbookScreen> {
     final struck = entry.struck;
     return Padding(
       key: ValueKey('log:${entry.id}'),
-      padding: const EdgeInsets.only(top: 6, bottom: 6),
+      // (one that was struck out has no button at its end, and ends where the line under it does)
+      padding: EdgeInsets.fromLTRB(0, 6, struck ? 8 : 0, 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -271,7 +273,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                UnbrokenText(
                   [entry.subjectName, clockTime(entry.atMs), if (entry.by.isNotEmpty) entry.by].join(' · '),
                   style: theme.textTheme.labelMedium?.copyWith(color: struck ? grey : scheme.primary),
                 ),
@@ -286,7 +288,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
                 if (struck)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
+                    child: UnbrokenText(
                       [
                         'Struck out',
                         if (entry.struckBy.isNotEmpty) 'by ${entry.struckBy},',
@@ -319,7 +321,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
     if (log == null) {
       body = _error == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : NotRead(words: _error!, wordsKey: const ValueKey('log-error'), onAgain: _load);
+          : NotRead.because(_error!, wordsKey: const ValueKey('log-error'), onAgain: _load);
     } else {
       final now = _now;
       // the day of service the hub's clock is in: an entry after midnight is still last night's
@@ -403,12 +405,17 @@ class _LogbookScreenState extends State<LogbookScreen> {
         ],
       );
     }
+    // A read that fails with the log on the screen (a search typed while the hub is away) is said in the
+    // bar: a line over the entries came and went with each search and moved them (docs/nothing-shifts.md).
+    final failed = log == null ? null : _error;
     return Scaffold(
-      // A read that fails with the log on the screen (a search typed while the hub is away) is said in the
-      // bar: a line over the entries came and went with each search and moved them (docs/nothing-shifts.md).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: log != null && _error != null),
-        title: failedTitle("Manager's log", log == null ? null : _error, noteKey: const ValueKey('log-error')),
+        backgroundColor: awayBarColor(context, away: failed != null),
+        title: AsksAgain(
+          onAgain: failed == null ? null : _load,
+          lost: failed?.lost ?? false,
+          child: failedTitle("Manager's log", failed?.why, noteKey: const ValueKey('log-error')),
+        ),
       ),
       // a tablet keeps an entry as wide as it reads well
       body: ReadingColumn(child: body),
@@ -466,7 +473,6 @@ class _LogEntryDialogState extends State<LogEntryDialog> {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return AlertDialog(
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: const Text('Write in the log'),
@@ -504,7 +510,7 @@ class _LogEntryDialogState extends State<LogEntryDialog> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   hintText: 'What happened, and what the next manager should know',
-                  hintMaxLines: 2,
+                  hintMaxLines: 4, // (the empty box is that tall)
                   border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() {}),

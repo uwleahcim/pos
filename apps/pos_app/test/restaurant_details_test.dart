@@ -9,6 +9,7 @@ import 'package:pos_app/screens/print_layouts_screen.dart';
 import 'package:pos_app/screens/restaurant_details_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/setting_search.dart';
+import 'package:pos_app/words.dart' show together;
 
 import 'hub.dart';
 import 'location_rows.dart';
@@ -158,18 +159,23 @@ void main() {
       final details = RestaurantDetails.fromJson({...sky, 'saved': true});
       expect(details.toJson(), sky);
       expect((details.saved, details.madeUp, details.isEmpty), (true, false, false));
-      expect(details.line, 'China Sky · 1 Main Street · (781) 555-0100');
+      // the number in one piece: it is read, and dialled, in one go
+      expect(details.line, 'China Sky · 1 Main Street · ${together('(781) 555-0100')}');
       expect(details.words['restaurant_address'], '1 Main Street, Winchester, MA 01890');
       expect(details.words['restaurant_hours'], 'Mon-Sat 11:30 AM - 9:30 PM\nSun 12:00 PM - 9:00 PM');
       expect(details, RestaurantDetails.fromJson({...sky, 'saved': true}));
 
-      // a hub that says nothing: nothing typed, and a line that says so
+      // nothing typed, and a line that says so
       const none = RestaurantDetails();
-      expect(RestaurantDetails.fromJson(const {}), none);
+      const nothing = <String, dynamic>{'address': <String>[], 'hours': <String>[]};
+      expect(RestaurantDetails.fromJson(nothing), none);
       expect(none.isEmpty, isTrue);
       expect(none.line, 'Nothing typed yet: the bill has no heading');
       expect(const RestaurantDetails(phone: '555-0100').line, '555-0100');
-      expect(RestaurantDetails.fromJson(const {'name': 'China Sky', 'saved': false, 'made_up': true}).madeUp, isTrue);
+      expect(
+        RestaurantDetails.fromJson(const {...nothing, 'name': 'China Sky', 'saved': false, 'made_up': true}).madeUp,
+        isTrue,
+      );
     });
 
     test('a box of several lines is the lines the hub keeps', () {
@@ -219,7 +225,7 @@ void main() {
       expect(find.text('Restaurant details saved'), findsOneWidget);
       expect(
         (tester.widget<ListTile>(key('restaurant-details')).subtitle! as Text).data,
-        'China Sky · 1 Main Street · (781) 555-0100',
+        'China Sky · 1 Main Street · ${together('(781) 555-0100')}',
       );
 
       // opened again, the boxes hold it and nothing waits

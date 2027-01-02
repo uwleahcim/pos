@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -225,6 +226,13 @@ def test_every_file_of_tests_runs_on_one_of_the_machines_and_on_no_other(part, f
     every = [str(path.relative_to(REPO / folder)) for path in (REPO / folder / where).rglob(tests)]
     assert sorted(file for files in dealt for file in files) == sorted(every)
     assert all(dealt), "a machine with nothing to do"
+
+
+def test_a_file_written_down_as_slow_is_a_file_of_tests():
+    """One that was renamed would be dealt by its size again, and nobody would be told."""
+    slow = runpy.run_path(str(REPO / ".github" / "shard.py"))["SLOWER"]
+    folders = {"tests": REPO / "backend", "test": REPO / "apps" / "pos_app"}
+    assert [file for file in slow if not (folders[file.split("/")[0]] / file).is_file()] == []
 
 
 def test_a_machine_with_nothing_to_run_is_red_and_does_not_run_everything(tmp_path):

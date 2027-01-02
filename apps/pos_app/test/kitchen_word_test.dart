@@ -56,7 +56,7 @@ const wide = Size(1600, 900);
 
 /// The kitchen's word under a dish on the check, and whether it is the green of food that waits.
 Finder saidOf(String lineId) =>
-    find.descendant(of: find.byKey(ValueKey('kitchen:$lineId')), matching: find.byType(Text));
+    find.descendant(of: find.byKey(ValueKey('kitchen:$lineId')), matching: find.bySubtype<Text>());
 String? says(WidgetTester tester, String lineId) =>
     saidOf(lineId).evaluate().isEmpty ? null : tester.widget<Text>(saidOf(lineId)).data;
 bool green(WidgetTester tester, String lineId) =>
@@ -92,7 +92,7 @@ Map<String, dynamic> floorWith(int now, {int a7 = 0, int a7Ago = 1, int a8 = 0, 
 Finder badge(String table) => find.byKey(ValueKey('ready-badge:$table'));
 String? badgeSays(WidgetTester tester, String table) => badge(table).evaluate().isEmpty
     ? null
-    : tester.widget<Text>(find.descendant(of: badge(table), matching: find.byType(Text))).data;
+    : tester.widget<Text>(find.descendant(of: badge(table), matching: find.bySubtype<Text>())).data;
 
 /// The map by itself on the clock [now], reading [floor] from a hub that names its answers as hubs do:
 /// asked again with nothing new, it says "the one you have" and the map keeps it. The hub is handed back,
@@ -136,13 +136,13 @@ void main() {
       final ready = KitchenWord.fromJson(word(ready: at(18, 50)))!;
       expect((ready.readyMs, ready.outMs, ready.isReady, ready.isOut), (at(18, 50), null, true, false));
       expect(ready.cooks.single, (name: 'Wok', made: true));
-      expect(ready.words, 'ready 18:50');
+      expect(ready.words, 'ready 6:50 PM');
       final out = KitchenWord.fromJson(word(ready: at(18, 50), out: at(18, 52)))!;
-      expect((out.isReady, out.isOut, out.words), (false, true, 'went out 18:52'));
+      expect((out.isReady, out.isOut, out.words), (false, true, 'went out 6:52 PM'));
       expect(KitchenWord.fromJson(null), isNull);
       expect(KitchenWord.fromJson('made'), isNull);
       expect(Line.fromJson('L1', line('Duck')).kitchen, isNull); // a kitchen on paper, an older hub
-      expect(Line.fromJson('L1', dish('Duck', kitchen: word(ready: at(18, 50)))).kitchen?.words, 'ready 18:50');
+      expect(Line.fromJson('L1', dish('Duck', kitchen: word(ready: at(18, 50)))).kitchen?.words, 'ready 6:50 PM');
     });
 
     test('a dish of two stations says which has made its part and which it waits on', () {
@@ -153,7 +153,7 @@ void main() {
       // nothing made anywhere and nothing gone: nothing to say (the hub sends no such word)
       expect(KitchenWord.fromJson(word(cooks: ['Wok?']))!.words, isNull);
       // sent out from the pass with nowhere it is cooked: it went out all the same
-      expect(KitchenWord.fromJson(word(out: at(19, 5), cooks: const []))!.words, 'went out 19:05');
+      expect(KitchenWord.fromJson(word(out: at(19, 5), cooks: const []))!.words, 'went out 7:05 PM');
     });
 
     test('is pointed at for a quarter of an hour after the dish was made, and not once it went out', () {
@@ -167,7 +167,7 @@ void main() {
     });
 
     test('a server\'s "went out" still in the outbox shows on the check at once, and so does taking it back', () {
-      final order = Order.fromJson(
+      final order = readOrder(
         table('o1', {
           'L1': dish(
             'Duck',
@@ -241,9 +241,9 @@ void main() {
       expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, PosColors.light.fired);
       expect(find.descendant(of: find.byType(AppBar), matching: wentOut), findsOneWidget);
       expect(find.descendant(of: wentOut, matching: find.text('Went out')), findsOneWidget);
-      expect(says(tester, 'L1'), 'ready 18:50');
+      expect(says(tester, 'L1'), 'ready 6:50 PM');
       expect(green(tester, 'L1'), isTrue);
-      expect(says(tester, 'L2'), 'ready 18:51');
+      expect(says(tester, 'L2'), 'ready 6:51 PM');
       expect(says(tester, 'L3'), isNull); // still in the kitchen: its words are as they always were
       expect(saidOf('L3'), findsNothing);
       expect(marksSent(t.hub), isEmpty); // looking marks nothing
@@ -276,13 +276,13 @@ void main() {
         now: () => at(18, 53),
         size: wide,
       );
-      expect(saysLine(tester, 'L1'), 'sent 18:42');
-      expect(saysLine(tester, 'L2'), 'sent 18:44, 9 min ago'); // the table still waits for it
-      expect(saysLine(tester, 'L3'), 'sent 18:46, 7 min ago'); // and for this one: half of it is not made
+      expect(saysLine(tester, 'L1'), 'sent 6:42 PM');
+      expect(saysLine(tester, 'L2'), 'sent 6:44 PM, 9 min ago'); // the table still waits for it
+      expect(saysLine(tester, 'L3'), 'sent 6:46 PM, 7 min ago'); // and for this one: half of it is not made
       expect(says(tester, 'L3'), 'Fryer ready · waiting on Wok');
       expect(green(tester, 'L3'), isFalse); // nothing to carry yet
-      expect(saysLine(tester, 'L4'), 'sent 18:47');
-      expect(says(tester, 'L4'), 'went out 18:51');
+      expect(saysLine(tester, 'L4'), 'sent 6:47 PM');
+      expect(says(tester, 'L4'), 'went out 6:51 PM');
       expect(stripSays(tester), 'Ready: Peking duck');
       expect(lineSent('L1'), findsOneWidget);
       await stop(tester);
@@ -342,7 +342,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(marksSent(t.hub), ['*pass L1+L2', '*pass L1+L2 back']);
       expect(stripSays(tester), 'Ready: Peking duck, 2 × Fried rice');
-      expect(says(tester, 'L1'), 'ready 18:50');
+      expect(says(tester, 'L1'), 'ready 6:50 PM');
       await stop(tester);
     });
 
@@ -372,12 +372,12 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(stripSays(tester), 'Ready: Fried rice');
-      expect(says(tester, 'L1'), 'ready 18:50');
+      expect(says(tester, 'L1'), 'ready 6:50 PM');
       now = at(19, 13);
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(strip, findsNothing);
-      expect(says(tester, 'L2'), 'ready 18:58');
+      expect(says(tester, 'L2'), 'ready 6:58 PM');
       await stop(tester);
     });
 
@@ -394,7 +394,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(stripSays(tester), 'Ready: Peking duck');
-      expect(says(tester, 'L1'), 'ready 18:52');
+      expect(says(tester, 'L1'), 'ready 6:52 PM');
       await stop(tester);
     });
 
@@ -414,7 +414,7 @@ void main() {
       expect(strip, findsNothing);
       expect(wentOut, findsNothing);
       expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, isNull);
-      expect(says(tester, 'L1'), 'ready 18:50'); // what the kitchen said stays on the record of the evening
+      expect(says(tester, 'L1'), 'ready 6:50 PM'); // what the kitchen said stays on the record of the evening
       expect(green(tester, 'L1'), isFalse); // and calls nobody: the table has left
       await stop(tester);
     });
@@ -554,7 +554,7 @@ void main() {
         theme: PosTheme.dark(),
       );
       expect(find.text('1 dish ready'), findsOneWidget);
-      final text = tester.widget<Text>(find.descendant(of: badge('A7'), matching: find.byType(Text)));
+      final text = tester.widget<Text>(find.descendant(of: badge('A7'), matching: find.bySubtype<Text>()));
       expect(text.style?.color, isSameColorAs(PosColors.dark.fired)); // dark ink on the bright green
       await stop(tester);
     });

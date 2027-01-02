@@ -90,16 +90,12 @@ mixin _HubKeysTrying on _HubKeysCore, _HubKeysSaying, _HubKeysTunnel {
   });
 
   /// A notification to one iPhone or iPad that registered with the hub.
-  Future<void> _tryApple(String name) async {
+  Future<void> _tryApple(String name) => _oneTap('apple', () async {
     final List<String> devices;
     try {
-      final status = await widget.api.pushStatus();
-      devices = {
-        for (final row in status['list'] as List? ?? const [])
-          if (row is Map && row['kind'] == 'alert' && row['device'] is String) row['device'] as String,
-      }.toList()..sort();
-    } on ApiException {
-      if (mounted) setState(() => _said[name] = (words: 'The hub did not answer.', bad: true));
+      devices = await widget.api.pushScreens();
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _said[name] = (words: sentence(whyNot(err)), bad: true));
       return;
     }
     if (!mounted) return;
@@ -122,29 +118,24 @@ mixin _HubKeysTrying on _HubKeysCore, _HubKeysSaying, _HubKeysTunnel {
               title: const Text('Which screen gets the test?'),
               children: [
                 for (final device in devices)
-                  SimpleDialogOption(
+                  PickRow(
+                    device,
                     key: ValueKey('key-try-device-$device'),
                     onPressed: () => Navigator.of(context).pop(device),
-                    child: Text(device),
                   ),
               ],
             ),
           );
     if (device == null || !mounted) return;
     await _trying(name, () async {
-      final answer = await widget.api.testPush(device);
-      final sent = (answer['sent'] as num?)?.toInt() ?? 0;
+      final (:sent, :why) = await widget.api.testPush(device);
       if (sent > 0) return (words: 'Apple took a notification for $device. It should show there now.', bad: false);
-      final results = answer['results'] as List? ?? const [];
-      final reason = results.isNotEmpty && results.first is Map ? '${(results.first as Map)['reason'] ?? ''}' : '';
       return (
-        words: reason.isEmpty
-            ? 'Nothing went out to $device.'
-            : 'Apple did not take the notification for $device: $reason.',
+        words: why.isEmpty ? 'Nothing went out to $device.' : 'Apple did not take the notification for $device: $why.',
         bad: true,
       );
     });
-  }
+  });
 
   /// The Twilio account is tried with one text to a mobile number the manager types: their own.
   Future<void> _tryTexts(String name) async {

@@ -486,7 +486,8 @@ def test_same_again_says_a_counted_out_dish_is_sold_out():
     menu.set_availability(ROLL_ID, "available", remaining=1)
     menu.take({ROLL_ID: 1})
     priced, problems = sellable(menu, ROLL)
-    assert priced is None and [p["code"] for p in problems] == ["none_left"]
+    assert priced is None
+    assert [(p["code"], p["message"]) for p in problems] == [("none_left", "No California roll left")]
     assert _why(problems) == "It is sold out today."
     priced, problems = sellable(menu, ROLL, counted_out=False)  # a line arriving: weighed against the checks
     assert priced is not None and problems == [] and priced["problems"] == []

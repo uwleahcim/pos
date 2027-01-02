@@ -41,9 +41,10 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Allergies told at the table (the Allergy chip for a seat or the whole table, the block on every station's
   ticket, the notice when one is told after dishes were sent, what the mark on the check does and does not
   know): `docs/allergies.md`
-- Sold out, and a number left (86 a dish, or type how many are left: the tile counts down as it sells, the
-  dish sells out at zero, the number clears overnight; the manager's list of what is out and running low):
-  `docs/eighty-six.md`
+- Sold out until tomorrow, or until somebody brings it back (a dish, or a choice such as brown rice, which is
+  marked where it is picked and is out on every dish that offers it), and a number left (type how many are
+  left: the tile counts down as it sells, the dish sells out at zero, the number clears overnight); the
+  manager's list of what is out today, what stays out, and what is running low: `docs/eighty-six.md`
 - Counter mode and takeout (order numbers, pay first, future orders, quote times with the kitchen rush and
   big orders, ready texts): `docs/counter-mode.md`
 - Delivery orders (Pickup or Delivery on the to-go form, the address and a note for the driver, the
@@ -192,7 +193,7 @@ this page is where a feature is described in a breath. Paths are from the top of
   shift nobody ended is closed at 4 AM and marked; a manager reads the hours and corrects a shift with a
   reason the log keeps): `docs/time-clock.md`
 - Today (the owner's phone view: net sales so far and whether tonight is ahead of or behind the same day last
-  week at this time, the open checks, what came off, who is on the clock, 86 a dish and the kitchen rush from
+  week at this time, the open checks, what came off, who is on the clock, 86 a dish or a choice and the rush from
   the phone, the night hour by hour, and where a food cost is aimed for, the food cost of the seven days
   before with the categories over their number, each better or worse than the seven days before those; it
   reads again by itself): `docs/today.md`

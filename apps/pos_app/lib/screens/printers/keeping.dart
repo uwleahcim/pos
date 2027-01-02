@@ -30,29 +30,39 @@ mixin _PrintersKeeping on _PrintersCore, _PrintersNames, _PrintersRows, _Printer
     ];
   }
 
+  /// The printers and the stations are asked for together and drawn together (docs/nothing-shifts.md, "How a
+  /// screen opens"): a printer is called by the names of its stations, and the stations that have none stand over
+  /// the cards.
   Future<void> _load() async {
     setState(() => _loadError = null);
+    late final PrinterSettings settings;
+    StationList? stations;
     try {
-      final settings = await widget.api.printerSettings();
-      if (!mounted) return;
-      setState(() {
-        _settings = settings;
-        _apply(settings);
-        _kept = _edited;
-      });
+      await Future.wait([
+        widget.api.printerSettings().then((read) => settings = read),
+        _readStations().then((read) => stations = read),
+      ]);
     } on ApiException catch (err) {
-      if (mounted) setState(() => _loadError = err.message);
+      if (mounted) setState(() => _loadError = unread(err, 'The printers'));
       return;
     }
-    await _loadStations();
+    if (!mounted) return;
+    setState(() {
+      _settings = settings;
+      _stations = stations;
+      _apply(settings);
+      _kept = _edited;
+    });
   }
 
-  Future<void> _loadStations() async {
+  /// The stations the menu prints at; null on a hub that has no list of them (an older one), where a station is
+  /// typed. A list that was lost on its way is no such hub.
+  Future<StationList?> _readStations() async {
     try {
-      final stations = await widget.api.printStations();
-      if (mounted) setState(() => _stations = stations);
-    } on ApiException {
-      // an older hub lists no stations: the station is typed
+      return await widget.api.printStations();
+    } on ApiException catch (err) {
+      if (err.away) rethrow;
+      return null;
     }
   }
 
@@ -118,13 +128,20 @@ mixin _PrintersKeeping on _PrintersCore, _PrintersNames, _PrintersRows, _Printer
         _kept = _edited;
       });
       ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Printers saved')));
-      await _loadStations();
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = err.detail?['message'] as String? ?? err.message;
+        _message = notDone(err, 'nothing was saved');
       });
+      return;
+    }
+    // Which printer serves which station has changed with it. Not told, the screen goes by the list it has.
+    try {
+      final stations = await widget.api.orOnceMore(_readStations);
+      if (mounted && stations != null) setState(() => _stations = stations);
+    } on ApiException {
+      return;
     }
   }
 }

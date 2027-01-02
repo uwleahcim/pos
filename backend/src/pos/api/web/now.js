@@ -4,13 +4,13 @@
 // them: what needs somebody, the night hour by hour beside the same weekday a week ago, every open check,
 // the kitchen's quote, what is sold out, what came off, who is on the clock and the online orders. It
 // reads no more often than Today does, and three things on it act at once, as they do in the app: the
-// rush, a dish brought back, and a look at the part that says more.
+// rush, a dish or a choice brought back, and a look at the part that says more.
 
 import { card, lines, minute, redraw, tile, withTable } from './cards.js';
 import { columns, legend, table } from './charts.js';
 import { fill, h, icon, say } from './dom.js';
 import { Refused, Unreachable, post, put, readAll } from './hub.js';
-import { age, ago, channelName, clockTime, count, dayName, dollars, hourName, hubClock, kindName, number, percent, printerTrouble, weekday, whole } from './words.js';
+import { age, ago, boardSays, channelName, clockTime, count, dayName, dollars, hourName, hubClock, kindName, number, percent, printerTrouble, weekday, whole } from './words.js';
 
 const RUSH = [0, 10, 15, 20, 30, 45]; // the app's own choices (lib/screens/rush.dart)
 const STALE_MS = 30 * 60000;
@@ -59,7 +59,7 @@ export function needsOf(read, nowMs) {
     if (!screen.revoked_ms && screen.seen_ms && quiet > STALE_MS && quiet < GONE_MS) add('info', 'screen', `${screen.name} has been quiet for ${age(screen.seen_ms, nowMs)}`, 'A screen that is switched off or asleep says nothing. One that should be working has lost the hub.');
   }
   const out = (read.board?.items || []).filter((item) => item.status === 'sold_out');
-  if (out.length > 0) add('info', 'info', `Sold out: ${out.map((item) => item.name).join(', ')}`, 'Bring a dish back from the Sold out card when the kitchen has it again.');
+  if (out.length > 0) add('info', 'info', `Sold out: ${out.map((item) => item.name).join(', ')}`, 'The Sold out card says when each is back. Bring one back there when the kitchen has it again.');
   const order = { bad: 0, warn: 1, info: 2 };
   return found.sort((a, b) => order[a.level] - order[b.level]);
 }
@@ -243,7 +243,8 @@ export function open(main, frame) {
     if (acting) return;
     acting = true;
     try {
-      const answer = await post('/menu/86', { target_id: item.target_id, status: 'available' });
+      // (a choice comes back in every group it was out in: the line is for all of them)
+      const answer = await post('/menu/86', { target_id: item.target_id, also: item.also || [], status: 'available' });
       latest = { ...latest, board: answer };
     } catch (err) {
       frame.note(`Could not bring ${item.name} back: ${err.message}`, 'bad');
@@ -261,7 +262,8 @@ export function open(main, frame) {
           const out = item.status === 'sold_out';
           return {
             name: item.name,
-            small: [out ? 'Sold out' : `${item.left} of ${item.total} left`, item.by].filter(Boolean).join(' · '),
+            small: [boardSays(item), item.by].filter(Boolean).join(' · '),
+            whole: true, // (when it is back stands at the end of it)
             dot: out ? 'bad' : 'warn',
             act: h('button', { class: 'btn text small', type: 'button', onclick: () => bringBack(item) }, out ? 'Bring back' : 'No number'),
           };

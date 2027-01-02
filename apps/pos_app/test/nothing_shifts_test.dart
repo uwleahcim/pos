@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/face_signin.dart';
 import 'package:pos_app/screens/bar_note.dart';
 import 'package:pos_app/screens/home_bar.dart';
@@ -23,7 +24,6 @@ import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/time_clock_card.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
-import 'package:pos_app/takeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calls_test.dart' show first, today;
@@ -515,7 +515,9 @@ void main() {
         expect(byKey('home-notice'), fits ? findsOneWidget : findsNothing, reason: '$width');
         if (fits) {
           final note = where(tester, byKey('home-notice'));
-          expect(tester.widget<Text>(byKey('home-notice')).data, isIn(OnlineStatus.fromJson(look).briefs));
+          final said = tester.widget<Text>(byKey('home-notice'));
+          expect(said.data, isIn(OnlineStatus.fromJson(look).briefs));
+          expect(said.style?.color, markedInk(tester.element(byKey('home-notice'))));
           expect(note.top >= before['the name']!.bottom - 0.5 && note.bottom <= 56, isTrue, reason: '$note');
           expect(note.right <= before['the switch']!.left, isTrue, reason: '$note');
         }
@@ -621,7 +623,7 @@ void main() {
         'the check': where(tester, find.text('Table A1')),
       };
       final before = places();
-      expect(find.descendant(of: byKey('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(find.descendant(of: byKey('waitlist-open'), matching: find.bySubtype<Text>()), findsNothing);
 
       // a host adds a party on another screen
       t.hub.parties = [Hub.waitParty('p1', 'Chen', 4, atMs: ago(1), quoted: 20)];
@@ -631,7 +633,7 @@ void main() {
       // and seats it
       t.hub.parties = [];
       await told(tester, live, 'waitlist');
-      expect(find.descendant(of: byKey('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(find.descendant(of: byKey('waitlist-open'), matching: find.bySubtype<Text>()), findsNothing);
       expect(places(), before);
       expect(tester.takeException(), isNull);
       await finish(tester, t, live);
@@ -870,7 +872,7 @@ void main() {
       });
       live.changed(orders: ['o1']);
       await tester.pumpAndSettle();
-      expect(find.textContaining('out with Wei since 18:40'), findsOneWidget);
+      expect(find.textContaining('out with Wei since 6:40 PM'), findsOneWidget);
       expect(places(), before);
       expect(tester.takeException(), isNull);
       await stop(tester);

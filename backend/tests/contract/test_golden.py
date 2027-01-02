@@ -22,10 +22,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from pos.menu.defs import Group, Option
+from pos.api.ops import COUNTED_OUT
+from pos.menu.defs import Attachment, Group, Option
 from pos.menu.engine import MenuEngine, all_problems
 from pos.menu.fixtures.example import build_example
 from pos.menu.request import LineRequest, Selection
+from pos.menu.service import MenuService
+from pos.menu.why_not import choose
 from pos.money import CEILING, FLOOR, HALF_EVEN, ROUNDINGS, cents, money, read
 from pos.orders.adjustments import PricingRules, default_rules
 from pos.orders.check import check_for
@@ -176,6 +179,394 @@ def choice_cases() -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# --- the picks of a group whose first ones are free ---------------------------------------------------------------
+
+TWO = {"a": ("2.00", "delta"), "b": ("1.50", "delta")}
+
+DISH = TWO | {"a": ("2.00", "delta", "EGGROLL:regular")}
+
+PICKS: list[tuple[int, dict[str, tuple[str, ...]], list[tuple[str, str | None, int]]]] = [
+    # (how many the group gives free, its options with their prices, what is picked: which, its word, how many)
+    (0, TWO, [("a", None, 1), ("b", None, 1)]),
+    (1, TWO, [("a", None, 1), ("b", None, 1)]),
+    (1, TWO, [("b", None, 1), ("a", None, 1)]),  # the one picked first is the free one
+    (2, TWO, [("a", None, 1), ("b", None, 1)]),
+    (2, TWO, [("a", None, 3)]),  # two of the three
+    (2, TWO, [("a", None, 1), ("b", None, 3)]),
+    (1, TWO, [("a", "extra", 2)]),  # one of them free, the other charged twice
+    (1, TWO, [("a", "extra", 1)]),
+    (1, TWO, [("a", "no", 1), ("b", None, 1), ("c", None, 1)]),  # what is left off takes no free pick
+    (1, TWO, [("c", None, 1), ("a", None, 1)]),  # a choice that costs nothing takes one all the same
+    (1, TWO | {"a": ("2.00", "free")}, [("a", None, 1), ("b", None, 1)]),  # and one that is always free does not
+    (1, TWO | {"a": ("2.00", "absolute")}, [("a", None, 1), ("b", None, 1)]),  # nor one charged whatever is free
+    (1, DISH, [("a", None, 1), ("b", None, 1)]),  # nor one that is a dish of its own
+    (0, DISH, [("a", "extra", 2)]),  # which a word does not charge again
+]
+
+
+def pick_cases() -> list[dict[str, Any]]:
+    out = []
+    for free, priced, picked in PICKS:
+        options = {"c": ("0.00", "delta")} | priced
+        defs = build_example()
+        defs.add(
+            Group("golden", {"en": "Golden"}, 0, None, free_count=free, allow_quantity=True),
+            *(
+                Option(
+                    f"golden:{code}",
+                    "golden",
+                    code,
+                    {"en": code},
+                    code,
+                    price_mode=mode,
+                    price=Decimal(price),
+                    linked_variant=dish[0] if dish else None,
+                )
+                for code, (price, mode, *dish) in options.items()
+            ),
+        )
+        defs.attachments.append(replace(defs.attachments[0], owner_kind="item", owner="GTC", group="golden", sort=9))
+        engine = MenuEngine(defs, now=lambda: DINNER_TIME)
+        chosen = tuple(Selection("golden", f"golden:{code}", qty, prefix=word) for code, word, qty in picked)
+        line = engine.resolve(LineRequest("GTC:pint", 1, "dinner:87", chosen))
+        assert list(all_problems(line)) == []
+        adds = {m.option_id: in_cents(m.price_delta) for m in line.modifiers}
+        # (a choice that is a dish is charged in a line of its own, under the dish)
+        adds |= {inside.option_id: in_cents(inside.line_total) for inside in line.children if inside.option_id}
+        dish = engine.item_detail("GTC", "dinner:87")
+        group = next(g for g in dish.groups if g.group_id == "golden")
+        out.append(
+            {
+                "free_count": group.free_count,
+                "words": {code: str(times) for code, times in group.words.items()},
+                "options": [
+                    {"option_id": o.option_id, "price": str(o.price), "price_mode": o.price_mode}
+                    | ({"linked_item": o.linked_item} if o.linked_item else {})
+                    for o in group.options
+                ],
+                "picks": [{"option_id": s.option_id, "word": s.prefix, "qty": s.qty} for s in chosen],
+                "cents": [adds[s.option_id] for s in chosen],
+            }
+        )
+    return out
+
+
+# --- a dish with its choices, whole --------------------------------------------------------------------------------
+
+ASKED = [
+    "Rice",
+    "Lunch Rice",
+    "Choice of rice",
+    "Your Choice of Sauce",
+    "Choose your sauce",
+    "Pick a side",
+    "BBQ Sauce",
+]
+ASKED += ["Select one", "米饭", ""]
+"""How a group may be named, and so what a choice still missing is asked for as (`pos.menu.why_not.choose`)."""
+
+
+def pick(option: str, **more: Any) -> dict[str, Any]:
+    return {"group_id": option.split(":")[0], "option_id": option, **more}
+
+
+DISHES: list[tuple[str, list[dict[str, Any]]]] = [
+    # (what is chosen on a quart of General Tso's with a side, the side being a dish with choices of its own)
+    ("nothing is chosen", []),
+    ("a side whose own question is open, and the rice above it too", [pick("side:wings")]),
+    ("everything", [pick("rice:brown"), pick("side:wings", children=[pick("spice:extra")])]),
+    (
+        "extras on the side",
+        [pick("rice:white"), pick("side:wings", children=[pick("spice:mild"), pick("dips:hot", qty=2)])],
+    ),
+    # a dish left off is not there: its question is not asked, and nothing on it is charged
+    ("no side", [pick("rice:white"), pick("side:wings", prefix="no", children=[pick("dips:hot")])]),
+    ("the side with a word", [pick("rice:white"), pick("side:wings", prefix="light", children=[pick("spice:mild")])]),
+    # a side of which nothing is said comes with what the menu gives it, and that is charged
+    ("a side as it comes", [pick("rice:white"), pick("side:rolls")]),
+    ("a side as it comes, said", [pick("rice:white"), pick("side:rolls", children=[pick("sauce:duck")])]),
+    ("a side with another sauce", [pick("rice:white"), pick("side:rolls", children=[pick("sauce:soy")])]),
+]
+
+
+def on_a_check(priced: dict[str, Any], qty: int = 2) -> dict[str, Any]:
+    """What a check says of a dish sold as [priced]: what so many of it come to, and the choices listed under it."""
+    opened = op(0, "create", table="12", order_type="dine_in")
+    rung = op(1, "add_line", line_id="L1", item="A dish", qty=qty, priced=priced)
+    row = check_for(replay([opened, rung]), massachusetts(), default_rules())["lines"][0]
+    return {key: row[key] for key in ("qty", "unit_price", "total", "tax_class", "modifiers")}
+
+
+SOLD_WITH: list[tuple[str, list[tuple[str, str, bool, int]]]] = [
+    ("nothing but what it comes with", [("White rice", "0.00", True, 0), ("Medium", "0.00", True, 0)]),
+    ("a choice of its own", [("White rice", "0.00", True, 0), ("Add shrimp", "3.35", False, 0)]),
+    # the roll the combination comes with is named, or its other sauce would read as the combination's
+    (
+        "another sauce on a dish it comes with",
+        [("Tuna roll", "0.00", True, 0), ("Soy sauce", "0.00", True, 1), ("Hot sauce", "0.75", False, 1)],
+    ),
+    (
+        "the dish before a changed one, which nobody changed",
+        [("Tuna roll", "0.00", True, 0), ("Soy sauce", "0.00", True, 1), ("Eel roll", "1.00", False, 0)],
+    ),
+    (
+        "two dishes down",
+        [
+            ("Plate", "0.00", True, 0),
+            ("Roll", "0.00", True, 1),
+            ("Brown rice", "0.50", False, 2),
+            ("Tea", "0.00", True, 0),
+        ],
+    ),
+    ("less than nothing", [("No shrimp", "-2.005", False, 0)]),
+]
+"""What a dish was sold with as its line on the order says it: the choice, what it adds, whether the dish comes
+with it, and how deep it stands. A screen that has the order and not its check lists the same under the dish."""
+
+
+def listed_cases() -> list[dict[str, Any]]:
+    cases = []
+    for name, rows in SOLD_WITH:
+        choices = [dict(zip(("label", "price", "defaulted", "depth"), row, strict=True)) for row in rows]
+        sold = {"name": "A dish", "unit_price": "12.345", "tax_class": "alcohol", "modifiers": choices}
+        cases.append({"name": name, "sold": sold, "on_the_check": on_a_check(sold)})
+    return cases
+
+
+def dish_cases() -> dict[str, Any]:
+    """What a sheet shows under its choices before the hub has answered, and what the hub then says: the price of one,
+    and what is still to be chosen, in the same words and the same order, or the lines there change by themselves."""
+    defs = build_example()
+    for option in ("rice:white", "spice:medium"):
+        defs.options[option] = replace(defs.options[option], is_default=False)
+    defs.groups["spice"] = replace(defs.groups["spice"], min_select=1)
+    defs.add(
+        Group("side", {"en": "Pick a side"}, 1, 1),
+        Option("side:wings", "side", "wings", {}, None, linked_variant="WINGS:6pc", price=Decimal("2.00")),
+        Group("dips", {"en": "Dips"}, 0, None, allow_quantity=True),
+        Option("dips:hot", "dips", "hot", {"en": "Hot sauce"}, "辣", price=Decimal("0.75")),
+        Option("side:rolls", "side", "rolls", {}, None, linked_variant="SPRINGROLL:regular", price=Decimal("1.00")),
+        Group("sauce", {"en": "Sauce"}, 1, 1),
+        Option("sauce:duck", "sauce", "duck", {"en": "Duck sauce"}, "鸭", price=Decimal("0.50"), is_default=True),
+        Option("sauce:soy", "sauce", "soy", {"en": "Soy sauce"}, "酱"),
+    )
+    defs.attachments = [
+        Attachment("item", "GTC", "side", sort=1),
+        Attachment("item", "GTC", "rice", sort=2),
+        Attachment("item", "WINGS", "spice", sort=1),
+        Attachment("item", "WINGS", "dips", sort=2),
+        Attachment("item", "SPRINGROLL", "sauce", sort=1),
+    ]
+    menu = MenuService(defs, now=lambda: DINNER_TIME)
+    cases = []
+    for name, selections in DISHES:
+        request = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": selections}
+        priced = menu.priced(request)
+        assert {problem["code"] for problem in priced["problems"]} <= {"too_few"}, name
+        cases.append(
+            {
+                "name": name,
+                "request": request,
+                "unit_price": priced["unit_price"],
+                "problems": [problem["message"] for problem in priced["problems"]],
+                # what each row of the check adds, and how deep it stands; what a dish comes with is not listed
+                "rows": [[row["price"], row["depth"]] for row in priced["modifiers"] if not row["defaulted"]],
+                # what the order's own line says it was sold as, and what the check then says of two of it
+                "sold": {key: priced[key] for key in ("name", "unit_price", "tax_class", "modifiers")},
+                "on_the_check": on_a_check(priced),
+            }
+        )
+    return {"dish": menu.item("GTC", "dinner:87"), "cases": cases}
+
+
+UNSAID: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]] = [
+    # (what a line says of a quart of General Tso's that comes with a spring roll, a cookie and tea; what is made of it)
+    (
+        "nothing but the dish",
+        [],
+        [
+            pick("spice:medium"),
+            pick("rice:white"),
+            pick("side:rolls", children=[pick("sauce:duck")]),
+            pick("with:cookie"),
+            pick("with:tea"),
+        ],
+    ),
+    (
+        "the rice alone",
+        [pick("rice:brown")],
+        [
+            pick("spice:medium"),
+            pick("rice:brown"),
+            pick("side:rolls", children=[pick("sauce:duck")]),
+            pick("with:cookie"),
+            pick("with:tea"),
+        ],
+    ),
+    # what is said of the spring roll stands, and so does a spring roll nobody wants
+    (
+        "the spring roll with another sauce, and the tea without the cookie",
+        [pick("side:rolls", children=[pick("sauce:soy")]), pick("with:tea")],
+        [
+            pick("spice:medium"),
+            pick("rice:white"),
+            pick("side:rolls", children=[pick("sauce:soy")]),
+            pick("with:tea"),
+        ],
+    ),
+    (
+        "no spring roll, and neither cookie nor tea",
+        [pick("side:rolls", prefix="no"), pick("with:cookie", prefix="no")],
+        [
+            pick("spice:medium"),
+            pick("rice:white"),
+            pick("side:rolls", prefix="no"),
+            pick("with:cookie", prefix="no"),
+        ],
+    ),
+]
+"""A line that does not say all of its dish, as the website sends one, and the same line as a screen writes it once it
+has been opened there (`fillUnsaid` in the app's `choosing.dart`): the two have to be one dish."""
+
+
+def unsaid_cases() -> dict[str, Any]:
+    defs = build_example()
+    defs.add(
+        Group("side", {"en": "Comes with"}, 0, 1),
+        Option(
+            "side:rolls",
+            "side",
+            "rolls",
+            {},
+            None,
+            linked_variant="SPRINGROLL:regular",
+            price=Decimal("1.00"),
+            is_default=True,
+        ),
+        Group("sauce", {"en": "Sauce"}, 1, 1),
+        Option("sauce:duck", "sauce", "duck", {"en": "Duck sauce"}, "鸭", price=Decimal("0.50"), is_default=True),
+        Option("sauce:soy", "sauce", "soy", {"en": "Soy sauce"}, "酱"),
+        Group("with", {"en": "And with"}, 0, None),
+        Option("with:cookie", "with", "cookie", {"en": "Fortune cookie"}, "饼", price=Decimal("0.25"), is_default=True),
+        Option("with:tea", "with", "tea", {"en": "Tea"}, "茶", is_default=True),
+    )
+    defs.attachments += [
+        Attachment("item", "GTC", "side", sort=8),
+        Attachment("item", "GTC", "with", sort=9),
+        Attachment("item", "SPRINGROLL", "sauce", sort=1),
+    ]
+    menu = MenuService(defs, now=lambda: DINNER_TIME)
+    cases = []
+    for name, said, made in UNSAID:
+        request = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": said}
+        sold = menu.priced(request)
+        assert sold == menu.priced({**request, "selections": made}), name
+        assert sold["problems"] == [], name
+        cases.append({"name": name, "request": request, "made": made, "unit_price": sold["unit_price"]})
+    return {"dish": menu.item("GTC", "dinner:87"), "cases": cases}
+
+
+WINGS_MILD = pick("sides:wings", children=[pick("spice:mild")])
+ROLL_WITH_SOY = pick("sides:rolls", children=[pick("sauce:soy")])
+WHITE, SHRIMP, EXTRA_SAUCE = pick("rice:white"), pick("addons:shrimp"), pick("addons:sauce")
+
+RAN_OUT: list[tuple[str, list[str], list[dict[str, Any]]]] = [
+    # (what of a quart of General Tso's ran out since the dish was read, by its id, and what is picked on it: two sides
+    # out of two, a rice, and extras of which the first is free)
+    ("nothing that is on it", ["rice:none"], [EXTRA_SAUCE, SHRIMP, WINGS_MILD, ROLL_WITH_SOY, WHITE]),
+    (
+        "two extras, the later one on the menu picked first",
+        ["addons:shrimp", "addons:sauce"],
+        [EXTRA_SAUCE, SHRIMP, WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    (
+        "the extra that was free, and so the next one is",
+        ["addons:sauce"],
+        [EXTRA_SAUCE, pick("addons:shrimp", qty=2), WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    (
+        "an extra nobody wants",
+        ["addons:shrimp"],
+        [pick("addons:shrimp", prefix="no"), EXTRA_SAUCE, WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    ("an extra, with the rice still to pick", ["addons:shrimp"], [SHRIMP, WINGS_MILD, ROLL_WITH_SOY]),
+    ("the rice", ["rice:white"], [WINGS_MILD, ROLL_WITH_SOY, WHITE]),
+    ("one side, with the other still to pick", ["WINGS:6pc"], [WINGS_MILD, WHITE]),
+    ("a side with its own question open", ["WINGS:6pc"], [ROLL_WITH_SOY, pick("sides:wings"), WHITE]),
+    (
+        "both sides, the later one on the menu picked first",
+        ["SPRINGROLL:regular", "WINGS:6pc"],
+        [WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    ("nothing, with a question open on each side", [], [pick("sides:wings"), pick("sides:rolls"), WHITE]),
+    ("what is on a side", ["sauce:soy"], [WINGS_MILD, ROLL_WITH_SOY, WHITE]),
+    (
+        "the size, an extra and a side, with the rice still to pick",
+        ["GTC:quart", "addons:shrimp", "SPRINGROLL:regular"],
+        [ROLL_WITH_SOY, WINGS_MILD, SHRIMP],
+    ),
+]
+
+
+def ran_out_cases() -> dict[str, Any]:
+    """What a sheet that is open says once something on the dish was marked sold out, and what the hub then says: the
+    price without it, and the same lines in the same order, or they change places by themselves a moment after."""
+    defs = build_example()
+    for option in ("rice:white", "spice:medium"):
+        defs.options[option] = replace(defs.options[option], is_default=False)
+    defs.groups["spice"] = replace(defs.groups["spice"], min_select=1)
+    defs.groups["addons"] = replace(defs.groups["addons"], free_count=1)
+    defs.add(
+        Group("sides", {"en": "Pick two sides"}, 2, 2),
+        Option("sides:rolls", "sides", "rolls", {}, None, linked_variant="SPRINGROLL:regular", price=Decimal("1.00")),
+        Option("sides:wings", "sides", "wings", {}, None, linked_variant="WINGS:6pc", price=Decimal("2.00"), sort=1),
+        Group("sauce", {"en": "Sauce"}, 1, 1),
+        Option("sauce:duck", "sauce", "duck", {"en": "Duck sauce"}, "鸭", price=Decimal("0.50")),
+        Option("sauce:soy", "sauce", "soy", {"en": "Soy sauce"}, "酱"),
+    )
+    defs.attachments = [
+        Attachment("item", "GTC", "addons", sort=1),
+        Attachment("item", "GTC", "sides", sort=2),
+        Attachment("item", "GTC", "rice", sort=3),
+        Attachment("item", "WINGS", "spice", sort=1),
+        Attachment("item", "SPRINGROLL", "sauce", sort=1),
+    ]
+    menu = MenuService(defs, now=lambda: DINNER_TIME)
+
+    def case(name: str, out: list[str], selections: list[dict[str, Any]], *, all_sold: bool = False) -> dict[str, Any]:
+        for target in out:
+            menu.set_availability(target, "available" if all_sold else "sold_out", remaining=0 if all_sold else None)
+        request = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": selections}
+        priced, sizes = menu.priced(request), menu.item("GTC", "dinner:87")["variants"]
+        for target in out:
+            menu.set_availability(target, "available")
+        said = [(problem["code"], problem["message"]) for problem in priced["problems"]]
+        assert {code for code, _ in said} <= {"too_few", "sold_out", COUNTED_OUT}, name
+        return {
+            "name": name,
+            "request": request,
+            "unit_price": priced["unit_price"],
+            "problems": [words for _, words in said],
+            "out": out,
+            # what the price says that a screen asks for (`price_line`), and the screen of a line rung in before: the
+            # last one of a dish may be the one that line has, and changed it gives that back first
+            "rung": [words for code, words in said if code != COUNTED_OUT],
+            **({"all_sold": out, "variants": sizes} if all_sold else {}),
+        }
+
+    dish = menu.item("GTC", "dinner:87")
+    cases = [case(name, out, selections) for name, out, selections in RAN_OUT]
+    for name, target in (("the last one of the size", "GTC:quart"), ("the last one of a side", "WINGS:6pc")):
+        cases.append(case(name, [target], [WINGS_MILD, ROLL_WITH_SOY, WHITE], all_sold=True))
+    return {"dish": dish, "cases": cases}
+
+
+def asked_cases() -> list[dict[str, Any]]:
+    return [
+        {"group": name, "on": on, "words": choose(name, on)} for name in ASKED for on in (None, "General Tso's Chicken")
+    ]
 
 
 # --- a table that pays on several checks --------------------------------------------------------------------------
@@ -490,6 +881,14 @@ ESTIMATES: list[dict[str, Any]] = [
         "taxes": "two_rates",
         "before": [dish("tea", "10.00"), dish("beer", "8.00", "alcohol")],
         "after": [dish("ale", "7.50", "alcohol"), ("set_line", {"line_id": "tea", "qty": 2})],
+    },
+    {
+        # (the order and its check are two answers of the hub: one can be the older of the two)
+        "name": "a glass of wine and a soup only the order has yet, and a tea of this screen",
+        "taxes": "two_rates",
+        "before": [dish("tea", "10.00"), off("d1", "loyalty", "percent", "15")],
+        "after": [dish("wine", "9.50", "alcohol", qty=2), dish("soup", "4.90"), dish("tea2", "3.00")],
+        "read": ["wine", "soup"],
     },
     {
         "name": "a rate with three places is the rate, not its first two",
@@ -866,6 +1265,8 @@ def estimate_cases() -> list[dict[str, Any]]:
                             "status": line.status,
                             "seat": line.seat,
                             "replaces": line.replaces,
+                            # a dish the order was read with says itself what it was sold as
+                            **({"priced": dict(line.priced or {})} if line.line_id in case.get("read", ()) else {}),
                         }
                         for line in state.ordered_lines()
                     ],
@@ -882,7 +1283,7 @@ def estimate_cases() -> list[dict[str, Any]]:
                         "tax_class": data["priced"]["tax_class"],
                     }
                     for does, data in case["after"]
-                    if does == "add_line"
+                    if does == "add_line" and data["line_id"] not in case.get("read", ())
                 },
                 # what the hub says of that order: what the screen's estimate has to come to
                 "expected": {
@@ -1011,6 +1412,12 @@ def build() -> dict[str, Any]:
         "about": "Worked out by the hub's own code (backend/tests/contract/test_golden.py). Never edited by hand.",
         "money": money_cases(),
         "choice": choice_cases(),
+        "picks": pick_cases(),
+        "dishes": dish_cases(),
+        "unsaid": unsaid_cases(),
+        "ran_out": ran_out_cases(),
+        "asked": asked_cases(),
+        "listed": listed_cases(),
         "split": split_cases(),
         "more": more_cases(),
         "pricing": pricing_cases(),
@@ -1052,11 +1459,52 @@ def test_the_examples_cover_what_they_are_for():
     # (two figures side by side take the room of one letter)
     assert matrix["12" * 70] and matrix["é" * 35 + "12345678"] and not matrix["é" * 35 + "123456789"]
     assert matrix["é" * 35 + "1a2b"] and not matrix["é" * 35 + "1a2b3"]
+    dishes = {case["name"]: (case["unit_price"], case["problems"]) for case in build()["dishes"]["cases"]}
+    assert dishes == {
+        "nothing is chosen": ("24.95", ["Pick a side", "Choose rice"]),
+        # the dish's own first, though the side stands above the rice
+        "a side whose own question is open, and the rice above it too": (
+            "26.95",
+            ["Choose rice", "Choose spice level for Chicken wings"],
+        ),
+        "everything": ("27.95", []),
+        "extras on the side": ("28.45", []),
+        "no side": ("24.95", []),
+        "the side with a word": ("26.95", []),
+        # what it comes with is charged whether anybody says so or not
+        "a side as it comes": ("26.45", []),
+        "a side as it comes, said": ("26.45", []),
+        "a side with another sauce": ("25.95", []),
+    }
+    made = {case["name"]: case["unit_price"] for case in build()["unsaid"]["cases"]}
+    assert made == {
+        "nothing but the dish": "26.70",
+        "the rice alone": "27.70",
+        "the spring roll with another sauce, and the tea without the cookie": "25.95",
+        "no spring roll, and neither cookie nor tea": "24.95",
+    }
+    listed = {case["name"]: case["on_the_check"] for case in build()["listed"]}
+    assert {name: [row["label"] for row in said["modifiers"]] for name, said in listed.items()} == {
+        "nothing but what it comes with": [],
+        "a choice of its own": ["Add shrimp"],
+        "another sauce on a dish it comes with": ["Tuna roll", "Hot sauce"],
+        "the dish before a changed one, which nobody changed": ["Eel roll"],
+        "two dishes down": ["Plate", "Roll", "Brown rice"],
+        "less than nothing": ["No shrimp"],
+    }
+    assert {(said["unit_price"], said["total"], said["tax_class"]) for said in listed.values()} == {
+        ("12.345", "24.69", "alcohol")
+    }
+    assert listed["less than nothing"]["modifiers"][0]["amount"] == "-4.01"
     paid = {case["name"]: [(c["paid"], c["due"]) for c in case["checks"]] for case in paid_cases()}
     assert paid["a check's own money before the table's"] == [("10.71", "0.00"), ("21.40", "0.00")]
     assert paid["a dish it paid for went to another check"] == [("8.60", "2.11"), ("21.40", "0.00")]
     assert paid["more than the table comes to"] == [("10.71", "0.00"), ("34.29", "0.00")]
     cases = {case["name"]: case for case in build()["estimate"]}
+    read_only = cases["a glass of wine and a soup only the order has yet, and a tea of this screen"]
+    assert [line["line_id"] for line in read_only["check"]["lines"]] == ["tea"]
+    assert [line["line_id"] for line in read_only["order"]["lines"] if "priced" in line] == ["wine", "soup"]
+    assert list(read_only["local"]) == ["tea2"]
     two = cases["a beer and a second tea go on where drinks pay a tax of their own"]["expected"]
     assert [t["component"] for t in two["tax_lines"]] == ["state", "liquor"]
     assert cases["a rate with three places is the rate, not its first two"]["expected"]["tax"] == "10.65"  # not 10.64

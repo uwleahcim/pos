@@ -34,7 +34,7 @@ PICKUP = {
     "promised_at": T0 + HOUR,
 }
 DELIVERY = {**PICKUP, "handover": "delivery", "address": "12 Main St, Winchester", "event_note": "Ring twice"}
-READY = f"READY BY {datetime.fromtimestamp((T0 + HOUR) / 1000, localtime.zone()):%H:%M}"
+READY = f"READY BY {localtime.time_words(T0 + HOUR)}"
 
 
 def labels(c: TestClient, bags: int, order_id: str = "o1", **body) -> Decoded:
@@ -95,7 +95,7 @@ def test_an_order_for_another_day_says_the_day_and_one_with_no_name_its_number()
     send(c, "o1", BEER, order_type="takeout", channel="counter", promised_at=saturday, for_later=True)
     text = words(labels(c, 2))
     due = datetime.fromtimestamp(saturday / 1000, localtime.zone())
-    assert text[0] == "#1" and text[2] == f"READY BY {due:%H:%M}  {due:%a %b} {due.day}".upper()
+    assert text[0] == "#1" and text[2] == f"READY BY {localtime.clock_words(due)}  {due:%a %b} {due.day}".upper()
     # an order for now with no time on it says no time
     send(c, "o2", BEER, order_type="takeout", channel="counter", customer_name="Omar")
     assert words(labels(c, 1, "o2"))[:2] == ["#2  OMAR", "BAG 1 OF 1"]
@@ -189,7 +189,7 @@ def test_the_labels_in_both_printer_languages_and_on_a_fallback(dialect: str):
     assert len(printed.images) == 2 and printed.cuts == 2
     down = "TAKEOUT PRINTER DOWN, PRINTED HERE"
     assert printed.inverted == [down, "BAG 1 OF 2", down, "BAG 2 OF 2"]
-    assert text.count("DELIVERY") == 2 and text.count("READY BY 12:00  SAT NOV 21") == 2
+    assert text.count("DELIVERY") == 2 and text.count("READY BY 12:00 PM  SAT NOV 21") == 2
     assert text[-1] == "o-labels  2026-11-19 09:41:00"
 
 

@@ -3,17 +3,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/print_layouts/model.dart';
+import 'package:pos_app/screens/dish_cost_dialog.dart';
 import 'package:pos_app/screens/dish_finder.dart';
+import 'package:pos_app/screens/dish_sizes_box.dart';
 import 'package:pos_app/screens/expressive.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/middle_words.dart';
 import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/print_layouts_dialogs.dart';
 import 'package:pos_app/screens/theme.dart';
+import 'package:pos_app/screens/who_paid.dart';
 
+import 'back_by_itself_test.dart' show findTheHub, loseTheHub;
 import 'counts_test.dart' show countedMenu;
+import 'dish_cost_button_test.dart' as cost show menu;
+import 'every_look.dart' show adminToken;
 import 'hub.dart';
 import 'reading_nothing_failed_test.dart' show Slow, slowTerminal;
+import 'who_paid_test.dart' show lindaKey, noted;
 
 /// Three boxes still said in a way of their own that the hub did not give them something (docs/one-look.md,
 /// "A place the hub could not fill"): the box that finds a dish by its name, the 86 box of a dish, and the
@@ -48,7 +55,7 @@ void main() {
       await show(tester, DishFinderDialog(api: t.api, title: '86 a dish'));
       await tester.pumpAndSettle();
       final failed = tester.widget<NotRead>(find.byType(NotRead));
-      expect(failed.words, 'The menu could not be read.');
+      expect(failed.words, 'The menu could not be read. The hub is not answering.');
       expect((failed.snug, failed.older), (false, false)); // its room is there: the words stand in the middle of it
       expect(find.widgetWithText(OutlinedButton, 'Try again'), findsOneWidget);
 
@@ -245,16 +252,192 @@ void main() {
     });
   });
 
+  // It said so in a line of its own over a text button, and shrank to a thin bar while it asked again.
+  group('The box that says who paid a check', () {
+    Future<void> open(WidgetTester tester, Terminal t, {Duration wait = const Duration(milliseconds: 500)}) async {
+      t.hub.paidChecks = noted();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          builder: (context, child) => HubLink(api: t.api, child: child!),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showWhoPaid(context, api: t.api, token: 'tok-admin', orderId: 'w1'),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+      await tester.pump(wait);
+    }
+
+    testWidgets('says that the check could not be read the one way, and stays as tall while it asks again', (
+      tester,
+    ) async {
+      final (t, slow) = await slowTerminal(tester, (_) => true);
+      slow.away = (_) => true;
+      await open(tester, t);
+      final failed = tester.widget<NotRead>(find.byType(NotRead));
+      expect((failed.words, failed.snug), ('This check could not be read. The hub is not answering.', true));
+      final box = tester.getRect(find.byKey(const ValueKey('who-paid-dialog')));
+
+      slow.away = (_) => false;
+      slow.hold();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Try again'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('who-paid-one-error')), findsNothing);
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('who-paid-dialog'))), box);
+      slow.answer();
+      await tester.pumpAndSettle();
+      expect(find.byType(NotRead), findsNothing);
+      expect(find.byKey(const ValueKey('who-paid-guest:w1:$lindaKey')), findsOneWidget);
+    });
+
+    /// How much of the box is seen, from 0 to 1.
+    double seen(WidgetTester tester) {
+      final box = find.byKey(const ValueKey('who-paid-dialog'));
+      final fades = tester.widgetList<FadeTransition>(find.ancestor(of: box, matching: find.byType(FadeTransition)));
+      return fades.fold(1, (all, it) => all * it.opacity.value);
+    }
+
+    // It came up small around a reading mark, and its button went down under the finger as the check came.
+    testWidgets('comes up with its check in it', (tester) async {
+      final (t, slow) = await slowTerminal(tester, (_) => true);
+      slow.hold();
+      await open(tester, t, wait: const Duration(milliseconds: 150));
+      expect(seen(tester), 0, reason: 'nothing of it is seen while the hub is asked');
+      slow.answer();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      final first = tester.getRect(find.byKey(const ValueKey('who-paid-done')));
+      await tester.pumpAndSettle();
+      expect(seen(tester), 1);
+      expect(find.byKey(const ValueKey('who-paid-guest:w1:$lindaKey')), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('who-paid-done'))), first);
+    });
+
+    testWidgets('or with why it has none, as soon as that is known', (tester) async {
+      final (t, slow) = await slowTerminal(tester, (_) => false);
+      slow.refuse = (_) => turnedAway(401, 'sign in with a manager PIN');
+      await open(tester, t, wait: const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 130));
+      expect(find.byType(NotRead), findsOneWidget);
+      expect(seen(tester), greaterThan(0), reason: 'a box that has its answer waits for nothing');
+      await tester.pumpAndSettle();
+      expect(seen(tester), 1);
+    });
+
+    testWidgets('fills by itself when the hub is back, with nobody pressing anything', (tester) async {
+      final (t, slow) = await slowTerminal(tester, (_) => false);
+      await loseTheHub(t, slow);
+      await open(tester, t);
+      expect(find.byType(NotRead), findsOneWidget);
+      await findTheHub(t, slow);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('who-paid-guest:w1:$lindaKey')), findsOneWidget);
+    });
+
+    testWidgets("says where to type the PIN again once the manager's hour is over", (tester) async {
+      final (t, slow) = await slowTerminal(tester, (_) => false);
+      slow.refuse = (_) => turnedAway(401, 'sign in with a manager PIN');
+      await open(tester, t);
+      expect(
+        tester.widget<NotRead>(find.byType(NotRead)).words,
+        "The manager's hour here is over: go back and open Location again.",
+      );
+    });
+  });
+
+  group("The box of a dish's cost, and that of its price,", () {
+    bool editor(Uri url) => url.path == '/admin/menu';
+
+    Future<void> open(WidgetTester tester, Terminal t, {String dish = 'GTC'}) async {
+      t.hub.adminMenu = cost.menu();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          builder: (context, child) => HubLink(api: t.api, child: child!),
+          home: Scaffold(
+            body: DishCostDialog(api: t.api, token: adminToken, dish: dish, name: 'A dish'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final quart = find.byKey(const ValueKey('dish-cost-box/GTC:quart'));
+
+    testWidgets('says that the menu could not be read the one way, and stays as tall while it asks again', (
+      tester,
+    ) async {
+      final (t, slow) = await slowTerminal(tester, editor);
+      slow.away = editor;
+      await open(tester, t);
+      final failed = tester.widget<NotRead>(find.byType(NotRead));
+      expect((failed.words, failed.snug), ('The menu could not be read. The hub is not answering.', true));
+      final box = tester.getRect(find.byKey(const ValueKey('dish-cost-about'))),
+          foot = tester.getRect(find.byKey(const ValueKey('dish-cost-save')));
+
+      slow
+        ..away = ((_) => false)
+        ..hold();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Try again'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('dish-cost-trouble')), findsNothing);
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('dish-cost-about'))), box);
+      expect(tester.getRect(find.byKey(const ValueKey('dish-cost-save'))), foot);
+      slow.answer();
+      await tester.pumpAndSettle();
+      expect(find.byType(NotRead), findsNothing);
+      expect(quart, findsOneWidget);
+    });
+
+    testWidgets('fills by itself when the hub is back, with nobody pressing anything', (tester) async {
+      final (t, slow) = await slowTerminal(tester, (_) => false);
+      await loseTheHub(t, slow);
+      await open(tester, t);
+      expect(find.byType(NotRead), findsOneWidget);
+      await findTheHub(t, slow);
+      await tester.pumpAndSettle();
+      expect(quart, findsOneWidget);
+    });
+
+    testWidgets('and two seconds after its answer was lost on the way', (tester) async {
+      final (t, _) = await slowTerminal(tester, (_) => false);
+      await t.api.health();
+      t.hub.cut.add('/admin/menu');
+      await open(tester, t);
+      expect(find.byType(NotRead), findsOneWidget);
+      await tester.pump(AsksAgain.soon);
+      await tester.pumpAndSettle();
+      expect(quart, findsOneWidget);
+    });
+
+    testWidgets('but says of a dish that is gone only that: asking again would not bring it back', (tester) async {
+      final (t, _) = await slowTerminal(tester, (_) => false);
+      await open(tester, t, dish: 'NOSUCH');
+      expect(find.text(DishSizesBox.gone), findsOneWidget);
+      expect(find.byType(NotRead), findsNothing);
+      expect(find.text('Try again'), findsNothing);
+    });
+  });
+
   group('The 86 box of a dish', () {
     testWidgets('says that the hub is not answering in those words when a press did not reach it', (tester) async {
       final (t, slow) = await slowTerminal(tester, board);
       final dish = await chicken(t);
       slow.away = board;
       await show(tester, EightySixDialog(api: t.api, entry: dish, by: 'Amy'));
-      await tester.tap(find.byKey(const ValueKey('out:GTC:quart')));
+      await tester.tap(find.byKey(const ValueKey('stays:GTC:quart')));
       await tester.pumpAndSettle();
-      expect(find.text(hubAway), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('out:GTC:quart'))).value, isFalse);
+      expect(find.text('$hubAway: it is as it was.'), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('stays:GTC:quart'))).selected, isFalse);
     });
 
     testWidgets('says what the hub said when it would not take a press, and no status number', (tester) async {
@@ -263,7 +446,7 @@ void main() {
       // as the hub refuses: its word for the app, and a sentence for whoever stands at the screen
       slow.refuse = (url) => board(url) ? turnedAway(403, 'This screen is not enrolled.') : null;
       await show(tester, EightySixDialog(api: t.api, entry: dish, by: 'Amy'));
-      await tester.tap(find.byKey(const ValueKey('out:GTC:quart')));
+      await tester.tap(find.byKey(const ValueKey('stays:GTC:quart')));
       await tester.pumpAndSettle();
       expect(find.text('This screen is not enrolled.'), findsOneWidget);
       expect(find.textContaining('403'), findsNothing);
@@ -287,7 +470,7 @@ void main() {
         ..away = board;
       await tester.tap(find.byKey(const ValueKey('left-set:GTC:pint')));
       await tester.pumpAndSettle();
-      expect(find.text(hubAway), findsOneWidget);
+      expect(find.text('$hubAway: it is as it was.'), findsOneWidget);
       expect(t.hub.boardChanges, isEmpty);
     });
   });
@@ -307,7 +490,7 @@ void main() {
       final slow = await open(tester, away: true);
       expect(find.byKey(none), findsNothing);
       final failed = tester.widget<NotRead>(find.byType(NotRead));
-      expect(failed.words, 'The tickets could not be read.');
+      expect(failed.words, 'The tickets could not be read. The hub is not answering.');
       expect((failed.snug, failed.older), (false, false)); // the box has its height: the words stand in its middle
       expect(find.widgetWithText(OutlinedButton, 'Try again'), findsOneWidget);
 

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/print_layouts.dart';
@@ -289,8 +290,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add monochrome logo'), findsOneWidget);
+    // (a device that does not open its photos: said in the words the texts say it in, and in none of its own)
+    const photos = MethodChannel('plugins.flutter.io/image_picker');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      photos,
+      (_) async =>
+          throw PlatformException(code: 'photo_access_denied', message: 'The user did not allow photo access.'),
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(photos, null));
+    await tester.tap(byKey('logo-upload-file'));
+    await tester.pumpAndSettle();
+    expect(find.text('The pictures could not be opened on this device.'), findsOneWidget);
     await tester.enterText(byKey('logo-emblem-text'), 'DRAGON');
     await tester.pumpAndSettle();
+    expect(find.textContaining('could not be opened'), findsNothing);
     await tester.tap(byKey('logo-emblem-invert'));
     await tester.pumpAndSettle();
     await tester.tap(byKey('logo-confirm'));
@@ -922,11 +935,15 @@ void main() {
     await tester.tap(byKey('col-move:field:station_header'));
     await tester.pumpAndSettle();
 
-    // Add a 3rd column on the 360px narrow phone and ensure zero overflow in both Edit and Preview modes
+    // Add a 3rd column on the 360px narrow phone (there the button stands in the row's settings) and ensure zero
+    // overflow in both Edit and Preview modes
+    await show(tester, byKey('element:$gridId'));
+    await tester.tap(find.descendant(of: byKey('element:$gridId'), matching: find.byIcon(Icons.tune_outlined)));
+    await tester.pumpAndSettle();
     await show(tester, byKey('grid-add-col:$gridId'));
     await tester.tap(byKey('grid-add-col:$gridId'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('3-column 2D row'), findsWidgets);
+    expect(find.descendant(of: byKey('element:$gridId'), matching: find.textContaining('Col 3 · ')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Switch to Preview tab on narrow phone: Delivery scenario shows QR + station side-by-side; Dine-in collapses QR!

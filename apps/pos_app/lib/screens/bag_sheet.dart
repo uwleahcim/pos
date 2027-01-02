@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bag.dart';
 import 'menu_panel.dart';
+import 'sheet.dart';
 
 /// Asks the to-go question (docs/to-go-question.md) and gives the answer: the things for the bag in the order
 /// they were picked, none of them when the customer wants nothing, or null when the sheet was closed without
@@ -11,11 +12,8 @@ Future<List<BagItem>?> askBag(
   required BagQuestion question,
   List<BagItem>? answer,
   String action = 'Send',
-}) => showModalBottomSheet<List<BagItem>>(
-  context: context,
-  isScrollControlled: true, // as tall as its buttons, on a phone held sideways too
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 560),
+}) => showSheet<List<BagItem>>(
+  context,
   builder: (_) => BagSheet(question: question, answer: answer, action: action),
 );
 
@@ -72,13 +70,13 @@ class _BagSheetState extends State<BagSheet> {
     final scheme = theme.colorScheme;
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 12 + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           key: const ValueKey('bag-sheet'),
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.question.question, style: theme.textTheme.titleLarge),
+            Text(widget.question.question, style: theme.textTheme.titleMedium),
             const SizedBox(height: 2),
             Text('Tap again for one more.', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 12),
@@ -93,6 +91,7 @@ class _BagSheetState extends State<BagSheet> {
                         name: BagItem(id: offered.id, name: offered.name, qty: _qty[offered.id] ?? 1).toString(),
                         available: true,
                         selected: _qty.containsKey(offered.id),
+                        counts: true,
                         onTap: () => _more(offered.id),
                         onRemove: _qty.containsKey(offered.id) ? () => _fewer(offered.id) : null,
                       ),

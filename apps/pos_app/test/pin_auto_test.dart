@@ -584,9 +584,8 @@ void main() {
     testWidgets('a hub older than the switch has none to flip', (tester) async {
       await pumpLocation(tester, setUp: (hub) => hub.pinAuto = null);
       await bringUp(tester, 'pin-auto');
-      expect(on(tester), isTrue);
-      expect(tester.widget<SwitchListTile>(find.byKey(autoSwitch)).onChanged, isNull);
-      expect(find.text('The hub has not answered about auto-confirm (an older hub: update it)'), findsOneWidget);
+      expect(tester.widget(find.byKey(autoSwitch)), isNot(isA<SwitchListTile>()));
+      expect(find.text('This hub is older than auto-confirm: update it (sudo hubctl update)'), findsOneWidget);
       await stop(tester);
     });
 

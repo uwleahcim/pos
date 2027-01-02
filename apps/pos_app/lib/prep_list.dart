@@ -124,16 +124,12 @@ class PrepList {
 
   factory PrepList.fromJson(Map<String, dynamic> json) => PrepList(
     day: json['day'] as String? ?? '',
-    orders: [
-      for (final order in json['orders'] as List? ?? const [])
-        PrepOrder.fromJson((order as Map).cast<String, dynamic>()),
-    ],
+    orders: [for (final order in json['orders'] as List) PrepOrder.fromJson((order as Map).cast<String, dynamic>())],
     guests: (json['guests'] as num?)?.toInt() ?? 0,
     dishes: (json['dishes'] as num?)?.toInt() ?? 0,
     unsent: (json['unsent'] as num?)?.toInt() ?? 0,
     stations: [
-      for (final station in json['stations'] as List? ?? const [])
-        PrepStation.fromJson((station as Map).cast<String, dynamic>()),
+      for (final station in json['stations'] as List) PrepStation.fromJson((station as Map).cast<String, dynamic>()),
     ],
   );
 

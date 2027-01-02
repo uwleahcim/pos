@@ -8,14 +8,16 @@
    "name": "Pint",
    "price": "13.95",
    "price_source": "variant_base",
-   "status": "available"
+   "status": "available",
+   "until": null
   },
   {
    "variant_id": "GTC:quart",
    "name": "Quart",
    "price": "24.95",
    "price_source": "variant_base",
-   "status": "available"
+   "status": "available",
+   "until": null
   }
  ],
  "groups": [

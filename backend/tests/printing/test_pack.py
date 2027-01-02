@@ -34,7 +34,8 @@ EVENT = {
     "address": "12 Main St,  Winchester",
     "event_note": "Set up by 11:30, side door",
 }
-FOR = f"FOR {datetime.fromtimestamp(SATURDAY / 1000, localtime.zone()):%H:%M  %a %b} ".upper()
+_AT = datetime.fromtimestamp(SATURDAY / 1000, localtime.zone())
+FOR = f"FOR {localtime.clock_words(_AT)}  {_AT:%a %b} ".upper()
 
 
 def sheets(c: TestClient) -> list[str]:
@@ -298,7 +299,7 @@ def test_the_sheet_in_both_printer_languages_and_on_a_fallback():
     printed = decode(render_pack(paper))
     text = [line.strip() for line in printed.text]
     assert printed.inverted[0] == "TAKEOUT PRINTER DOWN, PRINTED HERE"
-    assert text[1:5] == ["PACK SHEET", "#12  CHEN", "FOR 12:00  SAT NOV 21", "PICKUP"]
+    assert text[1:5] == ["PACK SHEET", "#12  CHEN", "FOR 12:00 PM  SAT NOV 21", "PICKUP"]
     assert "Catering  1 guest  781 555 0101" in text and "PAID" in text and "PAID" not in printed.inverted
     at = text.index("[ ] 2 x General Tso's")  # a long dish goes on over the next line
     assert text[at + 1 : at + 5] == ["Chicken (Qt)", "+ Extra spicy", "+ Brown rice", "** no onions **"]

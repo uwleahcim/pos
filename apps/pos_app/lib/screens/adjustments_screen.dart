@@ -1,12 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
+import '../money.dart' show dollars;
 import '../voids.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
 import 'not_read.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
+import 'words_room.dart';
 
 /// What came off the checks and why, for a manager: the dishes voided after the kitchen had them, and the
 /// comps and discounts, each added up by reason, by who did it and by the manager who approved it, with
@@ -35,7 +40,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
 
   int _days = 0;
   AdjustmentsReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
 
   @override
@@ -57,7 +62,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
       final report = await widget.api.adjustmentsReport(widget.token, sinceMs: _sinceMs);
       if (mounted && ask == _asked) setState(() => _report = report);
     } on ApiException catch (err) {
-      if (mounted && ask == _asked) setState(() => _error = err.message);
+      if (mounted && ask == _asked) setState(() => _error = unread(err, 'The voids and comps', hour: 'Location'));
     }
   }
 
@@ -80,11 +85,8 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     _load();
   }
 
-  String _when(int atMs) {
-    final at = DateTime.fromMillisecondsSinceEpoch(atMs);
-    final time = TimeOfDay.fromDateTime(at).format(context);
-    return _days == 0 ? time : '${MaterialLocalizations.of(context).formatShortMonthDay(at)} $time';
-  }
+  String _when(int atMs) =>
+      _days == 0 ? clockTime(atMs) : onDay(monthDay(DateTime.fromMillisecondsSinceEpoch(atMs)), clockTime(atMs));
 
   @override
   Widget build(BuildContext context) {
@@ -92,21 +94,15 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     final scheme = theme.colorScheme;
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = NotRead(
-        words: 'Could not read the report: $_error',
-        wordsKey: const ValueKey('adjustments-error'),
-        onAgain: _load,
-      );
+    if (report == null && _error != null) {
+      body = NotRead.because(_error!, wordsKey: const ValueKey('adjustments-error'), onAgain: _load);
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
-      // nothing at all comes from the hub as a bare 0
-      String money(String amount) => '\$${amount.contains('.') ? amount : '$amount.00'}';
       final voids = [
         ReportHeading(
           'Voids',
-          total: money(report.voidTotal),
+          total: dollars(report.voidTotal),
           note: '${report.voids.length} ${report.voids.length == 1 ? 'dish' : 'dishes'}',
         ),
         if (!report.hasVoids)
@@ -129,7 +125,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
               contentPadding: EdgeInsets.zero,
               onTap: _history(v.orderId),
               title: Text('${v.qty} × ${v.item}'),
-              subtitle: Text(
+              subtitle: UnbrokenText(
                 [
                   _when(v.atMs),
                   if (v.where.isNotEmpty) v.where,
@@ -138,14 +134,14 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
                   if (v.approvedBy.isNotEmpty) '${v.approvedBy} approved',
                 ].join(' · '),
               ),
-              trailing: Text('\$${v.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+              trailing: Text(dollars(v.amount), style: const TextStyle(fontFeatures: PosTheme.tabular)),
             ),
         ],
       ];
       final takenOff = [
         ReportHeading(
           'Taken off before sending',
-          total: money(report.takenOffTotal),
+          total: dollars(report.takenOffTotal),
           note: '${report.takenOffDishes} ${report.takenOffDishes == 1 ? 'dish' : 'dishes'}',
         ),
         if (!report.hasTakenOff)
@@ -175,10 +171,10 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
               contentPadding: EdgeInsets.zero,
               onTap: _history(t.orderId),
               title: Text('${t.qty} × ${t.item}'),
-              subtitle: Text(
+              subtitle: UnbrokenText(
                 [_when(t.atMs), if (t.where.isNotEmpty) t.where, if (t.who.isNotEmpty) t.who, t.onCheck].join(' · '),
               ),
-              trailing: Text('\$${t.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+              trailing: Text(dollars(t.amount), style: const TextStyle(fontFeatures: PosTheme.tabular)),
             ),
         ],
       ];
@@ -186,7 +182,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
         if (report.hasTyped) ...[
           ReportHeading(
             'Typed prices',
-            total: money(report.typedTotal),
+            total: dollars(report.typedTotal),
             note: '${report.typedDishes} ${report.typedDishes == 1 ? 'dish' : 'dishes'}',
           ),
           if (report.typed.isEmpty)
@@ -209,17 +205,17 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 title: Text('${t.qty} × ${t.item}'),
-                subtitle: Text(
+                subtitle: UnbrokenText(
                   [
                     _when(t.atMs),
                     if (t.where.isNotEmpty) t.where,
                     if (t.named && t.menuName.isNotEmpty) 'rung as ${t.menuName}',
-                    if (t.qty > 1) '\$${t.unitPrice} each',
+                    if (t.qty > 1) '${dollars(t.unitPrice)} each',
                     if (t.by.isNotEmpty) 'by ${t.by}',
                     if (t.voided) 'voided since',
                   ].join(' · '),
                 ),
-                trailing: Text('\$${t.amount}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+                trailing: Text(dollars(t.amount), style: const TextStyle(fontFeatures: PosTheme.tabular)),
               ),
           ],
         ],
@@ -227,7 +223,7 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
       final comps = [
         ReportHeading(
           'Comps and discounts',
-          total: money(report.discountTotal),
+          total: dollars(report.discountTotal),
           note: '${report.discounts.length} on ${report.discounts.length == 1 ? 'a check' : 'checks'}',
         ),
         if (report.discounts.isEmpty)
@@ -255,9 +251,12 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Voids and comps'),
-        actions: [IconButton(tooltip: 'Read again', icon: const Icon(Icons.refresh), onPressed: _load)],
+      appBar: readBar(
+        context,
+        'Voids and comps',
+        prefix: 'adjustments',
+        failed: report == null ? null : _error,
+        onRead: _load,
       ),
       body: Column(
         children: [
@@ -305,6 +304,8 @@ class _Totals extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final sum = theme.textTheme.bodyMedium?.copyWith(fontFeatures: PosTheme.tabular);
+    final wide = columnWide(context, [for (final row in rows) dollars(row.amount)], sum, least: 84);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
@@ -320,12 +321,8 @@ class _Totals extends StatelessWidget {
                   if (row.count != null)
                     Text('${row.count}×', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                   SizedBox(
-                    width: 84,
-                    child: Text(
-                      '\$${row.amount}',
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(fontFeatures: PosTheme.tabular),
-                    ),
+                    width: wide,
+                    child: Text(dollars(row.amount), textAlign: TextAlign.end, style: sum),
                   ),
                 ],
               ),

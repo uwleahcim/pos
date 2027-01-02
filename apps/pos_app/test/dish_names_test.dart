@@ -66,7 +66,7 @@ Widget menuUnder(Terminal t, {required bool chinese, List<ChosenLine>? chosen}) 
 /// The words on the tile of [item], top to bottom, without its number and price.
 List<String> tileWords(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     if (text.data != null && text.data!.isNotEmpty && !RegExp(r'^[\d$.+× ]+$').hasMatch(text.data!)) text.data!,
 ];
@@ -177,12 +177,14 @@ void main() {
 
     testWidgets('it comes back with the sign-in on any screen, and the next person starts in English', (tester) async {
       final t = await terminal(tester);
-      t.session.applySignIn({
-        'staff_id': 's5',
-        'name': 'Wei',
-        'role': 'server',
-        'preferences': {'locale': 'zh', 'text_scale': 1.15},
-      });
+      t.session.applySignIn(
+        SignedIn.fromJson({
+          'staff_id': 's5',
+          'name': 'Wei',
+          'role': 'server',
+          'preferences': {'locale': 'zh', 'text_scale': 1.15},
+        }),
+      );
       expect(readsChinese(t.session.prefs.locale), isTrue);
       t.session.signOut();
       expect(readsChinese(t.session.prefs.locale), isFalse);

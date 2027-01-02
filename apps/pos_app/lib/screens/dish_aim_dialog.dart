@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../food_cost_aim.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// What [DishAimDialog], [CategoryAimDialog] and [RestaurantAimDialog] close with once the hub kept what was
@@ -245,9 +246,8 @@ class _AimBoxState extends State<_AimBox> {
       setState(() {
         _busy = false;
         _wrong = switch (err.status) {
-          null => 'No hub answered, so it is not saved',
-          404 => 'Update the hub first: it is older than this button',
-          _ => err.detail?['message'] as String? ?? err.message,
+          404 => 'This hub is older than this button. Update it first.',
+          _ => notDone(err, 'nothing was saved'),
         };
       });
     }
@@ -259,11 +259,10 @@ class _AimBoxState extends State<_AimBox> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: Text(widget.title),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -294,9 +293,7 @@ class _AimBoxState extends State<_AimBox> {
                   suffixText: '%',
                   border: const OutlineInputBorder(),
                   helperText: widget.says,
-                  helperMaxLines: 2,
                   errorText: _wrong,
-                  errorMaxLines: 2,
                 ),
                 // What is wrong with the number goes as it is typed over: the line says the same words then,
                 // so nothing moves. What the hub said stays until Save is pressed again: taken away while

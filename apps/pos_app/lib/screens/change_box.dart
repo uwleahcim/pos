@@ -70,7 +70,7 @@ class _ChangeBoxState extends State<_ChangeBox> {
     final style = theme.textTheme.bodyMedium;
     final line = MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 14) * (style?.height ?? 1.43);
     return AlertDialog(
-      insetPadding: boxInset(context),
+      scrollable: true,
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       // both are laid out and one is drawn: the box has the room of either from the start
@@ -78,7 +78,10 @@ class _ChangeBoxState extends State<_ChangeBox> {
         key: const ValueKey('change-due'),
         index: refused == null ? 0 : 1,
         children: [
-          for (final words in ['Change \$${money(cents(tendered) - cents(amount))}', 'Give back \$$tendered'])
+          for (final words in [
+            'Change ${dollars(money(cents(tendered) - cents(amount)))}',
+            'Give back ${dollars(tendered)}',
+          ])
             Text(words, style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular)),
         ],
       ),
@@ -86,7 +89,7 @@ class _ChangeBoxState extends State<_ChangeBox> {
         width: 320,
         height: 2 * line, // what the hub says of it may take two lines
         child: Text(
-          refused?.why ?? '\$$tendered handed over for \$$amount',
+          refused?.why ?? '${dollars(tendered)} handed over for ${dollars(amount)}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: style?.copyWith(color: refused == null ? null : theme.colorScheme.error),

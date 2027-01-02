@@ -41,7 +41,7 @@ burns down in the restaurant is not at your house.
   ones go by themselves. That is 26 files at the most, in the folder **POS copies** in your home folder on that Mac.
   Leave the folder where it is and named as it is.
 - **How it stands:** `sudo hubctl copies`, the line `copies:` of `hubctl status`, and in the app, for a manager,
-  behind the cloud: "copied to another computer today 11:17". Once no copy has got anywhere for three days a red dot
+  behind the cloud: "copied to another computer today 11:17 AM". Once no copy has got anywhere for three days a red dot
   stands on the cloud. (Three, so that a Mac that is off over a weekend is no alarm.)
 
 ## When the hub is gone

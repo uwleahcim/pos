@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../live.dart';
 import '../pickup_board.dart';
+import '../why_not.dart';
 import 'expressive.dart';
 import 'moment.dart';
 import 'theme.dart';
@@ -15,7 +16,8 @@ import 'theme.dart';
 /// the sign-in pad.
 ///
 /// It reads the open orders when the hub says one changed, and now and then while the hub cannot say. With
-/// the hub away it keeps its last picture and says it may be behind.
+/// the hub away it keeps its last picture and says it may be behind. It opens with the orders as this device
+/// last read them; before any hub gave them it claims nothing: no list says that it is empty.
 class PickupBoardScreen extends StatefulWidget {
   const PickupBoardScreen({super.key, required this.api, this.onStaff, this.now});
 
@@ -38,18 +40,25 @@ class PickupBoardScreen extends StatefulWidget {
 class _PickupBoardScreenState extends State<PickupBoardScreen> {
   List<Order> _orders = const [];
   ({List<BoardOrder> made, List<BoardOrder> ready}) _board = (made: const [], ready: const []);
-  String _drawn = ''; // what the board says now, to tell whether it has to be drawn again
+  String _drawn = ''; // what the board says now, to tell whether it has to be drawn again; '' before the first read
   Set<String> _came = const {}; // the orders that came to a list with the last draw: each rises as it does
-  bool _away = false; // the last read got no answer: the board may be behind
+  ApiException? _failed; // why the last read came to nothing: the board may be behind
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _read);
   StreamSubscription<LiveChange>? _live;
   Timer? _timer;
   Timer? _clock; // the next moment the clock alone changes the board
 
+  /// The open orders were read once, by this board or by the list of checks before it.
+  bool get _known => _drawn.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
+    if (widget.api.ordersHeld(status: 'open') case final held?) {
+      _orders = held;
+      _draw();
+    }
     _timer = Timer.periodic(const Duration(seconds: 2), (_) {
       if (_poll.due()) unawaited(_reader.now(must: false));
     });
@@ -74,10 +83,11 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
       final orders = await widget.api.listOrders(status: 'open');
       if (!mounted) return;
       _orders = orders;
-      if (_away) setState(() => _away = false);
+      if (_failed != null) setState(() => _failed = null);
       _draw();
-    } on ApiException {
-      if (mounted && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      _poll.missed();
+      if (mounted && !sameWhy(_failed, err)) setState(() => _failed = err);
     }
   }
 
@@ -92,7 +102,7 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
     final says = '${_said(board.made)}\x1d${_said(board.ready)}';
     if (says != _drawn) {
       final was = _board;
-      final first = _drawn.isEmpty; // the board's first picture is not news: nothing on it rises
+      final first = !_known; // the board's first picture is not news: nothing on it rises
       setState(() {
         _came = first
             ? const {}
@@ -121,6 +131,7 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final board = _board;
+    final failed = _failed;
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -132,7 +143,11 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
             _BoardList list({required bool ready}) => _BoardList(
               key: ValueKey(ready ? 'board-ready' : 'board-made'),
               title: ready ? 'Ready' : 'Being made',
-              none: ready ? 'Nothing is ready yet.' : 'Nothing is being made right now.',
+              none: !_known
+                  ? ''
+                  : ready
+                  ? 'Nothing is ready yet.'
+                  : 'Nothing is being made right now.',
               orders: ready ? board.ready : board.made,
               came: _came,
               unit: unit,
@@ -153,11 +168,12 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
                               Expanded(child: list(ready: true)),
                             ],
                           )
-                        // what a customer looks for first is whether theirs is ready
+                        // what a customer looks for first is whether theirs is ready. (The list under it comes
+                        // with the orders: until then nobody knows how far down it stands.)
                         : SingleChildScrollView(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [list(ready: true), list(ready: false)],
+                              children: [list(ready: true), if (_known) list(ready: false)],
                             ),
                           ),
                   ),
@@ -168,13 +184,13 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: _away
-                            ? Text(
-                                'This board may be behind: the hub is not answering.',
+                        child: failed == null
+                            ? const SizedBox.shrink()
+                            : Text(
+                                _known ? 'This board may be behind. ${because(failed)}' : notRead(failed, 'The orders'),
                                 key: const ValueKey('board-away'),
                                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-                              )
-                            : const SizedBox.shrink(),
+                              ),
                       ),
                       if (widget.onStaff != null)
                         TextButton(

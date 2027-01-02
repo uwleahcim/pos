@@ -36,12 +36,6 @@ bool onItsSide(BuildContext context) => MediaQuery.sizeOf(context).height < 480;
 /// over the menu, and has not the height for it.
 bool phoneSized(BuildContext context) => compact(context) || onItsSide(context);
 
-/// How far a box stands from the edges of the screen, for one that would lose too much of a phone's width to
-/// the 40 at each side that Material gives it. On a phone on its side it keeps next to nothing above it and
-/// under it ([SlimBoxes]).
-EdgeInsets boxInset(BuildContext context, {double vertical = 24}) =>
-    EdgeInsets.symmetric(horizontal: 16, vertical: onItsSide(context) ? SlimBoxes.edge : vertical);
-
 /// What a box keeps around its title: [usual], or next to nothing over it on a phone on its side
 /// ([SlimBoxes]).
 EdgeInsets boxTitle(BuildContext context, [EdgeInsets usual = const EdgeInsets.fromLTRB(24, 24, 24, 0)]) =>
@@ -58,18 +52,28 @@ bool mediumOrUp(BuildContext context) => MediaQuery.sizeOf(context).width >= 600
 /// Expanded or wider viewport (`>= 840dp`): two-pane settings and multi-column layouts fit comfortably.
 bool expandedOrUp(BuildContext context) => MediaQuery.sizeOf(context).width >= 840;
 
-/// Adaptive inner content width for rich Material 3 configuration dialogs: fills a phone's width cleanly
-/// without cramping tablets and Macs into a 340–380dp keyhole.
-double adaptiveDialogWidth(
-  BuildContext context, {
-  double compactWidth = 380,
-  double mediumWidth = 520,
-  double expandedWidth = 680,
-}) => switch (windowClassOf(context)) {
-  WindowSizeClass.compact => compactWidth,
-  WindowSizeClass.medium => mediumWidth,
-  WindowSizeClass.expanded || WindowSizeClass.large => expandedWidth,
-};
+/// What a box keeps free at each side of its title and its words: 24, and less where the letters are large, down to 8
+/// where they are twice as large, so that more of them have room (Flutter's own reckoning). A row that goes from edge
+/// to edge of a box, to light up whole, keeps it by itself: with 24 it would begin further in than the title over it.
+double boxSide(BuildContext context) {
+  final type = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 2.0);
+  return 24 * (1 - (type - 1) * 2 / 3);
+}
+
+/// How wide what is in a box may be: as wide as the theme lets a box be, less the 24 at each side of its words. A
+/// phone gives it the width the phone has.
+const boxWidth = 512.0;
+
+/// How wide what is in a box that holds a whole page of settings may be: on a tablet on its side and a Mac wider
+/// than in any other box, so that its words take fewer lines and more of it is seen at once. The box itself is
+/// then told that it may be ([roomyBox]).
+double roomyWidth(BuildContext context) => expandedOrUp(context) ? 640 : boxWidth;
+
+/// What a box as wide as [roomyWidth] says for itself.
+const roomyBox = BoxConstraints(minWidth: 280, maxWidth: 640 + 48);
+
+/// What the box of a picture, a page or a film says for itself: it may have the whole window.
+const pictureBox = BoxConstraints(minWidth: 280);
 
 /// The boxes over a screen take less for themselves on a phone held sideways: the edge around them, their
 /// title and the room under their buttons. With the keyboard up an iPhone has 181 of its 390 there, a box
@@ -92,7 +96,8 @@ class SlimBoxes extends StatelessWidget {
     return Theme(
       data: theme.copyWith(
         dialogTheme: boxes.copyWith(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: edge),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: edge),
+          constraints: roomyBox, // (wide and low: the reasons of a void stand side by side there)
           actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, edge),
           titleTextStyle: boxes.titleTextStyle?.copyWith(fontSize: 17, height: 1.2),
         ),

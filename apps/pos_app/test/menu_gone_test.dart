@@ -52,7 +52,7 @@ void main() {
     await tester.tap(find.byTooltip("86 General Tso's Chicken"));
     await tester.pumpAndSettle();
     expect(find.byType(EightySixDialog), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('out:GTC:pint')));
+    await tester.tap(find.byKey(const ValueKey('stays:GTC:pint')));
     await tester.pumpAndSettle();
     expect(t.hub.boardChanges.single, {'target_id': 'GTC:pint', 'status': 'sold_out', 'by': 'Amy'});
     await stop(tester);

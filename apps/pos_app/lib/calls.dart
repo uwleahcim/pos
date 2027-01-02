@@ -74,7 +74,7 @@ class OrderCalls {
 
   factory OrderCalls.fromJson(Map<String, dynamic> json) => OrderCalls(
     calls: [
-      for (final call in json['calls'] as List? ?? const [])
+      for (final call in json['calls'] as List)
         if (call is Map<String, dynamic>) RecordedCall.fromJson(call),
     ],
     linked: json['linked'] == true,

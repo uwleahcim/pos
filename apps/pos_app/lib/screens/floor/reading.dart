@@ -26,10 +26,11 @@ mixin _FloorReading on _FloorCore, _FloorClock {
         WidgetsBinding.instance.addPostFrameCallback((_) => _drawRings());
       }
     } on ApiException catch (err) {
+      _poll.missed();
       // The status bar shows the outage; the map keeps its last picture. One with no picture yet says in
       // its middle that it could not be read: the reading mark used to keep turning there.
-      final words = notRead(err, 'The floor');
-      if (mounted && _plan == null && _notRead != words) setState(() => _notRead = words);
+      final why = unread(err, 'The floor');
+      if (mounted && _plan == null && _notRead != why) setState(() => _notRead = why);
     }
   }
 }

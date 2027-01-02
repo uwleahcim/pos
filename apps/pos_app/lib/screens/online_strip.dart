@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../online_orders.dart';
 import '../to_go_stages.dart';
+import '../words.dart' show capital;
+import 'words_room.dart';
 
 /// An order from the website says so in a slim strip under the order's bar, with how it is paid and what
 /// the customer wrote for the whole order: "From the website · paid online" over "Customer wrote: no onions
@@ -20,6 +22,14 @@ class OnlineStrip extends StatelessWidget {
 
   /// Whether [order] has anything for the strip to say.
   static bool shows(Order order) => order.online != null || order.note.isNotEmpty;
+
+  /// Where it came from and how it is paid, the longest first: on one line as long as one has room. How it is paid is
+  /// what the counter asks, so it is never what goes: the globe says that it came from the website, a tap which.
+  static List<String> _said(OnlineOrder online, String money) => [
+    '${fromWhere(online)} · $money',
+    if (online.store.isNotEmpty) '${online.store} · $money',
+    capital(money),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -54,12 +64,14 @@ class OnlineStrip extends StatelessWidget {
                         child: TestOrderMark(key: const ValueKey('online-test')),
                       ),
                     if (online != null)
-                      Text(
-                        '${fromWhere(online)} · ${moneyWords(order)}',
-                        key: const ValueKey('online-words'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: style,
+                      LayoutBuilder(
+                        builder: (context, box) => Text(
+                          firstThatFits(context, _said(online, moneyWords(order)), style, box.maxWidth),
+                          key: const ValueKey('online-words'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: style,
+                        ),
                       ),
                     if (note.isNotEmpty)
                       Text(
@@ -106,7 +118,7 @@ Future<void> showOnlineAbout(BuildContext context, Order order) {
                     child: TestOrderMark(key: ValueKey('online-about-test')),
                   ),
                 for (final fact in onlineFacts(online)) Text(fact),
-                Text('${money[0].toUpperCase()}${money.substring(1)}'),
+                Text(capital(money)),
               ],
               if (online != null && note.isNotEmpty) const SizedBox(height: 12),
               if (note.isNotEmpty) ...[

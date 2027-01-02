@@ -65,7 +65,7 @@ Finder key(String name) => find.byKey(ValueKey(name));
 void main() {
   test('the list is told whose check it is, and a check is found by that name', () {
     final orders = {
-      for (final json in [...tonight(), ...earlier()]) json['order_id'] as String: Order.fromJson(json),
+      for (final json in [...tonight(), ...earlier()]) json['order_id'] as String: readOrder(json),
     };
     Set<String> found(String words) => {
       for (final order in orders.values)
@@ -85,24 +85,24 @@ void main() {
     expect(found('linda'), {'t5', 'o1'}); // a tab that sat down was found by its name already
     expect(found('zebra'), <String>{});
     // an older hub says no names: the check is found by its table and its server as before
-    final before = Order.fromJson(seatedCheck('t9', 'A7', server: 'Amy'));
+    final before = readOrder(seatedCheck('t9', 'A7', server: 'Amy'));
     expect(before.seated, isEmpty);
     expect(before.tableNames, isEmpty);
     expect((checkMatches(before, 'chen'), checkMatches(before, 'a7 amy')), (false, true));
   });
 
   test('the names are read tidily, each once, the name on the check first', () {
-    final untidy = Order.fromJson(seatedCheck('t1', 'A7', seated: ['  Chen ', '', 7, null, 'Wu'], tabName: 'chen'));
+    final untidy = readOrder(seatedCheck('t1', 'A7', seated: ['  Chen ', '', 7, null, 'Wu'], tabName: 'chen'));
     expect(untidy.seated, ['Chen', 'Wu']); // what is no name is left out
     expect(untidy.tableNames, ['chen', 'Wu']); // the tab's name and the party's are one name, said once
-    expect(Order.fromJson({...seatedCheck('t2', 'A8'), 'seated': 'Chen'}).seated, isEmpty); // not a list: nobody
+    expect(readOrder({...seatedCheck('t2', 'A8'), 'seated': 'Chen'}).seated, isEmpty); // not a list: nobody
     expect(const Order.empty('t3').seated, isEmpty);
     // a to-go order has no table for anybody to be seated at
-    expect(Order.fromJson(quoted('o1', name: 'Linda')).tableNames, ['Linda']);
+    expect(readOrder(quoted('o1', name: 'Linda')).tableNames, ['Linda']);
   });
 
   test('a dish rung in on this screen leaves the names where they were', () {
-    final order = Order.fromJson(seatedCheck('t1', 'A7', seated: ['Chen']));
+    final order = readOrder(seatedCheck('t1', 'A7', seated: ['Chen']));
     final rung = withLocalOps(order, [
       {
         'kind': 'add_line',

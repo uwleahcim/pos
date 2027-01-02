@@ -140,7 +140,7 @@ void main() {
         [(sam, -5, 'Mike'), (linda, 50, 'Olive')],
       );
       expect((read.given, read.taken, read.more), (50, 5, true));
-      final none = HandChanges.fromJson(const {});
+      final none = HandChanges.fromJson(const {'changes': <dynamic>[]});
       expect((none.changes.length, none.given, none.taken, none.more), (0, 0, 0, false));
     });
 

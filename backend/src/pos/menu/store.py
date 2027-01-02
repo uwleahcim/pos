@@ -32,7 +32,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .. import db
-from . import kitchen_names
+from . import history_rows, kitchen_names
 from .ahead import EARLY, Add, CannotStart, Change, Kept, applied, last_after
 from .ahead import before as prices_before
 from .ahead_rows import WAITS as _WAITS
@@ -229,38 +229,46 @@ class MenuStore:
         return out
 
     def set_availability(self, state: Availability | None, target: str) -> None:
-        """Store one 86 change (`None` = back to available). A dish with a number left is kept as an
-        available row that carries the number. `ReadOnlyError` on a standby."""
+        """Store one 86 change (`None` = back to available)."""
+        self.set_availabilities({target: state})
+
+    def set_availabilities(self, states: Mapping[str, Availability | None]) -> None:
+        """Store 86 changes, by what they are of (`None` = back to available), in one transaction: all of
+        them or none. A dish with a number left is kept as an available row that carries the number.
+        `ReadOnlyError` on a standby."""
         try:
-            self._set_availability(state, target)
+            self._set_availabilities(states)
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
 
-    def _set_availability(self, state: Availability | None, target: str) -> None:
+    def _set_availabilities(self, states: Mapping[str, Availability | None]) -> None:
         with self._pool.connection() as conn, conn.transaction():
-            row_id = _target_ids(conn).get(target)
-            if row_id is None:
-                raise ValueError(f"no variant or option {target!r}")
-            if state is None or (state.status == "available" and state.remaining is None):
-                conn.execute("DELETE FROM availability_state WHERE target_id = %s", (row_id,))
-                return
-            conn.execute(
-                """INSERT INTO availability_state (target_id, status, until, reason, set_by, set_at, remaining, total)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (target_id) DO UPDATE SET status = EXCLUDED.status, until = EXCLUDED.until,
-                   reason = EXCLUDED.reason, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at,
-                   remaining = EXCLUDED.remaining, total = EXCLUDED.total""",
-                (
-                    row_id,
-                    state.status,
-                    state.until,
-                    state.reason,
-                    state.set_by,
-                    state.set_at or datetime.now(UTC),
-                    state.remaining,
-                    state.total,
-                ),
-            )
+            row_ids = _target_ids(conn)
+            for target, state in states.items():
+                row_id = row_ids.get(target)
+                if row_id is None:
+                    raise ValueError(f"no variant or option {target!r}")
+                if state is None or (state.status == "available" and state.remaining is None):
+                    conn.execute("DELETE FROM availability_state WHERE target_id = %s", (row_id,))
+                    continue
+                conn.execute(
+                    """INSERT INTO availability_state
+                         (target_id, status, until, reason, set_by, set_at, remaining, total)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (target_id) DO UPDATE SET status = EXCLUDED.status, until = EXCLUDED.until,
+                       reason = EXCLUDED.reason, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at,
+                       remaining = EXCLUDED.remaining, total = EXCLUDED.total""",
+                    (
+                        row_id,
+                        state.status,
+                        state.until,
+                        state.reason,
+                        state.set_by,
+                        state.set_at or datetime.now(UTC),
+                        state.remaining,
+                        state.total,
+                    ),
+                )
 
     # --- writing --------------------------------------------------------------------------------
 
@@ -296,6 +304,12 @@ class MenuStore:
         """The latest changes, newest first."""
         with self._pool.connection() as conn:
             return conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
+
+    def history(self, saves: int, before: int | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The rows of the last `saves` saves (before the one of the number `before`), and what everything they
+        name is called: what `pos.menu.history.told` says in words."""
+        with self._pool.connection() as conn:
+            return history_rows.read(conn, saves, before)
 
     def price_rows(self, saves: int = 20) -> list[dict[str, Any]]:
         """The rows of the last `saves` saves that changed a price (`pos.menu.price_changes`), newest save

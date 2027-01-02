@@ -221,7 +221,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
     expect(hint(tester), '');
     expect(s.faces.state, FaceState.off);
-    expect(s.faces.lastError, contains('bool'), reason: 'the cast that failed is kept for the settings screen');
+    expect(s.faces.lastError, startsWith("The hub's answer could not be read"), reason: 'what went wrong is kept');
     s.hub.faceStatus = Map.of(active);
     await tester.pump(const Duration(seconds: 5)); // the recheck
     await tester.pump(const Duration(milliseconds: 10));
@@ -267,7 +267,7 @@ void main() {
     final s = await pumpSignIn(tester, status: active, answers: [unknown]);
     await tester.pump(const Duration(milliseconds: 10)); // three frames back-to-back: a face, unknown
     expect(s.hub.frames.length, 3);
-    expect(hint(tester), 'Not recognised: tap your PIN');
+    expect(hint(tester), 'Not recognized: tap your PIN');
     expect(s.faces.state, FaceState.unknown);
     await tester.pump(const Duration(milliseconds: 100)); // then one every 100 ms
     expect(s.hub.frames.length, 4);

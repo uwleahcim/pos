@@ -4,6 +4,7 @@
 //   what is lost above the tap, in the same frames;
 // - at the top of a list there is nothing to scroll back, and the row goes up as it did;
 // - what folds under the tap, and what folds with no tap, moves no list;
+// - nor does a row that is put elsewhere in its list as it folds, nor one that is only kept out of sight;
 // - settings in settings that fold together go as one: one edge moves, not two.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +18,7 @@ const _more = 300.0;
 
 /// Forty rows, one open at a time: a tap on a row's head opens it and folds the one that was open.
 class _Rows extends StatefulWidget {
-  const _Rows({this.open = 2, this.reduce = false, this.inner = false, this.lazy = false});
+  const _Rows({this.open = 2, this.reduce = false, this.inner = false, this.lazy = false, this.kept = false});
 
   final int? open;
   final bool reduce;
@@ -26,6 +27,9 @@ class _Rows extends StatefulWidget {
   final bool inner;
   final bool lazy;
 
+  /// A row that is scrolled away is kept as it is (as one is whose field is being typed in).
+  final bool kept;
+
   @override
   State<_Rows> createState() => _RowsState();
 }
@@ -33,6 +37,7 @@ class _Rows extends StatefulWidget {
 class _RowsState extends State<_Rows> {
   late int? open = widget.open;
   var innerOut = true; // the settings in the open row's settings are out too
+  var order = [for (var n = 0; n < 40; n++) n];
   final scroll = ScrollController();
 
   /// What is open is changed from elsewhere: nobody tapped a row for it.
@@ -41,27 +46,58 @@ class _RowsState extends State<_Rows> {
     this.innerOut = innerOut ?? this.innerOut;
   });
 
+  /// Row [n] is folded and stands before row [other] from now on.
+  void _foldBefore(int n, int other) => setState(() {
+    open = null;
+    order = [...order]..remove(n);
+    order.insert(order.indexOf(other), n);
+  });
+
   @override
   void dispose() {
     scroll.dispose();
     super.dispose();
   }
 
-  Widget _row(int n) => Column(
-    key: ValueKey('row:$n'),
+  Widget _row(int n) => widget.kept ? _Kept(key: ValueKey('row:$n'), child: _plain(n)) : _plain(n);
+
+  Widget _plain(int n) => Column(
+    key: widget.kept ? null : ValueKey('row:$n'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       InkWell(
         key: ValueKey('head:$n'),
         onTap: () => setState(() => open = open == n ? null : n),
-        child: SizedBox(height: _head, child: Text('Row $n')),
+        child: SizedBox(
+          height: _head,
+          child: Row(
+            children: [
+              Expanded(child: Text('Row $n')),
+              TextButton(
+                key: ValueKey('before:$n'),
+                onPressed: open == null ? null : () => _foldBefore(open!, n),
+                child: const Text('Before'),
+              ),
+            ],
+          ),
+        ),
       ),
       Unfold(
         key: ValueKey('fold:$n'),
         open: open == n,
         builder: (context) => Column(
           children: [
-            SizedBox(key: ValueKey('more:$n'), height: _more, child: Text('More of $n')),
+            SizedBox(
+              key: ValueKey('more:$n'),
+              height: _more,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('More of $n'),
+                  TextButton(key: ValueKey('first:$n'), onPressed: () => _foldBefore(n, 0), child: const Text('First')),
+                ],
+              ),
+            ),
             if (widget.inner)
               Unfold(
                 open: open == n && innerOut,
@@ -83,10 +119,30 @@ class _RowsState extends State<_Rows> {
     home: Scaffold(
       appBar: AppBar(title: const Text('Rows')),
       body: widget.lazy
-          ? ListView.builder(controller: scroll, itemCount: 40, itemBuilder: (context, n) => _row(n))
-          : ListView(controller: scroll, children: [for (var n = 0; n < 40; n++) _row(n)]),
+          ? ListView.builder(controller: scroll, itemCount: 40, itemBuilder: (context, n) => _row(order[n]))
+          : ListView(controller: scroll, children: [for (final n in order) _row(n)]),
     ),
   );
+}
+
+class _Kept extends StatefulWidget {
+  const _Kept({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }
 
 Finder _key(String key) => find.byKey(ValueKey(key));
@@ -204,6 +260,42 @@ void main() {
 
     expect(tops.last, was - _more, reason: 'the rows under it went up, as they did before');
     expect(state.scroll.offset, 100);
+  });
+
+  testWidgets('a row put elsewhere in the list by a button in its own settings folds, and moves no list', (
+    tester,
+  ) async {
+    final state = await _show(tester, const _Rows(), at: 100);
+
+    await tester.tap(_key('first:2'));
+    await _frames(tester, 'head:3');
+
+    expect(state.order.take(4), [2, 0, 1, 3]);
+    expect(_key('more:2'), findsNothing, reason: 'it folded, where it stands now');
+    expect(state.scroll.offset, 100);
+  });
+
+  testWidgets('so does one that is put before the row that was pressed under it', (tester) async {
+    final state = await _show(tester, const _Rows(), at: 340);
+
+    await tester.tap(_key('before:5'));
+    await _frames(tester, 'head:7');
+
+    expect(state.order.take(6), [0, 1, 3, 4, 2, 5]);
+    expect(_key('more:2'), findsNothing);
+    expect(state.scroll.offset, 340);
+  });
+
+  testWidgets('a row that is only kept, far out of sight, moves no list as it folds', (tester) async {
+    final state = await _show(tester, const _Rows(kept: true), at: 1200);
+    expect(find.byKey(const ValueKey('more:2'), skipOffstage: false), findsOneWidget, reason: 'kept, and open');
+    final was = _top(tester, 'head:20');
+
+    await tester.tap(_key('head:20'));
+    final tops = await _frames(tester, 'head:20');
+
+    expect(tops, everyElement(_at(was)), reason: 'nothing above it was lost that it stood under');
+    expect(state.scroll.offset, 1200);
   });
 
   testWidgets('a device set to reduce motion: the tapped row is where it was in the next frame', (tester) async {

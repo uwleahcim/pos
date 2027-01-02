@@ -53,7 +53,7 @@ List<Map<String, dynamic>> bags() => [
 /// What the one large button of each ticket still to make reads, in the order the tickets stand.
 List<String> buttons(WidgetTester tester) => [
   for (final found in find.byWidgetPredicate((w) => '${w.key}'.contains('kitchen-done:')).evaluate())
-    tester.widget<Text>(find.descendant(of: find.byWidget(found.widget), matching: find.byType(Text))).data!,
+    tester.widget<Text>(find.descendant(of: find.byWidget(found.widget), matching: find.bySubtype<Text>())).data!,
 ];
 
 Future<Terminal> pumpBags(

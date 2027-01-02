@@ -84,7 +84,7 @@ Map<String, dynamic> op(String kind, Map<String, dynamic> data, {int at = 1000})
   'data': data,
 };
 
-Order orderOf(Map<String, dynamic> lines) => Order.fromJson(table('o1', lines));
+Order orderOf(Map<String, dynamic> lines) => readOrder(table('o1', lines));
 
 void main() {
   group('what the screen lays over a read, as the hub will read it', () {
@@ -98,8 +98,8 @@ void main() {
     test('a hub says which dishes are on hold, and one that says nothing has none', () {
       final order = orderOf({'L1': line('Egg roll', onHold: true), 'L2': line('Fried rice')});
       expect(said(order), {'L1': (false, true), 'L2': (false, false)});
-      expect(Check.fromJson({...lot.check, 'on_hold': true}).holds, isTrue);
-      expect(Check.fromJson(lot.check).holds, isFalse); // a hub older than holds: no Hold is offered
+      expect(Check.fromJson({...lot.check, 'on_hold': true}).does.holds, isTrue);
+      expect(Check.fromJson(lot.check).does.holds, isFalse); // a hub older than holds: no Hold is offered
     });
 
     test('a dish on hold stays when its course is fired, and goes with the fire after', () {
@@ -478,7 +478,7 @@ void main() {
     testWidgets('the four places fit $name, each with its whole word', (tester) async {
       await pumpCheck(tester, size: size);
       if (size.width < 600) {
-        await tester.tap(find.textContaining('Check')); // a phone shows the check and the menu as two tabs
+        await tester.tap(theCheckTab);
         await tester.pumpAndSettle();
       }
       final (gesture, from) = await pickUp(tester, 'Egg roll', ['Fried rice']);

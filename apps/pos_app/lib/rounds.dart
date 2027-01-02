@@ -29,12 +29,20 @@ Set<String> drinksOf(Iterable<Menu> menus) {
   return drinks;
 }
 
-/// The sizes of [menus] that are sold out, each by the id a dish is rung in with.
-Set<String> soldOutOf(Iterable<Menu> menus) => {
-  for (final entry in _entriesOf(menus))
-    for (final size in entry.variants)
-      if (!size.available) size.variantId,
+/// The sizes and the choices of [menus] that are sold out, each by the id it is rung in with.
+Set<String> soldOutOf(Menus menus) => {
+  for (final MapEntry(key: id, value: onSale) in menus.onSale.entries)
+    if (!onSale) id,
 };
+
+/// What there has to be of for [drink] to be had again, by the same ids: its size, and every choice on it that is
+/// not left off ("no lime").
+Iterable<String> needsOf(LineRequest drink) => [drink.variantId, ..._pickedOn(drink)];
+
+Iterable<String> _pickedOn(Choices choices) => [
+  for (final id in choices.selections.values.expand((picked) => picked))
+    if (choices.prefixes[id] != 'no') ...[id, if (choices.nested[id] case final inside?) ..._pickedOn(inside)],
+];
 
 /// The course [menus] serve the dish [item] in, where one of them says it (docs/own-course.md).
 String? courseOf(Iterable<Menu> menus, String? item) =>

@@ -122,7 +122,8 @@ class _FoldAwayState extends State<FoldAway> with SingleTickerProviderStateMixin
 /// from under the finger, off the screen if what folds is tall. So the list is scrolled back by what is
 /// lost above the tap, in the same frames: the tapped row stands still and the rows above it come down
 /// (docs/motion.md, "What was tapped stays under the finger"). At the top of a list there is nothing to
-/// scroll back, and the row goes up as far as that is short.
+/// scroll back, and the row goes up as far as that is short. A row that is put elsewhere in its list as it
+/// folds (a field moved out of its box) has no place yet to go by: it folds, and the list is left alone.
 ///
 /// One that is asked to fold while what it is in folds too (a field's settings in a row's settings) goes
 /// away with that, whole: one edge moves, not two.
@@ -207,7 +208,7 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
     final box = context.findRenderObject();
     if (tapped == null || box is! RenderBox || !box.attached || !box.hasSize || box.size.height <= 0) return;
     final shown = _height.value.clamp(0.0, 1.0);
-    if (shown <= 0) return;
+    if (shown <= 0 || !_hasItsPlace(box)) return;
     if (box.localToGlobal(Offset(0, box.size.height)).dy > tapped.dy) return; // it is the tapped row's own
     ScrollableState? list;
     context.visitAncestorElements((element) {
@@ -228,6 +229,17 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
     _whole = box.size.height / shown;
     _from = shown;
     _given = 0;
+  }
+
+  /// Whether it can be said where [box] stands. This is asked while the rows are built anew: one that stands
+  /// elsewhere in its list from now on gets its place there as the list is laid out, and until then Flutter
+  /// throws when it is asked for it. One that is only kept while it is out of sight has none at all.
+  static bool _hasItsPlace(RenderObject box) {
+    for (var at = box; at.parent != null; at = at.parent!) {
+      if (!at.parent!.paintsChild(at)) return false;
+      if (at.parentData case final SliverMultiBoxAdaptorParentData row when row.layoutOffset == null) return false;
+    }
+    return true;
   }
 
   /// Its edge moved: the list it is held in goes back by what it lost. It is done here, as the edge is
@@ -457,7 +469,9 @@ class _RenderEdge extends RenderProxyBox {
 
 /// The arrow of something that opens under its line: it points down while that is away, and turns to point
 /// up as it comes out. The one arrow for it across the app ([FoldAway], [Unfold], and a list too long to
-/// unfold, whose arrow turns all the same).
+/// unfold, whose arrow turns all the same). It says of the line it stands in that it opens and shuts, and which it
+/// is now: to a screen reader, and to what keeps the second tap of a double tap from shutting it again
+/// (`SecondTouch`).
 class FoldArrow extends StatelessWidget {
   const FoldArrow({
     super.key,
@@ -480,14 +494,17 @@ class FoldArrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final turned = out ? 0.5 : 0.0;
-    return TweenAnimationBuilder<double>(
-      // It turns when what it opens is asked for or put away. An arrow first seen with that already out (a
-      // list scrolled back to a row left open) points up from the start: nobody asked it to move.
-      tween: Tween(begin: turned, end: turned),
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : PosMotion.fastDuration,
-      curve: PosMotion.fastSpatial,
-      builder: (context, turns, child) => Transform.rotate(angle: turns * 2 * math.pi, child: child),
-      child: Icon(icon, size: size, color: color, semanticLabel: semanticLabel),
+    return Semantics(
+      expanded: out,
+      child: TweenAnimationBuilder<double>(
+        // It turns when what it opens is asked for or put away. An arrow first seen with that already out (a
+        // list scrolled back to a row left open) points up from the start: nobody asked it to move.
+        tween: Tween(begin: turned, end: turned),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : PosMotion.fastDuration,
+        curve: PosMotion.fastSpatial,
+        builder: (context, turns, child) => Transform.rotate(angle: turns * 2 * math.pi, child: child),
+        child: Icon(icon, size: size, color: color, semanticLabel: semanticLabel),
+      ),
     );
   }
 }

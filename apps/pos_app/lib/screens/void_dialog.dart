@@ -21,7 +21,7 @@ class VoidDialog extends StatelessWidget {
     return AlertDialog(
       titlePadding: boxTitle(context),
       title: Text(title),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: onItsSide(context) ? 640 : 380, // the reasons side by side, where a phone is wide and low
         child: SingleChildScrollView(

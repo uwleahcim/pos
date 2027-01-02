@@ -1,13 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/bag.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/dish_names.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/hub_finder.dart';
+import 'package:pos_app/menu.dart';
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/reservations.dart';
@@ -28,6 +31,7 @@ import 'package:pos_app/screens/kitchen_times_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/logbook_screen.dart';
 import 'package:pos_app/screens/menu_editor.dart';
+import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/online_orders_screen.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_ahead_screen.dart';
@@ -64,6 +68,7 @@ import 'package:pos_app/settings.dart';
 import 'package:pos_app/voids.dart';
 import 'package:pos_app/waitlist.dart';
 
+import 'all_set.dart' show allSetScenes;
 import 'catering_test.dart' as catering show week;
 import 'check_history_test.dart' as history show dinner;
 import 'contests_test.dart' as contests show maiTais;
@@ -71,22 +76,34 @@ import 'day_report_test.dart' as day show evening;
 import 'dishes_report_test.dart' as sold show theWeek, today, week;
 import 'drivers_test.dart' as drivers show tom, wei;
 import 'finding_hubs_test.dart' show HandFinder, addressBox, hub1;
+import 'gray_buttons.dart';
 import 'guest_display_test.dart' as display show counterOrder, dish, opens;
+import 'guests_nobody_counted_test.dart' as nobody show listed;
 import 'guests_report_test.dart' as guests show linda, lindaClosely, year;
 import 'hub.dart';
+import 'kitchen_ready_test.dart' as ready show bags;
 import 'kitchen_screen_test.dart' as kitchen show dish, names, six, ticket;
 import 'kitchen_times_test.dart' as times show theWeek, today, week;
+import 'location_search_test.dart' show everything;
+import 'menu_in_use.dart' show menuScenes;
 import 'option_cost_test.dart' show optionsCatalog;
+import 'prep_test.dart' as prep show saturday;
+import 'price_changes_test.dart' as changed show earlier, now, raise, yesterdays;
+import 'prices_ahead_test.dart' as ahead show newYear, nextWeek, now;
 import 'print_log_test.dart' as prints show evening;
+import 'printer_tickets_test.dart' as tickets show restaurant;
 import 'reservations_test.dart' as book show five, week;
+import 'restaurant_details_test.dart' as details show sky;
 import 'round_again_test.dart' as rounds show barMenus, dish, table12;
 import 'runs_test.dart' as runs show evening, monday;
 import 'sales_report_test.dart' as sales show theWeek, today, week;
+import 'shift_notes_test.dart' as notes show entry, fiveEntries, note;
 import 'suggestions_test.dart' as suggest show theWeek, today, week;
 import 'texts_test.dart' as texts show at, lee, pat;
 import 'time_clock_test.dart' as clock show clockOn, shift;
 import 'today_test.dart' as today show busy;
 import 'waitlist_test.dart' as wait show minute, seven;
+import 'waste_test.dart' as waste show night;
 import 'who_paid_test.dart' as paid show noted;
 
 /// Every screen and box the stand-in hub can fill, opened in every look and size nobody had looked at
@@ -124,26 +141,44 @@ Map<String, ThemeData> looks() => {
 /// One thing to draw: [fill] puts what it shows into the hub, [screen] builds it, and [then] taps its way
 /// to a box or a tab that only opens from it.
 class Scene {
-  const Scene(this.name, this.screen, {this.fill, this.then, this.service = false, this.chinese = false});
+  const Scene(this.name, this.screen, {this.fill, this.then, this.shows, this.service = false, this.chinese = false});
   final String name;
   final Widget Function(Terminal t) screen;
   final void Function(Hub hub)? fill;
   final Future<void> Function(WidgetTester tester)? then;
+
+  /// Words that stand on the screen once [then] is done. A scene named for a box draws nothing of the box
+  /// when the tap that opens it finds no button any more, and nothing would say so.
+  final String? shows;
 
   /// A screen somebody on the floor uses all evening.
   final bool service;
 
   /// Whoever is signed in reads the dishes in Chinese.
   final bool chinese;
+
+  /// This scene, on a hub that is told something more before it is drawn.
+  Scene filled(void Function(Hub hub) more) => Scene(
+    name,
+    screen,
+    fill: (hub) {
+      fill?.call(hub);
+      more(hub);
+    },
+    then: then,
+    shows: shows,
+    service: service,
+    chinese: chinese,
+  );
 }
 
 /// The evening every scene is drawn on, so that no word on a screen comes from the real clock.
-DateTime _night() => DateTime(2026, 11, 16, 21);
+DateTime theNight() => DateTime(2026, 11, 16, 21);
 
 /// A time no clock has reached: a table's timer that starts then counts nothing, whatever day the test runs on.
-final _never = DateTime(2100).millisecondsSinceEpoch;
+final neverYet = DateTime(2100).millisecondsSinceEpoch;
 
-int _ms(int hour, [int minute = 0]) => DateTime(2026, 11, 16, hour, minute).millisecondsSinceEpoch;
+int tonightAt(int hour, [int minute = 0]) => DateTime(2026, 11, 16, hour, minute).millisecondsSinceEpoch;
 
 /// A to-go order, with a time that does not move with the day the test runs on.
 Map<String, dynamic> toGo(
@@ -160,62 +195,147 @@ Map<String, dynamic> toGo(
 }) => {
   'order_id': id,
   'status': 'open',
-  'fields': {
+  'fields': <String, dynamic>{
     'order_type': 'takeout',
     'order_no': no,
     'customer_name': name,
     'phone': '781 555 01${no.toString().padLeft(2, '0')}',
     'channel': channel,
     'stage': driver == null ? stage : 'out',
-    'promised_at': _ms(18, 30 + no),
+    'promised_at': tonightAt(18, 30 + no),
     'quoted_minutes': delivery ? 45 : 20,
     'locale': 'en',
     if (delivery) ...{'handover': 'delivery', 'address': address, 'event_note': 'Ring twice, side door'},
-    if (driver != null) ...{'driver': driver, 'driver_id': driverId, 'out_at': _ms(18, 10)},
+    if (driver != null) ...{'driver': driver, 'driver_id': driverId, 'out_at': tonightAt(18, 10)},
   },
-  'lines': {
-    'L1': {'item': longDish, 'qty': 2, 'seat': 1, 'course': '2', 'status': 'active', 'fired': fired},
-    'L2': {'item': 'Egg roll', 'qty': 1, 'seat': 1, 'course': '1', 'status': 'active', 'fired': fired},
+  'lines': <String, dynamic>{
+    'L1': <String, dynamic>{'item': longDish, 'qty': 2, 'seat': 1, 'course': '2', 'status': 'active', 'fired': fired},
+    'L2': <String, dynamic>{'item': 'Egg roll', 'qty': 1, 'seat': 1, 'course': '1', 'status': 'active', 'fired': fired},
   },
-  'fired': fired ? {'2': '2026-11-16T18:00:00'} : <String, dynamic>{},
+  'fired': <String, dynamic>{if (fired) '2': '2026-11-16T18:00:00'},
   'payments': <String, dynamic>{},
 };
 
-Map<String, dynamic> _priced(String id, String en, String zh, String total, {int qty = 1, List<String>? mods}) => {
-  'line_id': id,
-  'item': id,
-  'name': en,
-  'names': {'en': en, 'zh': zh},
-  'qty': qty,
-  'seat': 1,
-  'unit_price': total,
-  'total': total,
-  'discount': '0.00',
-  'modifiers': mods ?? <String>[],
-  'tax_class': 'prepared_food',
-};
+/// The eight dishes of a table's check, the names long in both languages: what one is called, how many of it,
+/// what they come to and what was chosen.
+const _eight = <(String, String, int, String, List<String>)>[
+  (longDish, longDishZh, 1, '25.95', ['Extra spicy', 'Brown rice instead of white', 'No MSG']),
+  ('Peking Duck (Whole, carved at the table)', '北京烤鸭（整只，桌边片鸭）', 25, '1200.00', []),
+  ('Hot tea', '热茶', 4, '10.00', []),
+  ('House Special Fried Rice with Shrimp, Pork and Chicken', '本楼招牌虾仁叉烧鸡丁炒饭', 1, '13.50', []),
+  ('Egg roll', '蛋卷', 2, '7.00', []),
+  ('Tsingtao', '青岛啤酒', 3, '19.50', []),
+  ('Scallion Pancake', '葱油饼', 1, '7.25', []),
+  ('Hot and Sour Soup (Quart)', '酸辣汤（大）', 1, '9.95', []),
+];
 
-/// The hub's check for a table of eight dishes, the names long in both languages.
+/// What the hub's check for the eight dishes comes to: over a thousand, for the comma ([handWritten]).
+const longTotal = '1383.67';
+
+/// The hub's check for a table of eight dishes.
 Map<String, dynamic> longCheck() => {
   'lines': [
-    _priced('L1', longDish, longDishZh, '25.95', mods: ['Extra spicy', 'Brown rice instead of white', 'No MSG']),
-    _priced('L2', 'Peking Duck (Whole, carved at the table)', '北京烤鸭（整只，桌边片鸭）', '48.00'),
-    _priced('L3', 'Hot tea', '热茶', '2.50', qty: 4),
-    _priced('L4', 'House Special Fried Rice with Shrimp, Pork and Chicken', '本楼招牌虾仁叉烧鸡丁炒饭', '13.50'),
-    _priced('L5', 'Egg roll', '蛋卷', '3.50', qty: 2),
-    _priced('L6', 'Tsingtao', '青岛啤酒', '6.50', qty: 3),
-    _priced('L7', 'Scallion Pancake', '葱油饼', '7.25'),
-    _priced('L8', 'Hot and Sour Soup (Quart)', '酸辣汤（大）', '9.95'),
+    for (final (n, (en, zh, qty, total, mods)) in _eight.indexed)
+      {
+        'line_id': 'L${n + 1}',
+        'item': 'L${n + 1}',
+        'name': en,
+        'names': {'en': en, 'zh': zh},
+        'qty': qty,
+        'seat': 1 + (n + 1) % 4,
+        'total': total,
+        'discount': '0.00',
+        'modifiers': mods,
+        'tax_class': 'prepared_food',
+      },
   ],
-  'subtotal': '117.15',
+  'subtotal': '1293.15',
   'tax_lines': [
-    {'name': 'MA meals tax', 'rate_pct': '6.25', 'amount': '7.32'},
-    {'name': 'Local meals tax', 'rate_pct': '0.75', 'amount': '0.88'},
+    {'name': 'MA meals tax', 'rate_pct': '6.25', 'amount': '80.82'},
+    {'name': 'Local meals tax', 'rate_pct': '0.75', 'amount': '9.70'},
   ],
   'tax_rate_pct': '7.00',
-  'tax': '8.20',
-  'total': '125.35',
+  'tax': '90.52',
+  'total': longTotal,
+  // (a hub that knows of splitting says which checks a table pays on: one, here)
+  'split': null,
+  'checks': <Map<String, dynamic>>[],
 };
+
+/// [evening], and on the first table's check every kind of row there is under the dishes: two discounts, the gratuity,
+/// an organization that pays no tax, and part of it paid twice. With [toGo] on an order to go, which says what goes in
+/// its bag as well.
+void fullFoot(Hub hub, {bool toGo = false}) {
+  evening(hub);
+  hub.check = {
+    ...longCheck(),
+    'discounts': [
+      {
+        'discount_id': 'D1',
+        'reason': 'comp',
+        'name': 'Manager comp',
+        'kind': 'comp',
+        'value': '0',
+        'line_id': 'L2',
+        'amount': '1200.00',
+        'applied_by': 'Amy',
+        'approved_by': {'staff_id': 's3', 'name': 'Mike'},
+      },
+      {
+        'discount_id': 'D2',
+        'reason': 'seniors',
+        'name': 'Seniors on Tuesdays',
+        'kind': 'percent',
+        'value': '10',
+        'amount': '9.32',
+        'applied_by': 'Amy',
+      },
+    ],
+    'discount_total': '1209.32',
+    'charges': [
+      {
+        'charge_id': 'auto_gratuity',
+        'name': 'Gratuity 18% (party of 6 or more)',
+        'kind': 'percent',
+        'value': '18',
+        'amount': '232.77',
+        'gratuity': true,
+        'automatic': true,
+        'taxed': false,
+      },
+    ],
+    'charge_total': '232.77',
+    'tax': '0.00',
+    'total': '316.60',
+    'tax_exempt': {
+      'organisation': "St. Mary's Church of Winchester",
+      'certificate': 'E-123-456-789',
+      'approved_by': 'Mike',
+      'approved_by_id': 's3',
+      'by': 'Amy',
+      'at_ms': 1,
+      'tax': '90.52',
+    },
+    'payments': [
+      {'payment_id': 'P1', 'method': 'cash', 'amount': '100.00', 'tendered': '1200.00', 'by': 'Amy'},
+      {'payment_id': 'P2', 'method': 'gift card', 'amount': '50.00', 'by': 'Amy'},
+    ],
+    'paid': '150.00',
+    'due': '166.60',
+  };
+  final order = hub.orders.firstWhere((order) => order['order_id'] == (toGo ? 't2' : 'o1'));
+  if (toGo) {
+    (order['fields'] as Map<String, dynamic>)['bag'] = bagField(const [
+      BagItem(id: 'chopsticks', name: 'Chopsticks', qty: 12),
+      BagItem(id: 'soy', name: 'Soy sauce', qty: 6),
+      BagItem(id: 'napkins', name: 'Napkins'),
+    ]);
+  }
+  order['payments'] = <String, dynamic>{
+    'P1': <String, dynamic>{'method': 'cash', 'amount': '100.00', 'tendered': '1200.00', 'by': 'Amy'},
+    'P2': <String, dynamic>{'method': 'gift card', 'amount': '50.00', 'by': 'Amy'},
+  };
+}
 
 Map<String, dynamic> _long(String id, int n) => {
   'entry_id': 'e$id',
@@ -253,23 +373,33 @@ Map<String, dynamic> longMenu() => {
   ],
 };
 
-/// A table's check with the eight dishes of [longCheck] on it, some of them at the kitchen.
+/// A table's check with the eight dishes of [longCheck] on it, some of them at the kitchen. (Each part of it takes
+/// whatever the stand-in hub writes there, as an order of a real one does: a dish rung in, a course sent.)
 Map<String, dynamic> longTable(String id, String at, {int guests = 4}) => {
   'order_id': id,
   'status': 'open',
-  'fields': {'table': at, 'guests': guests, 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'},
-  'lines': {
-    for (var n = 1; n <= 8; n++)
-      'L$n': {
-        'item': 'L$n',
-        'qty': 1,
-        'seat': 1 + n % 4,
-        'course': n < 3 ? '1' : '2',
+  'fields': <String, dynamic>{
+    'table': at,
+    'guests': guests,
+    'order_type': 'dine_in',
+    'server': 'Amy',
+    'server_id': 's1',
+  },
+  'lines': <String, dynamic>{
+    for (final (n, (en, zh, qty, _, _)) in _eight.indexed)
+      'L${n + 1}': <String, dynamic>{
+        'item': en,
+        'priced': {
+          'names': {'en': en, 'zh': zh},
+        },
+        'qty': qty,
+        'seat': 1 + (n + 1) % 4,
+        'course': n < 2 ? '1' : '2',
         'status': 'active',
-        'fired': n < 5,
+        'fired': n < 4,
       },
   },
-  'fired': {'1': '2026-11-16T18:00:00'},
+  'fired': <String, dynamic>{'1': '2026-11-16T18:00:00'},
 };
 
 /// A busy evening: a check at every second table, ten to-go orders and six deliveries, one of each under
@@ -288,13 +418,13 @@ void evening(Hub hub) {
         'guests': 2 + n % 5,
         'server': n % 8 == 0 ? longGuest : 'Amy',
         'server_id': 's1',
-        'opened_ms': _never,
+        'opened_ms': neverYet,
         'items': 8,
         // a table that only sat, one with a course held and one with every course at the kitchen
         'fired': n % 6 == 0 ? <String>[] : (n % 6 == 2 ? ['1'] : ['1', '2']),
         'held': n % 6 == 2 ? ['2'] : <String>[],
-        'total': '125.35',
-        'timer': {'stage': stages[n % 4], 'since_ms': _never},
+        'total': longTotal,
+        'timer': {'stage': stages[n % 4], 'since_ms': neverYet},
       },
     ];
   }
@@ -302,7 +432,7 @@ void evening(Hub hub) {
     ..floor = {...floor, 'status': status}
     ..menu = longMenu()
     ..check = longCheck()
-    ..clockNow = _ms(19)
+    ..clockNow = tonightAt(19)
     ..withDrivers()
     ..keepsStages = true;
   for (var n = 1; n <= 10; n++) {
@@ -332,6 +462,14 @@ void evening(Hub hub) {
       ),
     );
   }
+}
+
+/// The evening with the first table opened by a tap, as a table for six: the gratuity of a large party waits until
+/// somebody has counted.
+void _tappedOpen(Hub hub) {
+  evening(hub);
+  (hub.orders.first['fields'] as Map<String, dynamic>).addAll({'guests': 6, 'guests_guessed': 6});
+  hub.check!['charge_table'] = [nobody.listed('waits')];
 }
 
 /// Nine parties waiting, one under the forty-letter name with a long note.
@@ -477,6 +615,18 @@ void cooking(Hub hub) {
 /// egg rolls that wait in the drinks' course and would go along.
 void drinking(Hub hub) {
   const umbrellas = ['Extra spicy rim', 'Half the sugar', 'In the glass with the dragon on it'];
+  Map<String, dynamic> priced(String id, String en, String zh, String total, {int qty = 1, List<String>? mods}) => {
+    'line_id': id,
+    'item': id,
+    'name': en,
+    'names': {'en': en, 'zh': zh},
+    'qty': qty,
+    'seat': 1,
+    'total': total,
+    'discount': '0.00',
+    'modifiers': mods ?? <String>[],
+    'tax_class': 'prepared_food',
+  };
   Map<String, dynamic> long(int ago, {String note = ''}) =>
       rounds.dish('ZOMBIE', longDish, zh: longDishZh, ago: ago, qty: 12, seat: 1, course: 'drinks', note: note);
   hub
@@ -499,17 +649,50 @@ void drinking(Hub hub) {
     ..check = {
       ...longCheck(),
       'lines': [
-        _priced('L1', longDish, longDishZh, '144.00', qty: 12),
-        _priced('L2', 'Tsingtao', '青岛啤酒', '6.50'),
-        _priced('L3', longDish, longDishZh, '144.00', qty: 12, mods: umbrellas),
-        _priced('L4', 'Tsingtao', '青岛啤酒', '6.50'),
-        _priced('L5', 'Coke', '可乐', '3.50'),
-        _priced('L6', 'Egg Roll', '蛋卷', '84.00', qty: 24),
+        priced('L1', longDish, longDishZh, '144.00', qty: 12),
+        priced('L2', 'Tsingtao', '青岛啤酒', '6.50'),
+        priced('L3', longDish, longDishZh, '144.00', qty: 12, mods: umbrellas),
+        priced('L4', 'Tsingtao', '青岛啤酒', '6.50'),
+        priced('L5', 'Coke', '可乐', '3.50'),
+        priced('L6', 'Egg Roll', '蛋卷', '84.00', qty: 24),
       ],
     };
 }
 
-Widget _orders(Terminal t) => OrdersScreen(
+/// A rice with a long name, out in three of the menu's groups: for today, for longer, and not at all.
+final _rice = [
+  for (final (id, group, status, until) in [
+    ('dinner', 'Choice of rice', 'sold_out', DateTime(2026, 11, 17, 4)),
+    ('lunch', 'Rice or noodles with a lunch special of the week, no substitutions', 'sold_out', null),
+    ('sushi', 'Sushi options', 'available', null),
+  ])
+    MenuChoice(
+      optionId: '$id:rice',
+      name: 'Stir-fried brown rice with egg and scallion',
+      group: group,
+      status: status,
+      until: until,
+    ),
+];
+
+/// The long dish in two sizes: one with a number left, one that is out.
+final _twoSizes = MenuEntry.fromJson({
+  ..._long('1', 1),
+  'name': longDish,
+  'variants': [
+    {'variant_id': 'L:half', 'name': 'Half', 'price': '24.00', 'status': 'available', 'left': 120, 'until': null},
+    {
+      'variant_id': 'L:whole',
+      'name': 'Whole, carved at the table',
+      'price': '48.00',
+      'status': 'sold_out',
+      'left': null,
+      'until': '2026-11-17T04:00:00-05:00',
+    },
+  ],
+});
+
+Widget theOrders(Terminal t) => OrdersScreen(
   api: t.api,
   outbox: t.outbox,
   settings: t.settings,
@@ -518,17 +701,22 @@ Widget _orders(Terminal t) => OrdersScreen(
   photos: t.photos,
 );
 
-Widget _check(Terminal t) => OrderScreen(
+Widget theCheck(Terminal t) => checkOf(t, 'o1');
+
+/// The screen of the order with this [id], at nine in the evening; [listed] where it is opened from the list of checks,
+/// which says what it has of it.
+Widget checkOf(Terminal t, String id, {bool listed = false}) => OrderScreen(
   api: t.api,
   outbox: t.outbox,
   photos: t.photos,
-  orderId: 'o1',
+  orderId: id,
   session: t.session,
-  now: () => _night().millisecondsSinceEpoch,
+  known: listed ? readOrder(t.hub.orders.firstWhere((order) => order['order_id'] == id)) : null,
+  now: () => theNight().millisecondsSinceEpoch,
 );
 
 /// A button that opens [box] as the app opens a box, tapped by the sweep.
-Widget _opens(WidgetBuilder box) => Scaffold(
+Widget opensBox(WidgetBuilder box) => Scaffold(
   body: Builder(
     builder: (context) => Center(
       child: TextButton(
@@ -539,14 +727,18 @@ Widget _opens(WidgetBuilder box) => Scaffold(
   ),
 );
 
-Future<void> _open(WidgetTester tester) async {
+Future<void> openBox(WidgetTester tester) async {
   await tester.tap(find.text('Open'));
   await rest(tester);
 }
 
-Future<void> _tap(WidgetTester tester, Finder what) async {
+/// Taps the first of [what], where it shows: a row of Location that says much is taller than the smallest phone, and
+/// its middle out of reach. Does nothing where there is none.
+Future<void> tapFirst(WidgetTester tester, Finder what) async {
   if (what.evaluate().isEmpty) return;
-  await tester.tap(what.first, warnIfMissed: false);
+  final screen = Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
+  final whole = tester.getRect(what.first), seen = whole.intersect(screen);
+  await tester.tapAt((seen.isEmpty ? whole : seen).center);
   await rest(tester);
 }
 
@@ -559,10 +751,101 @@ Future<void> rest(WidgetTester tester) async {
   await tester.pump();
 }
 
-const _admin = 'tok-admin';
+const adminToken = 'tok-admin';
 
-/// On a phone the check is behind its tab; on a wide screen it stands beside the menu already.
-Future<void> _checkTab(WidgetTester tester) => _tap(tester, find.textContaining(RegExp(r'^Check ')));
+/// On a phone the check is behind its tab ([theCheckTab]); on a wide screen it stands beside the menu already.
+Future<void> checkTab(WidgetTester tester) => tapFirst(tester, find.byType(Tab));
+
+/// What came off the register on a busy evening, as a hub answers it: voids, dishes taken off before they were sent,
+/// typed prices, comps and discounts, each with its totals.
+Map<String, dynamic> cameOff() {
+  Map<String, dynamic> sum(String key, String amount, int count) => {'key': key, 'amount': amount, 'count': count};
+  return {
+    'voids': [
+      for (var n = 0; n < 6; n++)
+        {
+          'order_id': 'o$n',
+          'table': n.isEven ? '12' : null,
+          if (n.isOdd) 'order_no': 7 + n,
+          'item': n == 0 ? longDish : 'Peking Duck',
+          'qty': 1 + n,
+          'amount': '48.00',
+          'reason': 'kitchen-error',
+          'reason_name': n.isEven ? 'Kitchen error' : 'Guest changed their mind',
+          'by': n == 1 ? longGuest : 'Amy',
+          'approved_by': {'staff_id': 's3', 'name': 'Mike'},
+          'at_ms': tonightAt(12, n),
+        },
+    ],
+    'void_total': '288.00',
+    'void_count': 6,
+    'voids_by_reason': [sum('Guest changed their mind', '144.00', 3), sum('Kitchen error', '144.00', 3)],
+    'voids_by_staff': [sum('Amy', '240.00', 5), sum(longGuest, '48.00', 1)],
+    'voids_by_approver': [sum('Mike', '288.00', 6)],
+    'taken_off': [
+      for (final (n, item, amount) in const [
+        (0, longDish, '26.95'),
+        (1, 'Spring roll', '10.00'),
+        (2, 'Hot tea', '5.00'),
+      ])
+        {
+          'order_id': 'o$n',
+          'table': n.isEven ? '12' : null,
+          'order_no': n.isOdd ? 41 : null,
+          'customer_name': n.isOdd ? longGuest : null,
+          'item': item,
+          'qty': 1 + n,
+          'amount': amount,
+          'by': 'Amy',
+          'rung_by': 'Ben',
+          'at_ms': tonightAt(18, n),
+          'on_check_ms': 47 * 60000,
+        },
+    ],
+    'taken_off_total': '41.95',
+    'taken_off_count': 3,
+    'taken_off_by_staff': [sum('Amy', '41.95', 3)],
+    'taken_off_by_check': [
+      {'order_id': 'o0', 'table': '12', 'order_no': null, 'customer_name': null, 'amount': '31.95', 'count': 2},
+      {'order_id': 'o1', 'table': null, 'order_no': 41, 'customer_name': longGuest, 'amount': '10.00', 'count': 1},
+    ],
+    'typed': [
+      {
+        'order_id': 'o3',
+        'table': '7',
+        'order_no': null,
+        'item': 'Salt and pepper lobster, for the whole table',
+        'menu_name': 'Open Food',
+        'named': true,
+        'qty': 2,
+        'unit_price': '68.00',
+        'amount': '136.00',
+        'voided': false,
+        'by': 'Amy',
+        'at_ms': tonightAt(19),
+      },
+    ],
+    'typed_total': '136.00',
+    'typed_count': 1,
+    'typed_by_staff': [sum('Amy', '136.00', 1)],
+    'discounts': [
+      {'reason': 'comp', 'name': 'Manager comp', 'amount': '26.95', 'applied_by': 'Amy', 'table': '12'},
+      {'reason': 'loyalty', 'name': 'Loyalty reward', 'amount': '5.00', 'applied_by': 'Amy', 'table': null},
+    ],
+    'discount_total': '31.95',
+    'by_reason': [
+      {'key': 'comp', 'amount': '26.95'},
+      {'key': 'loyalty', 'amount': '5.00'},
+    ],
+    'by_staff': [
+      {'key': 'Amy', 'amount': '31.95'},
+    ],
+    'by_approver': [
+      {'key': 'Mike', 'amount': '26.95'},
+      {'key': '', 'amount': '5.00'},
+    ],
+  };
+}
 
 /// The question as a check with money owed is closed.
 const _closing = PayDialog(
@@ -577,52 +860,84 @@ const _closing = PayDialog(
   ],
 );
 
+// The pages that are empty until a restaurant puts something on them: each is drawn as one has it, and as it is
+// before ([scenes]). They were drawn empty alone for a long time, and nothing of what they show was tried.
+Widget _printers(Terminal t) => PrintersScreen(api: t.api, token: adminToken);
+
+Widget _details(Terminal t) => RestaurantDetailsScreen(api: t.api, token: adminToken);
+
+Widget _byHand(Terminal t) => PointsByHandScreen(
+  api: t.api,
+  token: adminToken,
+  names: const {guests.linda: longGuest, '7815550144': 'Omar'},
+  last: theNight(),
+);
+
+Widget _pricesAhead(Terminal t) => PricesAheadScreen(api: t.api, token: () => adminToken, now: ahead.now);
+
+Widget _priceChanges(Terminal t) => PriceChangesScreen(api: t.api, token: adminToken, now: changed.now);
+
+Widget _shiftNotes(Terminal t) => ShiftNotesScreen(api: t.api, device: 't1', token: adminToken, now: theNight);
+
+Widget _log(Terminal t) => LogbookScreen(api: t.api, token: adminToken, device: 't1', now: theNight);
+
+Widget _waste(Terminal t) => WasteScreen(api: t.api, staffId: 's3', token: adminToken, now: theNight);
+
 final scenes = <Scene>[
   // what the floor works on all evening
-  Scene('the floor', _orders, fill: evening, service: true),
+  Scene('the floor', theOrders, fill: evening, service: true),
   Scene(
     'the list of checks',
-    _orders,
+    theOrders,
     fill: evening,
     service: true,
-    then: (tester) => _tap(tester, find.byTooltip('List of checks')),
+    then: (tester) => tapFirst(tester, find.byTooltip('List of checks')),
   ),
-  Scene('a check', _check, fill: evening, service: true, then: _checkTab),
-  Scene('the menu', _check, fill: evening, service: true),
-  Scene('a check read in Chinese', _check, fill: evening, service: true, chinese: true, then: _checkTab),
-  Scene('the menu read in Chinese', _check, fill: evening, service: true, chinese: true),
+  Scene('a check', theCheck, fill: evening, service: true, then: checkTab),
+  Scene('a check with all that can stand under its dishes', theCheck, fill: fullFoot, service: true, then: checkTab),
+  Scene(
+    'an order to go with all that can stand under its dishes',
+    (t) => checkOf(t, 't2'),
+    fill: (hub) => fullFoot(hub, toGo: true),
+    service: true,
+    then: checkTab,
+  ),
+  Scene('the menu', theCheck, fill: evening, service: true),
+  Scene('a check whose guests nobody counted', theCheck, fill: _tappedOpen, service: true, then: checkTab),
+  Scene('a check read in Chinese', theCheck, fill: evening, service: true, chinese: true, then: checkTab),
+  Scene('the menu read in Chinese', theCheck, fill: evening, service: true, chinese: true),
   Scene(
     'the same round of drinks again',
-    _check,
+    theCheck,
     fill: drinking,
     service: true,
+    shows: 'Tap again for one more.',
     then: (tester) async {
-      await _tap(tester, find.byTooltip('Fire'));
-      await _tap(tester, find.byKey(const ValueKey('round-again')));
-      expect(find.byKey(const ValueKey('round-sheet')), findsOneWidget);
+      await tapFirst(tester, find.byTooltip('Fire'));
+      await tapFirst(tester, find.byKey(const ValueKey('round-again')));
     },
   ),
   Scene(
     'pay',
-    (t) => _opens((_) => const PayDialog(due: '125.35', channel: 'counter')),
+    (t) => opensBox((_) => const PayDialog(due: longTotal, channel: 'counter')),
     service: true,
-    then: _open,
+    then: openBox,
   ),
   Scene(
     'pay at pickup, a delivery',
-    (t) => _opens((_) => const PayDialog(due: '1250.35', channel: 'phone', payAtPickup: true, delivery: true)),
+    (t) => opensBox((_) => const PayDialog(due: '1250.35', channel: 'phone', payAtPickup: true, delivery: true)),
     service: true,
-    then: _open,
+    then: openBox,
   ),
-  Scene('how a check was paid, as it closes', (t) => _opens((_) => _closing), service: true, then: _open),
+  Scene('how a check was paid, as it closes', (t) => opensBox((_) => _closing), service: true, then: openBox),
   Scene(
     'a check nobody paid',
-    (t) => _opens((_) => _closing),
+    (t) => opensBox((_) => _closing),
     service: true,
     then: (tester) async {
-      await _open(tester);
-      await _tap(tester, find.text('Not paid').first);
-      await _tap(tester, find.text('Left without paying'));
+      await openBox(tester);
+      await tapFirst(tester, find.text('Not paid'));
+      await tapFirst(tester, find.text('Left without paying'));
     },
   ),
   Scene(
@@ -636,7 +951,7 @@ final scenes = <Scene>[
     (t) => WaitlistScreen(api: t.api, staffId: 's4', nowMs: () => wait.seven, device: 't1'),
     fill: waiting,
     service: true,
-    then: (tester) => _tap(tester, find.textContaining('Maximiliana')),
+    then: (tester) => tapFirst(tester, find.textContaining('Maximiliana')),
   ),
   Scene(
     'a party of the waitlist just texted that its table is ready',
@@ -646,14 +961,14 @@ final scenes = <Scene>[
       hub.parties!.removeWhere((party) => party['id'] != 'p8');
     },
     service: true,
-    then: (tester) => _tap(tester, find.byKey(const ValueKey('party-text:p8'))),
+    then: (tester) => tapFirst(tester, find.byKey(const ValueKey('party-text:p8'))),
   ),
   Scene(
     'a party added to the waitlist',
-    (t) => _opens((_) => PartyDialog(api: t.api, staffId: 's4', list: const Waitlist(), nowMs: () => wait.seven)),
+    (t) => opensBox((_) => PartyDialog(api: t.api, staffId: 's4', list: const Waitlist(), nowMs: () => wait.seven)),
     fill: waiting,
     service: true,
-    then: _open,
+    then: openBox,
   ),
   Scene(
     'the reservations',
@@ -669,7 +984,7 @@ final scenes = <Scene>[
       session: t.session,
       roster: const Roster([drivers.tom, drivers.wei]),
       onOpen: (_) async {},
-      now: _night,
+      now: theNight,
     ),
     fill: evening,
     service: true,
@@ -682,7 +997,15 @@ final scenes = <Scene>[
   ),
   Scene(
     'a conversation',
-    (t) => TextsScreen(api: t.api, staffId: 's1', device: 't1', open: texts.pat, nowMs: () => t.hub.clockNow),
+    // (as an order opens it, which knows its customer's name)
+    (t) => TextsScreen(
+      api: t.api,
+      staffId: 's1',
+      device: 't1',
+      open: texts.pat,
+      openName: longGuest,
+      nowMs: () => t.hub.clockNow,
+    ),
     fill: texting,
     service: true,
   ),
@@ -691,6 +1014,22 @@ final scenes = <Scene>[
     (t) => KitchenScreen(api: t.api, outbox: t.outbox, stations: const ['wok'], now: () => kitchen.six, onStaff: () {}),
     fill: cooking,
     service: true,
+  ),
+  Scene(
+    'the screen of the takeout station, where the kitchen marks an order Ready',
+    (t) => KitchenScreen(
+      api: t.api,
+      outbox: t.outbox,
+      stations: const ['takeout'],
+      now: () => kitchen.six,
+      onStaff: () {},
+    ),
+    fill: (hub) => hub
+      ..stations = {...kitchen.names}
+      ..kitchenMinutes = {...hub.kitchenMinutes, 'marks_ready': true}
+      ..kitchen = ready.bags(),
+    service: true,
+    shows: 'Done · Ready',
   ),
   Scene(
     'the pickup board',
@@ -721,18 +1060,84 @@ final scenes = <Scene>[
   ),
   Scene(
     'the sold-out board',
-    (t) => _opens((_) => EightySixBoard(api: t.api)),
+    (t) => opensBox((_) => EightySixBoard(api: t.api)),
     fill: (hub) => hub.board = [
-      {'target_id': 'LONG:quart', 'name': '$longDish (Quart)', 'status': 'sold_out', 'by': 'Amy'},
-      {'target_id': 'WINGS:6pc', 'name': 'Chicken wings', 'status': 'sold_out', 'by': 'Ben', 'left': 0, 'total': 12},
-      {'target_id': 'EGGROLL:regular', 'name': 'Egg roll', 'status': 'available', 'by': null, 'left': 3, 'total': 12},
+      {'target_id': 'LONG:quart', 'name': '$longDish (Quart)', 'status': 'sold_out', 'by': 'Amy', 'until': null},
+      {
+        'target_id': 'dinner:rice',
+        'name': _rice.first.name,
+        'status': 'sold_out',
+        'by': longGuest,
+        'until': Hub.nightOver,
+        'groups': [for (final place in _rice) place.group],
+        'also': ['lunch:rice', 'sushi:rice'],
+      },
+      {
+        'target_id': 'WINGS:6pc',
+        'name': 'Chicken wings',
+        'status': 'sold_out',
+        'by': 'Ben',
+        'left': 0,
+        'total': 12,
+        'until': Hub.nightOver,
+      },
+      {
+        'target_id': 'EGGROLL:regular',
+        'name': 'Egg roll',
+        'status': 'available',
+        'by': null,
+        'left': 3,
+        'total': 12,
+        'until': Hub.nightOver,
+      },
     ],
     service: true,
-    then: _open,
+    then: openBox,
+  ),
+  Scene(
+    'the 86 box of a choice that stands in three groups',
+    (t) => opensBox((_) => EightySixDialog.choice(api: t.api, places: _rice)),
+    service: true,
+    then: openBox,
+    shows: 'Everywhere',
+  ),
+  Scene(
+    'the 86 box of a dish of two sizes, with a number that is none',
+    (t) => opensBox((_) => EightySixDialog(api: t.api, entry: _twoSizes)),
+    service: true,
+    then: (tester) async {
+      await openBox(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('left:L:half')));
+      await tester.enterText(find.byKey(const ValueKey('left:L:half')), '0');
+      await rest(tester); // (the box moves to where the line that is typed in is seen, and takes no tap while it does)
+      await tester.ensureVisible(find.byKey(const ValueKey('left-set:L:half')));
+      await tapFirst(tester, find.byKey(const ValueKey('left-set:L:half')));
+    },
+    shows: 'Type how many are left, from 1 to 999.',
+  ),
+  Scene(
+    'a dish whose brown rice ran out after it was picked',
+    (t) => opensBox(
+      (_) => ItemSheet(
+        api: t.api,
+        entry: MenuEntry.fromDetail(ItemDetail.fromJson(fixture('item_gtc'))),
+        initial: ChosenLine(
+          name: "General Tso's Chicken",
+          request: LineRequest(variantId: 'GTC:pint')..selections['rice'] = ['rice:brown'],
+          qty: 1,
+          note: '',
+        ),
+        onEightySix: () {},
+      ),
+    ),
+    fill: (hub) => hub.marks['rice:brown'] = Hub.nightOver,
+    service: true,
+    then: openBox,
+    shows: 'Brown rice is sold out',
   ),
   Scene(
     'why a dish is voided',
-    (t) => _opens(
+    (t) => opensBox(
       (_) => VoidDialog(
         title: 'Void $longDish?',
         body: 'The kitchen has it. A manager signs for it.',
@@ -743,11 +1148,11 @@ final scenes = <Scene>[
       ),
     ),
     service: true,
-    then: _open,
+    then: openBox,
   ),
   Scene(
     'a table booked',
-    (t) => _opens(
+    (t) => opensBox(
       (_) => BookingDialog(
         api: t.api,
         staffId: 's4',
@@ -757,29 +1162,33 @@ final scenes = <Scene>[
     ),
     fill: booked,
     service: true,
-    then: _open,
+    then: openBox,
   ),
-  Scene('tax exempt', (t) => _opens((_) => const TaxExemptDialog()), service: true, then: _open),
+  Scene('tax exempt', (t) => opensBox((_) => const TaxExemptDialog()), service: true, then: openBox),
   Scene(
     'Display & theme',
-    (t) => _opens((_) => DisplayDialog(session: t.session, settings: t.settings)),
-    then: _open,
+    (t) => opensBox((_) => DisplayDialog(session: t.session, settings: t.settings)),
+    then: openBox,
   ),
   Scene(
     'the time clock',
-    (t) => TimeClockScreen(api: t.api, token: _admin, device: 't1', now: () => DateTime(2026, 11, 16, 20)),
+    (t) => TimeClockScreen(api: t.api, token: adminToken, device: 't1', now: () => DateTime(2026, 11, 16, 20)),
     fill: (hub) => hub
       ..timeClock = clock.clockOn()
-      ..clockNow = _ms(20)
+      ..clockNow = tonightAt(20)
       ..shifts.addAll([
-        clock.shift('a1', 's1', 'Amy', 'server', _ms(11), outMs: _ms(15, 30)),
-        clock.shift('a2', 's2', longGuest, 'bartender', _ms(16)),
-        clock.shift('a3', 's4', 'Holly', 'host', _ms(16, 30), breaks: [(_ms(18), _ms(18, 20))]),
+        clock.shift('a1', 's1', 'Amy', 'server', tonightAt(11), outMs: tonightAt(15, 30)),
+        clock.shift('a2', 's2', longGuest, 'bartender', tonightAt(16)),
+        clock.shift('a3', 's4', 'Holly', 'host', tonightAt(16, 30), breaks: [(tonightAt(18), tonightAt(18, 20))]),
       ]),
   ),
 
   // settings
-  Scene('Settings', (t) => SettingsScreen(settings: t.settings, api: t.api)),
+  Scene(
+    'Settings',
+    (t) => SettingsScreen(settings: t.settings, api: t.api),
+    fill: everything,
+  ),
   // what stands under its two boxes while somebody types: the hub's note under the name of a terminal that
   // is being set up, and what is wrong with an address under the addresses
   Scene(
@@ -795,6 +1204,7 @@ final scenes = <Scene>[
   Scene(
     'Settings, a line that is no address',
     (t) => SettingsScreen(settings: t.settings, api: t.api),
+    fill: everything,
     then: (tester) async {
       await tester.enterText(find.byKey(addressBox), 'http://hub:8000\nhttp://192.168.1.10:8OOO');
       await rest(tester);
@@ -802,116 +1212,151 @@ final scenes = <Scene>[
   ),
   Scene(
     'Location',
-    (t) => LocationSettingsScreen(api: t.api, token: _admin, device: 't1'),
-    fill: evening,
+    (t) => LocationSettingsScreen(api: t.api, token: adminToken, device: 't1'),
+    fill: everything,
   ),
-  Scene('Printers', (t) => PrintersScreen(api: t.api, token: _admin)),
-  Scene('Ticket and bill layouts', (t) => PrintLayoutsScreen(api: t.api, token: _admin)),
-  Scene('Restaurant details', (t) => RestaurantDetailsScreen(api: t.api, token: _admin)),
-  Scene('the floor editor', (t) => FloorEditorScreen(api: t.api, token: _admin)),
+  Scene('Printers', _printers, fill: tickets.restaurant),
+  Scene('Ticket and bill layouts', (t) => PrintLayoutsScreen(api: t.api, token: adminToken)),
+  Scene(
+    'Restaurant details',
+    _details,
+    fill: (hub) => hub.restaurant = {...hub.restaurant!, ...details.sky, 'saved': true},
+  ),
+  Scene(
+    'the floor editor',
+    (t) => FloorEditorScreen(api: t.api, token: adminToken),
+    // a table with a check and one that is held wear a lock
+    fill: (hub) => hub
+      ..floorBusy = ['A7', 'A9']
+      ..floorBooked = ['A8'],
+  ),
   Scene(
     'the menu editor',
-    (t) => MenuEditorScreen(api: t.api, settings: t.settings, token: _admin),
+    (t) => MenuEditorScreen(api: t.api, settings: t.settings, token: adminToken),
     fill: (hub) => hub.adminMenu = optionsCatalog(),
   ),
   Scene(
     'food cost by category',
-    (t) => FoodCostCategoriesScreen(api: t.api, token: _admin, aim: const FoodCostAim()),
+    (t) => FoodCostCategoriesScreen(api: t.api, token: adminToken, aim: const FoodCostAim()),
     fill: (hub) => hub.adminMenu = optionsCatalog(),
   ),
-  Scene('points by hand on an older hub', (t) => PointsByHandScreen(api: t.api, token: _admin)),
+  Scene('points by hand on an older hub', (t) => PointsByHandScreen(api: t.api, token: adminToken)),
   Scene(
     'points by hand',
-    (t) => PointsByHandScreen(api: t.api, token: _admin),
-    fill: (hub) => hub.handChanges = [],
+    _byHand,
+    fill: (hub) => hub.handChanges = [
+      Hub.handChange('hand-00000001', guests.linda, 50, 'Sorry for a problem', atMs: tonightAt(18, 5)),
+      Hub.handChange('hand-00000002', '7815550144', -1250, 'Rung on the wrong number', atMs: tonightAt(18, 40)),
+      Hub.handChange('hand-00000003', '7815550199', 5, 'Thank you', by: 'Olive', atMs: tonightAt(20, 12)),
+    ],
   ),
-  Scene('prices ahead', (t) => PricesAheadScreen(api: t.api, token: () => _admin, now: _night)),
-  Scene('price changes', (t) => PriceChangesScreen(api: t.api, token: _admin, now: _night)),
+  Scene('prices ahead', _pricesAhead, fill: (hub) => hub.pricesAhead = [ahead.nextWeek(), ahead.newYear()]),
+  Scene(
+    'price changes',
+    _priceChanges,
+    fill: (hub) => hub.priceChanges = [changed.raise(), changed.yesterdays(), changed.earlier()],
+  ),
 
   // reports
-  Scene('the list of reports', (t) => ReportsHubScreen(api: t.api, token: _admin, by: 'Mike', device: 't1')),
+  Scene('the list of reports', (t) => ReportsHubScreen(api: t.api, token: adminToken, by: 'Mike', device: 't1')),
   Scene(
     'Today',
-    (t) => TodayScreen(api: t.api, token: _admin, by: 'Mike', device: 't1'),
+    (t) => TodayScreen(api: t.api, token: adminToken, by: 'Mike', device: 't1'),
     fill: (hub) => hub.today = today.busy(),
   ),
   Scene(
     'Sales',
-    (t) => SalesScreen(api: t.api, token: _admin, now: _night),
+    (t) => SalesScreen(api: t.api, token: adminToken, now: theNight),
     fill: (hub) => hub.sales = {sales.theWeek: sales.week(), '': sales.today()},
   ),
   Scene(
     'Dishes sold',
-    (t) => DishesScreen(api: t.api, token: _admin, now: _night),
+    (t) => DishesScreen(api: t.api, token: adminToken, now: theNight),
     fill: (hub) => hub.dishes = {sold.theWeek: sold.week(), '': sold.today()},
   ),
   Scene(
     'Kitchen times',
-    (t) => KitchenTimesScreen(api: t.api, token: _admin, now: _night),
+    (t) => KitchenTimesScreen(api: t.api, token: adminToken, now: theNight),
     fill: (hub) => hub.kitchenTimes = {times.theWeek: times.week(), '': times.today()},
   ),
   Scene(
     'Suggestions',
-    (t) => SuggestionsScreen(api: t.api, token: _admin, now: _night),
+    (t) => SuggestionsScreen(api: t.api, token: adminToken, now: theNight),
     fill: (hub) => hub.suggestions = {suggest.theWeek: suggest.week(), '': suggest.today()},
   ),
   Scene(
     'Guests',
-    (t) => GuestsScreen(api: t.api, token: _admin),
+    (t) => GuestsScreen(api: t.api, token: adminToken),
     fill: (hub) => hub
       ..guests = guests.year()
       ..guestDetails = {guests.linda: guests.lindaClosely()},
   ),
   Scene(
     'Who paid',
-    (t) => WhoPaidScreen(api: t.api, token: _admin),
+    (t) => WhoPaidScreen(api: t.api, token: adminToken),
     fill: (hub) => hub
       ..guests = guests.year()
       ..paidChecks = paid.noted(),
   ),
   Scene(
     'the day report',
-    (t) => DayReportScreen(api: t.api, token: _admin, device: 't1', now: _night),
+    (t) => DayReportScreen(api: t.api, token: adminToken, device: 't1', now: theNight),
     fill: (hub) => hub.days = {'': day.evening()},
   ),
   Scene(
     'voids and comps',
-    (t) => AdjustmentsScreen(api: t.api, token: _admin, now: _night),
-    fill: (hub) => hub.report = {
-      'voids': [
-        for (var n = 0; n < 6; n++)
-          {
-            'order_id': 'o$n',
-            'table': n.isEven ? '12' : null,
-            if (n.isOdd) 'order_no': 7 + n,
-            'item': n == 0 ? longDish : 'Peking Duck',
-            'qty': 1 + n,
-            'amount': '48.00',
-            'reason': 'kitchen-error',
-            'reason_name': n.isEven ? 'Kitchen error' : 'Guest changed their mind',
-            'by': n == 1 ? longGuest : 'Amy',
-            'approved_by': {'staff_id': 's3', 'name': 'Mike'},
-            'at_ms': _ms(12, n),
-          },
-      ],
-    },
+    (t) => AdjustmentsScreen(api: t.api, token: adminToken, now: theNight),
+    fill: (hub) => hub.report = cameOff(),
   ),
   Scene(
     "a check's history",
-    (t) => CheckHistoryScreen(api: t.api, token: _admin, orderId: 'o1'),
+    (t) => CheckHistoryScreen(api: t.api, token: adminToken, orderId: 'o1'),
     fill: (hub) => hub.histories = {'o1': history.dinner()},
   ),
   Scene(
     'Contests',
-    (t) => ContestsScreen(api: t.api, device: 't1', token: _admin, now: () => DateTime(2026, 11, 16, 16, 2)),
+    (t) => ContestsScreen(
+      api: t.api,
+      device: 't1',
+      token: adminToken,
+      edits: true,
+      now: () => DateTime(2026, 11, 16, 16, 2),
+    ),
     fill: contests.maiTais,
   ),
-  Scene('notes for the shift', (t) => ShiftNotesScreen(api: t.api, device: 't1', token: _admin, now: _night)),
-  Scene("the manager's log", (t) => LogbookScreen(api: t.api, token: _admin, device: 't1', now: _night)),
-  Scene('the waste log', (t) => WasteScreen(api: t.api, staffId: 's3', token: _admin, now: _night)),
+  Scene(
+    'notes for the shift',
+    _shiftNotes,
+    fill: (hub) => hub.shiftNotes = [
+      notes.note('n2', 'Out tonight: lobster. Push the duck, we have twelve.', seenBy: ['s3', 's1']),
+      notes.note(
+        'n1',
+        'The back door sticks: lift it as you push.\nThe key for the liquor cage hangs in the office now.',
+        stays: true,
+        editedMs: tonightAt(16),
+      ),
+    ],
+  ),
+  Scene(
+    "the manager's log",
+    _log,
+    fill: (hub) => hub.logbook = [
+      notes.entry(
+        'e6',
+        'guests',
+        '$longGuest left her umbrella at table 12 and comes for it on Saturday.',
+        tonightAt(20, 30),
+        '2026-11-16',
+        struckMs: tonightAt(20, 45),
+        struckBy: 'Mike',
+      ),
+      ...notes.fiveEntries(),
+    ],
+  ),
+  Scene('the waste log', _waste, fill: waste.night),
   Scene(
     'the print log',
-    (t) => PrintLogScreen(api: t.api, token: _admin, now: _night),
+    (t) => PrintLogScreen(api: t.api, token: adminToken, now: theNight),
     fill: prints.evening,
   ),
   Scene(
@@ -921,8 +1366,8 @@ final scenes = <Scene>[
   ),
   Scene(
     'a prep list',
-    (t) => PrepListScreen(api: t.api, day: '2026-12-05', heading: 'Tomorrow'),
-    fill: (hub) => hub.ahead = catering.week(),
+    (t) => PrepListScreen(api: t.api, day: '2026-11-21', heading: 'Sat, Nov 21'),
+    fill: (hub) => hub.prep = {'2026-11-21': prep.saturday()},
   ),
   Scene(
     'the runs',
@@ -932,8 +1377,50 @@ final scenes = <Scene>[
   Scene(
     'online orders',
     (t) => OnlineOrdersScreen(api: t.api),
-    fill: (hub) => hub.online = Hub.onlineStatus(came: 12, placed: 9, booked: 3, failed: 1, unread: 2, waiting: 1),
+    fill: (hub) {
+      final at = DateTime(2026, 11, 21, 18, 20).millisecondsSinceEpoch;
+      hub.online = Hub.onlineStatus(
+        came: 14,
+        byPush: 14,
+        placed: 9,
+        booked: 3,
+        failed: 1,
+        unread: 1,
+        waiting: 1,
+        look: [
+          Hub.onlineLook('7781', atMs: at, said: 'it could not be put on the POS (KeyError)'),
+          Hub.onlineLook(
+            '7790',
+            atMs: at,
+            state: 'placed',
+            orderId: 'o1',
+            said: 'the website charged \$1.00 more than the POS: it is a row on the check',
+          ),
+          Hub.onlineLook(
+            'unread-1',
+            atMs: at,
+            kind: 'unreadable',
+            said: "GloriaFood sent something that is no list of orders: its orders are in GloriaFood's app",
+            isNew: false,
+          ),
+        ],
+      );
+    },
   ),
+
+  // a restaurant with something in every list (all_set.dart)
+  ...allSetScenes,
+  ...menuScenes,
+
+  // and on the day nobody has put anything on them yet
+  const Scene('Printers, none yet', _printers),
+  const Scene('Restaurant details, none typed yet', _details),
+  Scene('points by hand, none yet', _byHand, fill: (hub) => hub.handChanges = []),
+  const Scene('prices ahead, none yet', _pricesAhead),
+  const Scene('price changes, none yet', _priceChanges),
+  const Scene('notes for the shift, none yet', _shiftNotes),
+  const Scene("the manager's log, nothing in it yet", _log),
+  const Scene('the waste log, nothing in it yet', _waste),
 ];
 
 /// How far apart two colours are, as the rule for words that can be read counts it: 4.5 to 1 at the least for
@@ -973,8 +1460,161 @@ List<Map<String, Object?>> paragraphs(WidgetTester tester) {
   return out;
 }
 
-/// Opens [scene] in [theme] at [look], and gives back what Flutter reported while it was drawn, each as one
-/// line. [drawn] is called while the scene stands, for a picture.
+/// What words have and a sign has not.
+final _aLetter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+/// What is out of place in the boxes that are open, and no fault to Flutter (docs/one-look.md, "A box has one
+/// shape"): what is under a title begins further out than the title, the buttons stand right under the last
+/// row, the label of the first field is cut by the edge of what scrolls, a row from edge to edge begins elsewhere
+/// than the title. And in a box or on a page, a field that touches the one over it, or whose name stands right under
+/// words.
+List<String> outOfPlace(WidgetTester tester) {
+  Rect at(Element e) {
+    final box = e.renderObject! as RenderBox;
+    return MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+  }
+
+  // as much of it as is seen: what scrolls cuts it off at its edge
+  Rect seen(Element e) {
+    var rect = at(e);
+    RenderObject child = e.renderObject!;
+    for (var up = child.parent; up != null; child = up, up = up.parent) {
+      final cut = up.describeApproximatePaintClip(child);
+      if (cut != null) rect = rect.intersect(MatrixUtils.transformRect(up.getTransformTo(null), cut));
+    }
+    return rect;
+  }
+
+  Iterable<Element> under(Widget part, Type kind) =>
+      find.descendant(of: find.byWidget(part), matching: find.byType(kind), matchRoot: true).evaluate();
+
+  final wrong = <String>[];
+  // A field stands off the one over it: its name lies on its own upper edge, and would lie on the other too. (One of
+  // a column of prices has no name, and may stand closer.)
+  // (Of those a finger reaches, and that are seen whole: one behind a box, or going on under the edge of what
+  // scrolls, lies under nothing. Gaps are rounded: a 12 of large type can add up to 11.999.)
+  final boxes = find.byType(AlertDialog);
+  final fields = [
+    for (final field in find.byType(InputDecorator).hitTestable().evaluate())
+      if (at(field) case final rect when (seen(field).height - rect.height).abs() < 1)
+        (rect, named: (field.widget as InputDecorator).decoration.labelText != null),
+  ];
+  for (final (field, :named) in fields) {
+    for (final (over, named: _) in fields) {
+      final beside = field.left < over.right && over.left < field.right;
+      final gap = (field.top - over.bottom).round();
+      if (!beside || field.top <= over.top || gap >= (named ? 8 : 4)) continue;
+      wrong.add('a field stands $gap under the one over it');
+    }
+  }
+  // And one with a name stands further off words, the help under the field over it too: right under them its name,
+  // which lies on its edge, is read as their last line.
+  final words = [
+    for (final text in find.byType(RichText).evaluate())
+      if ((text.widget as RichText).text.toPlainText() case final said when said.contains(_aLetter))
+        if (seen(text) case final rect when rect.width > 0 && rect.height > 0) (rect, said, text.renderObject),
+  ];
+  for (final (field, named: _) in fields.where((it) => it.named)) {
+    for (final (over, said, drawn) in words) {
+      final gap = (field.top - over.bottom).round(); // (its own name lies half over its edge)
+      if (gap < 0 || gap >= 12 || field.left >= over.right || over.left >= field.right) continue;
+      final both = field.intersect(Rect.fromLTRB(over.left, field.top, over.right, field.bottom));
+      final there = Offset(both.center.dx, over.center.dy); // (what of them is behind a box is over nothing)
+      if (!tester.hitTestOnBinding(there).path.any((it) => it.target == drawn)) continue;
+      wrong.add('a field stands $gap under the words "$said"');
+    }
+  }
+  // A sheet has one width, however short its words are (docs/one-look.md, "A sheet from the foot").
+  for (final sheet in find.byType(BottomSheet).evaluate()) {
+    final paper = at(under(sheet.widget, Material).first), most = (sheet.widget as BottomSheet).constraints?.maxWidth;
+    final wide = math.min(tester.view.physicalSize.width / tester.view.devicePixelRatio, most ?? 640);
+    if (paper.width < wide - 1) wrong.add('a sheet ${paper.width.round()} wide where another is ${wide.round()}');
+  }
+  for (final dialog in tester.widgetList<AlertDialog>(boxes)) {
+    final (title, content) = (dialog.title, dialog.content);
+    if (content == null) continue;
+    final rows = [
+      for (final kind in [RichText, InputDecorator])
+        for (final row in under(content, kind))
+          if (seen(row) case final rect when rect.width > 0 && rect.height > 0) rect,
+    ];
+    if (rows.isEmpty) continue;
+    if (title != null && under(title, RichText).isNotEmpty) {
+      final left = at(under(title, RichText).first).left;
+      final outer = rows.map((row) => row.left).reduce(math.min);
+      if (outer < left - 1) wrong.add('begins ${(left - outer).round()} further out than its title');
+    }
+    final buttons = [
+      for (final button in dialog.actions ?? const <Widget>[])
+        for (final drawn in under(button, Material).take(1)) at(drawn).top,
+    ];
+    // (rows that go on under the edge of what scrolls reach right to the buttons)
+    final goesOn = tester
+        .stateList<ScrollableState>(find.descendant(of: find.byWidget(dialog), matching: find.byType(Scrollable)))
+        .any((list) => list.position.axis == Axis.vertical && list.position.extentAfter > 0);
+    if (buttons.isNotEmpty && !goesOn) {
+      final gap = buttons.reduce(math.min) - rows.map((row) => row.bottom).reduce(math.max);
+      // (a phone on its side has next to nothing to give: `boxInside`)
+      final least = tester.view.physicalSize.height / tester.view.devicePixelRatio < 500 ? 3 : 8;
+      if (gap < least) wrong.add('its buttons stand ${gap.round()} under the last row');
+    }
+    for (final label in under(content, InputDecorator)) {
+      final words = (label.widget as InputDecorator).decoration.labelText;
+      final above = Scrollable.maybeOf(label)?.position;
+      if (words == null || (above != null && above.pixels > above.minScrollExtent)) continue;
+      for (final text in find.descendant(of: find.byWidget(label.widget), matching: find.text(words)).evaluate()) {
+        final cut = seen(text).top - at(text).top;
+        if (cut > 1 && seen(text).height > 0) wrong.add('the label "$words" is cut at its top');
+      }
+    }
+  }
+  // A row that goes from edge to edge of a box, to light up whole, begins where the title does, however large the
+  // letters are (`boxSide`).
+  for (final box in [...boxes.evaluate(), ...find.byType(SimpleDialog).evaluate()]) {
+    final title = switch (box.widget) {
+      AlertDialog(:final title) || SimpleDialog(:final title) => title,
+      _ => null,
+    };
+    if (title == null || under(title, RichText).isEmpty) continue;
+    final left = at(under(title, RichText).first).left, wide = at(under(box.widget, Material).first).width;
+    for (final kind in [ListTile, SimpleDialogOption]) {
+      for (final row in under(box.widget, kind).where((it) => at(it).width > wide - 1)) {
+        final off = (at(under(row.widget, RichText).first).left - left).round(); // (a sign is drawn as a letter)
+        final where = off < 0 ? 'out' : 'in';
+        if (off.abs() > 1) wrong.add('a row begins ${off.abs()} further $where than the title of its box');
+      }
+    }
+  }
+  // In a box or a sheet blue words are pressed ("Add a price", "Cancel"): a heading there is black. (The label of a
+  // field that is typed in is blue as well, and so may a sum be.)
+  for (final box in [...boxes.evaluate(), ...find.byType(BottomSheet).evaluate()]) {
+    final blue = Theme.of(box).colorScheme.primary;
+    for (final words in find.descendant(of: find.byWidget(box.widget), matching: find.byType(RichText)).evaluate()) {
+      final text = (words.widget as RichText).text;
+      if (text.style?.color != blue || !text.toPlainText().contains(RegExp('[A-Za-z]'))) continue;
+      var pressed = false;
+      words.visitAncestorElements((up) {
+        pressed = up.widget is InkResponse || up.widget is GestureDetector || up.widget is InputDecorator;
+        return !pressed && up != box;
+      });
+      if (!pressed) wrong.add('blue words that nobody can press: "${text.toPlainText()}"');
+    }
+  }
+  return wrong;
+}
+
+/// The sums on the screen that somebody would have to count the digits of: a thousand and more written without
+/// its comma ("1250.35"). The app writes a sum with `grouped` and `dollars` (`lib/money.dart`). (Nothing but zeros
+/// is no sum: it is drawn by nobody, and keeps the room for the longest one there can be.)
+List<String> handWritten(WidgetTester tester) => {
+  for (final words in tester.allRenderObjects.whereType<RenderParagraph>())
+    for (final sum in RegExp(r'(?<![\d.])\d{4,}\.\d\d(?!\d)').allMatches(words.text.toPlainText()))
+      if (sum[0]!.contains(RegExp('[1-9]'))) 'a sum without its comma: ${sum[0]}',
+}.toList();
+
+/// Opens [scene] in [theme] at [look], and gives back what Flutter reported while it was drawn, what is
+/// [outOfPlace] in its box, what is [handWritten] on it and which gray button hands its tap on
+/// ([grayOnWhatIsTapped]), each as one line. [drawn] is called while the scene stands, for a picture.
 Future<List<String>> draw(
   WidgetTester tester,
   Scene scene,
@@ -1004,11 +1644,23 @@ Future<List<String>> draw(
         debugShowCheckedModeBanner: false,
         theme: theme,
         builder: (context, child) => DishLanguage(chinese: scene.chinese, child: child!),
-        home: scene.screen(t),
+        // Over another page, and pushed as the app pushes one: its bar has the arrow back, which takes room.
+        onGenerateRoute: (_) => null,
+        onGenerateInitialRoutes: (_) => [
+          PosPageRoute<void>(builder: (_) => const SizedBox()),
+          PosPageRoute<void>(builder: (_) => scene.screen(t)),
+        ],
       ),
     );
     await rest(tester);
     await scene.then?.call(tester);
+    if (scene.shows case final words? when find.textContaining(words).evaluate().isEmpty) {
+      reported.add('does not show "$words"');
+    }
+    reported
+      ..addAll(outOfPlace(tester))
+      ..addAll(handWritten(tester))
+      ..addAll(grayOnWhatIsTapped(tester));
     await drawn?.call();
   } catch (error) {
     reported.add('$error'.split('\n').first);

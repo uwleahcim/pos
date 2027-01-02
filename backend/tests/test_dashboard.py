@@ -371,6 +371,26 @@ def test_a_printer_s_trouble_is_said_in_the_app_s_words():
         assert not raw, f"{name} puts what the hub kept of a printer's trouble on the page: {raw}"
 
 
+def test_the_board_is_said_in_the_app_s_words_and_a_choice_comes_back_wherever_it_was_out():
+    """A choice that is out in three groups is one line of the 86 board: its `target_id` is the first of them
+    and `also` the others (docs/eighty-six.md). Held: Bring back on the page brings them all back, and the page
+    says how each line stands in the words of the app's own list."""
+    app = (REPO / "apps" / "pos_app" / "lib" / "eighty_six.dart").read_text()
+    theirs = re.search(r"\n  String get said \{\n(.*?)\n  \}\n", app, flags=re.DOTALL)
+    buttons = dict(re.findall(r"^  (\w+)\(('[^']+')\)[,;]$", app, flags=re.MULTILINE))  # those of `Standing`
+    ours = re.search(r"\nexport function boardSays\(item\) \{\n(.*?)\n\}\n", text("words.js"), flags=re.DOTALL)
+    assert theirs, "the app no longer says how a line of the board stands in `BoardRow.said` (lib/eighty_six.dart)"
+    assert ours, "words.js has no boardSays()"
+    assert ".label" in theirs.group(1), "the app's list no longer says it in the words of the buttons (`Standing`)"
+    which = f"= item.until ? {buttons['today']} : {buttons['stays']};"
+    assert which in ours.group(1), f"the page no longer says it in the words of the app's buttons: {which}"
+    for words in (" sold", "in ${", " left", "' · '"):
+        assert words in theirs.group(1) and words in ours.group(1), f"one of the two no longer says {words!r}"
+    now = text("now.js")
+    assert "boardSays(item)" in now and "'Sold out'" not in re.sub(r"card\('Sold out'", "", now)
+    assert "{ target_id: item.target_id, also: item.also || [], status: 'available' }" in now
+
+
 def test_now_does_not_say_a_part_of_the_papers_as_all_of_them():
     """Now asks the hub for the newest papers to look at, fifty of them, and said how many it got as how
     many had not come out: "50 papers have not come out" when 70 had not, and when 200 had not. The hub says

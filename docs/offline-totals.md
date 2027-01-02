@@ -2,7 +2,7 @@
 
 The hub owns every rule: what a dish costs, what a discount takes off, what tax falls on what. A screen
 still has to show a number before the hub has answered, and with no hub at all (the red cloud): the total
-of a check with a dish just rung in ("Total (updating)"), the price on a choice's button, whether a
+of a check with a dish just rung in ("Total", and "updating" under it), the price on a choice's button, whether a
 discount may go on top of another, what points take off. Since 1 December 2026 (the audit of 29 November,
 workstream 6) everything a screen works out this way is done the way the hub does it, to the cent, and one
 file of worked examples holds the two together.
@@ -131,8 +131,10 @@ One file, written by the hub's own code and read by both sides:
 - `apps/pos_app/test/golden_contract_test.dart` reads the same file and holds `cents`, `typedCents`,
   `percentOf`, `pointsCents`, `choiceCents`, `equalParts`, `placedOn`, `DiscountRule.problem`,
   `DeliveryFees.priced`, `PricingRules.stackingProblem` and `estimateCheck` to it, and `withLocalOps` where
-  a screen says how many there are to be of a dish the kitchen already has (`more`; `voids.md`). Each of the
-  seven rules of rounding has its own examples there: amounts (`rounded`), percentages (`percent_by`),
+  a screen says how many there are to be of a dish the kitchen already has (`more`; `voids.md`). `localPrice` is
+  held to it for a dish with its choices (`dishes`) and for one of which something ran out since the sheet was
+  opened (`ran_out`; `eighty-six.md`): the price, and every line under it in the hub's words and in its order. Each
+  of the seven rules of rounding has its own examples there: amounts (`rounded`), percentages (`percent_by`),
   shares (`shared_by`) and whole checks opened under it.
 
 **When a rule of the hub changes**, its own test goes red until the file is written again:

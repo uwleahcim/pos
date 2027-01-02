@@ -43,23 +43,27 @@ String? enrollmentWords(ApiException err) {
 /// notes for the shift and the manager's log, the staff list, and the faces and tags people sign in by.
 mixin _StaffApi on PosTransport {
   /// The staff by name and role: who a table can be given to and who may give one. The last answer read
-  /// when nothing answers, so a host can still seat a party for a server (ADR 6).
-  Future<Roster> staff() => _repeated('/staff', Roster.fromJson, remember: 'staff');
+  /// when nothing answers, so a host can still seat a party for a server (ADR 6). [soon] for a box that a tap
+  /// opens ([_repeated]).
+  Future<Roster> staff({bool soon = false}) => _repeated('/staff', Roster.fromJson, remember: 'staff', soon: soon);
 
   /// The staff as last read ([staff]).
   Roster? get staffHeld => _held('/staff');
 
   /// Who this PIN belongs to; 401 for a wrong PIN, 423 while the device is locked out.
-  Future<Map<String, dynamic>> signIn({required String device, String? pin, String? tagUid}) =>
-      _post('/signin', {'device': device, 'pin': ?pin, 'tag_uid': ?tagUid}, timeout: _pinTimeout);
+  Future<SignedIn> signIn({required String device, String? pin, String? tagUid}) => _post('/signin', {
+    'device': device,
+    'pin': ?pin,
+    'tag_uid': ?tagUid,
+  }, timeout: _pinTimeout).read(SignedIn.fromJson);
 
   /// Stores an event photo; sending the same photo twice is harmless.
-  Future<Map<String, dynamic>> putPhoto(Map<String, dynamic> photo) => _post('/events/photos', photo);
+  Future<void> putPhoto(Map<String, dynamic> photo) => _post('/events/photos', photo);
 
   /// A manager's PIN for a discount or a charge on one order (`adjust`), or for the void of a dish the
-  /// kitchen already has (`void`): the answer's `approval` goes on the operation. 401 is a wrong PIN, 403 not
+  /// kitchen already has (`void`): the approval, which goes on the operation. 401 is a wrong PIN, 403 not
   /// a manager, 423 locked after too many tries.
-  Future<Map<String, dynamic>> approve({
+  Future<String> approve({
     required String device,
     required String pin,
     required String orderId,
@@ -69,27 +73,31 @@ mixin _StaffApi on PosTransport {
     'pin': pin,
     'order_id': orderId,
     'purpose': purpose,
-  }, timeout: _pinTimeout);
+  }, timeout: _pinTimeout).read((json) => json['approval'] as String);
 
-  /// The picture taken with a step (a JPEG), as long as the hub keeps it; null once it is gone, or while no
-  /// hub answers. Read with the session the history itself was read with ([token]).
+  /// The picture taken with a step (a JPEG), as long as the hub keeps it; null once it is gone. Read with the
+  /// session the history itself was read with ([token]). A dozen of them are asked for as a history opens, so on a slow
+  /// road each may take longer than the usual wait.
   Future<Uint8List?> eventPhoto(String token, String photoId) async {
-    try {
-      final response = await _send(
-        (base) => _client.get(Uri.parse('$base/events/photos/$photoId'), headers: _bearer(token)),
-      );
-      return response.statusCode == 200 && response.bodyBytes.isNotEmpty ? response.bodyBytes : null;
-    } on ApiException {
-      return null;
-    }
+    final response = await _send(
+      (base) => _client.get(Uri.parse('$base/events/photos/$photoId'), headers: _bearer(token)),
+      timeout: const Duration(seconds: 20),
+      reading: true,
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode >= 400) throw _refused(response);
+    return response.bodyBytes.isEmpty ? null : response.bodyBytes;
   }
 
   /// A token for the back office; 403 when the PIN's owner may not open it. With [power], when they may not
   /// do that one thing (docs/roles.md): a manager and an owner always may, and so may a role the location
   /// handed the power to. The answer says which `powers` its owner holds (a hub older than the table says
   /// nothing: there only a manager gets a token).
-  Future<Map<String, dynamic>> adminSession({required String device, required String pin, String? power}) =>
-      _post('/admin/session', {'device': device, 'pin': pin, 'power': ?power}, timeout: _pinTimeout);
+  Future<BackOffice> adminSession({required String device, required String pin, String? power}) => _post(
+    '/admin/session',
+    {'device': device, 'pin': pin, 'power': ?power},
+    timeout: _pinTimeout,
+  ).read(BackOffice.fromJson);
 
   // The time clock (docs/time-clock.md). --------------------------------------------------------------------
 
@@ -105,15 +113,13 @@ mixin _StaffApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) turns the clock on or off, or changes how it counts.
-  Future<ClockSetting> saveClockSetting(String token, ClockSetting setting) async => ClockSetting.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/time_clock'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(setting.toJson()),
-      ),
+  Future<ClockSetting> saveClockSetting(String token, ClockSetting setting) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/time_clock'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(setting.toJson()),
     ),
-  );
+  ).read(ClockSetting.fromJson);
 
   /// A person at the clock, known by their own [pin] exactly as at sign-in. [action] is `state` (only look),
   /// `in`, `out`, `break_start` or `break_end`; the hub stamps the time. [punchId] names the punch, so one
@@ -124,21 +130,20 @@ mixin _StaffApi on PosTransport {
     required String pin,
     String action = 'state',
     String? punchId,
-  }) async => ClockStand.fromJson(
-    await _post('/timeclock/punch', {
-      'device': device,
-      'pin': pin,
-      'action': action,
-      'punch_id': ?punchId,
-    }, timeout: _pinTimeout),
-  );
+  }) => _post('/timeclock/punch', {
+    'device': device,
+    'pin': pin,
+    'action': action,
+    'punch_id': ?punchId,
+  }, timeout: _pinTimeout).read(ClockStand.fromJson);
 
   /// The hours of the shifts that began from [sinceMs] up to [untilMs] (manager token): who is on the clock
   /// now, what each person worked, and each shift with its log.
-  Future<ClockReport> clockReport(String token, {required int sinceMs, required int untilMs}) async =>
-      ClockReport.fromJson(
-        await _get('/timeclock/report', query: {'since': '$sinceMs', 'until': '$untilMs'}, headers: _bearer(token)),
-      );
+  Future<ClockReport> clockReport(String token, {required int sinceMs, required int untilMs}) => _get(
+    '/timeclock/report',
+    query: {'since': '$sinceMs', 'until': '$untilMs'},
+    headers: _bearer(token),
+  ).read(ClockReport.fromJson);
 
   /// A manager writes a shift in for somebody who never clocked in. With no [outMs] they are on the clock
   /// from [inMs]. The hub wants the [reason] and keeps it in the log.
@@ -150,16 +155,14 @@ mixin _StaffApi on PosTransport {
     List<ClockBreak> breaks = const [],
     required String reason,
     String? device,
-  }) async => ClockShift.fromJson(
-    await _post('/timeclock/shifts', {
-      'staff_id': staffId,
-      'in_ms': inMs,
-      'out_ms': outMs,
-      'breaks': [for (final b in breaks) b.toJson()],
-      'reason': reason,
-      'device': device ?? '',
-    }, headers: _bearer(token)),
-  );
+  }) => _post('/timeclock/shifts', {
+    'staff_id': staffId,
+    'in_ms': inMs,
+    'out_ms': outMs,
+    'breaks': [for (final b in breaks) b.toJson()],
+    'reason': reason,
+    'device': device ?? '',
+  }, headers: _bearer(token)).read(ClockShift.fromJson);
 
   /// A manager's correction: the whole of the shift's times as they should be, and why. The log keeps what
   /// they were.
@@ -171,34 +174,30 @@ mixin _StaffApi on PosTransport {
     List<ClockBreak> breaks = const [],
     required String reason,
     String? device,
-  }) async => ClockShift.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/timeclock/shifts/$shiftId'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({
-          'in_ms': inMs,
-          'out_ms': outMs,
-          'breaks': [for (final b in breaks) b.toJson()],
-          'reason': reason,
-          'device': device ?? '',
-        }),
-      ),
+  }) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/timeclock/shifts/$shiftId'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({
+        'in_ms': inMs,
+        'out_ms': outMs,
+        'breaks': [for (final b in breaks) b.toJson()],
+        'reason': reason,
+        'device': device ?? '',
+      }),
     ),
-  );
+  ).read(ClockShift.fromJson);
 
   /// A manager takes a shift off (a punch made by mistake): it stays in the report, marked, and counts for
   /// nothing.
-  Future<ClockShift> removeShift(String token, String shiftId, {required String reason, String? device}) async =>
-      ClockShift.fromJson(
-        await _withFailover(
-          (base) => _client.delete(
-            Uri.parse('$base/timeclock/shifts/$shiftId')
-                .replace(queryParameters: {'reason': reason, 'device': device ?? ''}),
-            headers: _bearer(token),
-          ),
+  Future<ClockShift> removeShift(String token, String shiftId, {required String reason, String? device}) =>
+      _withFailover(
+        (base) => _client.delete(
+          Uri.parse('$base/timeclock/shifts/$shiftId')
+              .replace(queryParameters: {'reason': reason, 'device': device ?? ''}),
+          headers: _bearer(token),
         ),
-      );
+      ).read(ClockShift.fromJson);
 
   // Notes for the shift and the manager's log (docs/shift-notes.md). -----------------------------------------
 
@@ -206,7 +205,7 @@ mixin _StaffApi on PosTransport {
   /// older than the notes.
   Future<MyNotes?> shiftNotes(String staffId) async {
     try {
-      return MyNotes.fromJson(await _get('/notes', query: {'staff_id': staffId}));
+      return await _get('/notes', query: {'staff_id': staffId}).read(MyNotes.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404) return null;
       rethrow;
@@ -215,36 +214,32 @@ mixin _StaffApi on PosTransport {
 
   /// [staffId] has seen these notes: the hub does not show them to that person again. Answers their notes
   /// as they stand now.
-  Future<MyNotes> notesSeen(String staffId, Iterable<String> noteIds) async => MyNotes.fromJson(
-    await _post('/notes/seen', {
-      'staff_id': staffId,
-      'note_ids': [...noteIds],
-    }),
-  );
+  Future<MyNotes> notesSeen(String staffId, Iterable<String> noteIds) => _post('/notes/seen', {
+    'staff_id': staffId,
+    'note_ids': [...noteIds],
+  }).read(MyNotes.fromJson);
 
   /// A manager's list of the notes (token from [adminSession]): the ones that are up, each with who has
   /// seen it and who has not yet, and the ones that came down lately.
-  Future<NotesBoard> notesBoard(String token) async =>
-      NotesBoard.fromJson(await _get('/notes/board', headers: _bearer(token)));
+  Future<NotesBoard> notesBoard(String token) =>
+      _get('/notes/board', headers: _bearer(token)).read(NotesBoard.fromJson);
 
   /// A manager puts a note up. [lasts] is `tonight` (it comes down when the night is over) or `stays`.
   /// 409 `too_many` when as many are up as the hub allows. [id] is what the screen calls the note
   /// (`MadeOnce`): sent twice, it is put up once.
-  Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id}) async =>
-      ShiftNote.fromJson(await _post('/notes', {'text': text, 'lasts': lasts, 'id': ?id}, headers: _bearer(token)));
+  Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id}) =>
+      _post('/notes', {'text': text, 'lasts': lasts, 'id': ?id}, headers: _bearer(token)).read(ShiftNote.fromJson);
 
   /// A manager changes a note that is up. New words show it to everybody again. 409 `ended` for one that
   /// has come down meanwhile.
-  Future<ShiftNote> changeNote(String token, String noteId, {required String text, required String lasts}) async =>
-      ShiftNote.fromJson(
-        await _withFailover(
-          (base) => _client.put(
-            Uri.parse('$base/notes/$noteId'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode({'text': text, 'lasts': lasts}),
-          ),
+  Future<ShiftNote> changeNote(String token, String noteId, {required String text, required String lasts}) =>
+      _withFailover(
+        (base) => _client.put(
+          Uri.parse('$base/notes/$noteId'),
+          headers: {'content-type': 'application/json', ..._bearer(token)},
+          body: jsonEncode({'text': text, 'lasts': lasts}),
         ),
-      );
+      ).read(ShiftNote.fromJson);
 
   /// A manager takes a note down. The hub keeps it; nobody is shown it any more.
   Future<void> takeNoteDown(String token, String noteId) =>
@@ -252,13 +247,11 @@ mixin _StaffApi on PosTransport {
 
   /// The manager's log, the newest entry first (manager token): of one [subject] or of all, holding every
   /// word of [find], from before the entry named [before] (the last one of the page read before).
-  Future<Logbook> logbook(String token, {String? subject, String find = '', String? before}) async => Logbook.fromJson(
-    await _get(
-      '/logbook',
-      query: {'subject': ?subject, if (find.trim().isNotEmpty) 'q': find.trim(), 'before': ?before},
-      headers: _bearer(token),
-    ),
-  );
+  Future<Logbook> logbook(String token, {String? subject, String find = '', String? before}) => _get(
+    '/logbook',
+    query: {'subject': ?subject, if (find.trim().isNotEmpty) 'q': find.trim(), 'before': ?before},
+    headers: _bearer(token),
+  ).read(Logbook.fromJson);
 
   /// A manager writes an entry in the log, under one of the hub's subjects. [id] is what the screen calls the
   /// entry (`MadeOnce`): sent twice, it is written once.
@@ -268,18 +261,16 @@ mixin _StaffApi on PosTransport {
     required String text,
     String? device,
     String? id,
-  }) async => LogEntry.fromJson(
-    await _post('/logbook', {
-      'subject': subject,
-      'text': text,
-      'device': device ?? '',
-      'id': ?id,
-    }, headers: _bearer(token)),
-  );
+  }) => _post('/logbook', {
+    'subject': subject,
+    'text': text,
+    'device': device ?? '',
+    'id': ?id,
+  }, headers: _bearer(token)).read(LogEntry.fromJson);
 
   /// A manager strikes an entry out. It stays in the log, readable, with who struck it and when.
-  Future<LogEntry> strikeLogEntry(String token, String entryId) async =>
-      LogEntry.fromJson(await _post('/logbook/$entryId/strike', const <String, dynamic>{}, headers: _bearer(token)));
+  Future<LogEntry> strikeLogEntry(String token, String entryId) =>
+      _post('/logbook/$entryId/strike', const <String, dynamic>{}, headers: _bearer(token)).read(LogEntry.fromJson);
 
   // The staff list (docs/staff.md). ---------------------------------------------------------------------------
 
@@ -288,7 +279,7 @@ mixin _StaffApi on PosTransport {
   /// kept in the app.
   Future<StaffList?> staffList(String token) async {
     try {
-      return StaffList.fromJson(await _get('/hub/staff', headers: _bearer(token)));
+      return await _get('/hub/staff', headers: _bearer(token)).read(StaffList.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -298,108 +289,91 @@ mixin _StaffApi on PosTransport {
   /// Somebody new on the staff, who signs in with [pin] at once. Answers with the list after it
   /// ([StaffList.added] is the new person's id); an [ApiException] with the hub's words for a name, a role
   /// or a PIN it does not take.
-  Future<StaffList> addStaff(String token, {required String name, required String role, required String pin}) async =>
-      StaffList.fromJson(
-        await _withFailover(
-          (base) => _client.post(
-            Uri.parse('$base/hub/staff'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode({'name': name, 'role': role, 'pin': pin}),
-          ),
-          timeout: const Duration(seconds: 15),
+  Future<StaffList> addStaff(String token, {required String name, required String role, required String pin}) =>
+      _withFailover(
+        (base) => _client.post(
+          Uri.parse('$base/hub/staff'),
+          headers: {'content-type': 'application/json', ..._bearer(token)},
+          body: jsonEncode({'name': name, 'role': role, 'pin': pin}),
         ),
-      );
+        timeout: const Duration(seconds: 15),
+      ).read(StaffList.fromJson);
 
   /// A person's name, role or PIN changed; what is left out stays as it is. In force at once.
-  Future<StaffList> changeStaff(String token, String staffId, {String? name, String? role, String? pin}) async =>
-      StaffList.fromJson(
-        await _withFailover(
-          (base) => _client.put(
-            Uri.parse('$base/hub/staff/${Uri.encodeComponent(staffId)}'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode({'name': ?name, 'role': ?role, 'pin': ?pin}),
-          ),
-          timeout: const Duration(seconds: 15),
+  Future<StaffList> changeStaff(String token, String staffId, {String? name, String? role, String? pin}) =>
+      _withFailover(
+        (base) => _client.put(
+          Uri.parse('$base/hub/staff/${Uri.encodeComponent(staffId)}'),
+          headers: {'content-type': 'application/json', ..._bearer(token)},
+          body: jsonEncode({'name': ?name, 'role': ?role, 'pin': ?pin}),
         ),
-      );
+        timeout: const Duration(seconds: 15),
+      ).read(StaffList.fromJson);
 
   /// Somebody is taken off the staff: they sign in no more, and the hub forgets their tag and their face.
-  Future<StaffList> removeStaff(String token, String staffId) async => StaffList.fromJson(
-    await _withFailover(
-      (base) => _client.delete(Uri.parse('$base/hub/staff/${Uri.encodeComponent(staffId)}'), headers: _bearer(token)),
-      timeout: const Duration(seconds: 15),
-    ),
-  );
+  Future<StaffList> removeStaff(String token, String staffId) => _withFailover(
+    (base) => _client.delete(Uri.parse('$base/hub/staff/${Uri.encodeComponent(staffId)}'), headers: _bearer(token)),
+    timeout: const Duration(seconds: 15),
+  ).read(StaffList.fromJson);
 
   // Face sign-in: frames off the camera go to the hub, which knows the faces. ---------------------------
 
   /// Whether this location signs staff in by face, whether the hub has its models and how many are enrolled.
-  Future<FaceStatus> faceStatus() async => FaceStatus.fromJson(await _get('/faces/status'));
+  Future<FaceStatus> faceStatus() => _get('/faces/status').read(FaceStatus.fromJson);
 
   /// One frame off this screen's camera: whether a face is in it and, once the hub is sure of the person, who
   /// it is, in the shape a PIN sign-in answers. With [current] (who is signed in here) the hub says `same`
   /// while that person is the one at the screen and names only someone else.
-  Future<FaceFrame> faceFrame({required String device, required Uint8List jpeg, String? current}) async =>
-      FaceFrame.fromJson(
-        await _post('/signin/face', {'device': device, 'jpeg_b64': base64Encode(jpeg), 'current': ?current}),
-      );
+  Future<FaceFrame> faceFrame({required String device, required Uint8List jpeg, String? current}) => _post(
+    '/signin/face',
+    {'device': device, 'jpeg_b64': base64Encode(jpeg), 'current': ?current},
+  ).read(FaceFrame.fromJson);
 
   /// The location's hands-free switching (faces and tags alike).
-  Future<HandsFree> handsFree() async => HandsFree.fromJson(await _get('/settings/presence'));
+  Future<HandsFree> handsFree() => _get('/settings/presence').read(HandsFree.fromJson);
 
   /// A manager (token from [adminSession]) sets the hands-free switching for every terminal.
-  Future<HandsFree> saveHandsFree(String token, HandsFree setting) async => HandsFree.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/presence'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(setting.toJson()),
-      ),
+  Future<HandsFree> saveHandsFree(String token, HandsFree setting) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/presence'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(setting.toJson()),
     ),
-  );
+  ).read(HandsFree.fromJson);
 
   /// Makes a tag, as the reader typed it, a staff member's (manager token): the last characters of its id as
   /// the hub keeps it. 409 when it is someone else's, with their name in `detail.name`.
-  Future<String> setTag(String token, String staffId, {required String tagUid, String? device}) async {
-    final json = await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/admin/staff/$staffId/tag'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'tag_uid': tagUid, 'device': ?device}),
-      ),
-    );
-    return (json['tag'] as Map<String, dynamic>?)?['ends'] as String? ?? '';
-  }
+  Future<String> setTag(String token, String staffId, {required String tagUid, String? device}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/admin/staff/$staffId/tag'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'tag_uid': tagUid, 'device': ?device}),
+    ),
+  ).read((json) => (json['tag'] as Map<String, dynamic>?)?['ends'] as String? ?? '');
 
   /// Forgets a staff member's tag (manager token).
-  Future<int> forgetTag(String token, String staffId) async =>
-      ((await _withFailover(
-                (base) => _client.delete(Uri.parse('$base/admin/staff/$staffId/tag'), headers: _bearer(token)),
-              ))['removed']
-              as num?)
-          ?.toInt() ??
-      0;
+  Future<int> forgetTag(String token, String staffId) =>
+      _withFailover((base) => _client.delete(Uri.parse('$base/admin/staff/$staffId/tag'), headers: _bearer(token)))
+          .read(_removed);
 
   /// Whether the location signs staff in by face (the manager's switch).
-  Future<bool> faceSetting() async => (await _get('/settings/faces'))['enabled'] as bool? ?? false;
+  Future<bool> faceSetting() => _get('/settings/faces').read((json) => json['enabled'] as bool? ?? false);
 
   /// A manager (token from [adminSession]) switches face sign-in on or off for every terminal.
-  Future<bool> saveFaceSetting(String token, {required bool enabled}) async =>
-      (await _withFailover(
-            (base) => _client.put(
-              Uri.parse('$base/settings/faces'),
-              headers: {'content-type': 'application/json', ..._bearer(token)},
-              body: jsonEncode({'enabled': enabled}),
-            ),
-          ))['enabled']
-          as bool? ??
-      false;
+  Future<bool> saveFaceSetting(String token, {required bool enabled}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/faces'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'enabled': enabled}),
+    ),
+  ).read((json) => json['enabled'] as bool? ?? false);
 
   /// The staff by name, each with their face enrollment (manager token).
-  Future<List<StaffEntry>> adminStaff(String token) async => [
-    for (final entry in (await _get('/admin/staff', headers: _bearer(token)))['staff'] as List? ?? const [])
-      StaffEntry.fromJson(entry as Map<String, dynamic>),
-  ];
+  Future<List<StaffEntry>> adminStaff(String token) => _get('/admin/staff', headers: _bearer(token)).read(
+    (json) => [
+      for (final entry in json['staff'] as List? ?? const []) StaffEntry.fromJson(entry as Map<String, dynamic>),
+    ],
+  );
 
   /// One view of a staff member for their enrollment (manager token); [replace] on the first view of a fresh
   /// enrollment drops the views kept before.
@@ -409,25 +383,21 @@ mixin _StaffApi on PosTransport {
     required String device,
     required Uint8List jpeg,
     bool replace = false,
-  }) async => EnrollStep.fromJson(
-    await _post(
-      '/admin/staff/$staffId/face/samples',
-      {'device': device, 'jpeg_b64': base64Encode(jpeg), 'replace': replace},
-      headers: _bearer(token),
-      timeout: const Duration(seconds: 10),
-    ),
-  );
+  }) => _post(
+    '/admin/staff/$staffId/face/samples',
+    {'device': device, 'jpeg_b64': base64Encode(jpeg), 'replace': replace},
+    headers: _bearer(token),
+    timeout: const Duration(seconds: 10),
+  ).read(EnrollStep.fromJson);
 
   /// Forgets a staff member's face (manager token); they sign in by PIN until enrolled again.
-  Future<int> forgetFace(String token, String staffId) async =>
-      ((await _withFailover(
-                (base) => _client.delete(Uri.parse('$base/admin/staff/$staffId/face'), headers: _bearer(token)),
-              ))['removed']
-              as num?)
-          ?.toInt() ??
-      0;
+  Future<int> forgetFace(String token, String staffId) =>
+      _withFailover((base) => _client.delete(Uri.parse('$base/admin/staff/$staffId/face'), headers: _bearer(token)))
+          .read(_removed);
+
+  /// How many of a staff member's tags or views the hub says it forgot.
+  static int _removed(Map<String, dynamic> json) => (json['removed'] as num?)?.toInt() ?? 0;
 
   /// Saves what a staff member set for themselves (text size, contrast, language), for every device.
-  Future<Map<String, dynamic>> putPreferences(String staffId, Map<String, dynamic> prefs) =>
-      _put('/staff/$staffId/preferences', prefs);
+  Future<void> putPreferences(String staffId, Map<String, dynamic> prefs) => _put('/staff/$staffId/preferences', prefs);
 }

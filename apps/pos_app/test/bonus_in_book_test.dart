@@ -36,7 +36,7 @@ Future<void> tapKey(WidgetTester tester, String name) async {
 
 /// What the bonus line with this key says: "+50 pts for coming back".
 String said(WidgetTester tester, String name) =>
-    tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data!;
 
 /// A hub where Linda is back after her days away and Okafor's number is new.
 void bonuses(Hub hub) => hub
@@ -197,7 +197,9 @@ void main() {
       expect(readsAfter(tag, due), isTrue);
       expect(readsAfter(due, note), isTrue);
       // the same small gift the check's strip shows, and no colour of a warning
-      final words = tester.widget<Text>(find.descendant(of: key('booking-back-due:b1'), matching: find.byType(Text)));
+      final words = tester.widget<Text>(
+        find.descendant(of: key('booking-back-due:b1'), matching: find.bySubtype<Text>()),
+      );
       expect(words.style!.color, Theme.of(tester.element(key('booking:b1'))).colorScheme.onSurface);
       expect(find.descendant(of: key('booking-back-due:b1'), matching: find.byIcon(Icons.redeem_outlined)), findsOne);
       // the book asked for it, as today's

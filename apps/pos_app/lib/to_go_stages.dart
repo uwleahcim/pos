@@ -57,7 +57,7 @@ bool owes(Order order) => switch (order.due) {
 /// the website says what the customer chose there: "paid online", "pays cash at pickup", "pays by card at
 /// the door" (docs/online-orders.md, "On the screens").
 String moneyWords(Order order) => switch (order.due) {
-  final due? when cents(due) > 0 => '\$$due due',
+  final due? when cents(due) > 0 => '${dollars(due)} due',
   _ when order.hasPaid => order.payments.any(paidOnline) ? 'paid online' : 'paid',
   _ => paysHow(order) ?? (order.isDelivery ? 'pay at the door' : 'pay at pickup'),
 };

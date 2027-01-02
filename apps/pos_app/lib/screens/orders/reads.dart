@@ -2,14 +2,19 @@ part of '../orders_screen.dart';
 
 /// What the home screen reads from the hub, and when: the checks ([_read], through [_reader], never two
 /// reads at a time), and the eight things it keeps beside them, each read when the hub's feed says it
-/// changed and now and then while it cannot say ([Stale], [StaleRead]: lib/stale_read.dart). The start of
-/// the screen marks them from the feed and calls them (`initState` in orders_screen.dart).
+/// changed and now and then while it cannot say ([Stale], [StaleRead]: lib/stale_read.dart), and once more at the
+/// next tick when its answer was lost ([_lost]). The start of the screen marks them from the feed and calls them
+/// (`initState` in orders_screen.dart).
 mixin _OrdersReads on _OrdersCore, _OrdersRoster {
   bool _showClosed = false;
 
   // The hub tells this screen when an order changed; the timer only asks while it cannot, and now and then.
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _read);
+
+  // While a hub that is there does not give the checks: since when they are old, and why, for the cloud to say.
+  final _behind = ValueNotifier<Behind?>(null);
+  int _notGiven = 0; // how often in a row it did not
 
   // The quote times as the hub last gave them: a rush shows on the To go button, for everyone taking orders.
   Quotes? _quotes;
@@ -60,6 +65,15 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
 
   Future<void> _refresh() => _reader.now();
 
+  /// The answer to one of the things kept beside the checks was lost on its way, with the hub there. It is asked for
+  /// again as the checks are, at the next tick of this screen's timer. (In an outage nothing is asked for over and
+  /// over: the feed marks them all once a hub answers.)
+  void _lost(Stale it) {
+    if (!widget.api.connection.value.isOnline) return;
+    it.mark();
+    _poll.missed();
+  }
+
   Future<void> _read() async {
     _poll.asked();
     unawaited(_readQuotes());
@@ -70,16 +84,15 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     unawaited(_readMachine());
     unawaited(_readTexts());
     unawaited(_readShipday());
+    // Finding a check looks through the closed ones too: the last day's, or the day a manager picked.
+    final finding = _finding;
+    final day = finding ? _findDay : null;
+    final closedToo = finding || _showClosed;
+    final status = closedToo ? null : 'open', within = closedToo ? _closedWithin : null;
     try {
-      // Finding a check looks through the closed ones too: the last day's, or the day a manager picked.
-      final finding = _finding;
-      final day = finding ? _findDay : null;
-      final closedToo = finding || _showClosed;
-      final orders = await widget.api.listOrders(
-        status: closedToo ? null : 'open',
-        within: closedToo ? _closedWithin : null,
-        day: day,
-      );
+      final orders = await widget.api.listOrders(status: status, within: within, day: day);
+      _notGiven = 0;
+      _behind.value = null;
       // An answer to what the screen no longer asks (the search was closed, another day picked) is dropped.
       if (finding != _finding || day != (_finding ? _findDay : null)) return;
       // A backend with nothing new hands back the list it gave last time: nothing to redraw then.
@@ -92,25 +105,32 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
         _armClock();
       }
     } on ApiException catch (err) {
+      _poll.missed();
       // The status bar already shows the outage; the list keeps its last picture. One that has no picture
       // yet says in its middle that it could not be read, where "No checks are open" would be a guess.
-      final words = notRead(err, 'The checks');
-      if (mounted && !_ordersRead && _ordersNotRead != words) setState(() => _ordersNotRead = words);
+      // A hub that is there and does not give it is no outage, and the picture looks like tonight's: once it
+      // did not twice running, the cloud says so.
+      if (widget.api.connection.value.isOnline && ++_notGiven > 1) {
+        _behind.value = Behind(widget.api.ordersHeldAt(status: status, within: within, day: day), err);
+      }
+      final why = unread(err, 'The checks');
+      if (mounted && !_ordersRead && _ordersNotRead != why) setState(() => _ordersNotRead = why);
     }
   }
 
   /// The quote times, for the rush's tag on To go: read when the hub says a setting changed, and now and
   /// then while it cannot say (twice a minute at most). The answer is the one already held unless something
   /// changed.
-  late final _quotesStale = StaleRead<Quotes?>(
+  late final StaleRead<Quotes?> _quotesStale = StaleRead(
     () => widget.api.quotes(),
     first: () {
-      unawaited(_readClockSetting());
-      unawaited(_readContests());
-      unawaited(_readPowers());
       // The staff are a manager's to change in the app (docs/staff.md): somebody added takes tables at once.
-      unawaited(_readRoster());
+      _rosterRead = _readRoster();
+      for (final read in [_readClockSetting(), _readContests(), _readPowers(), _rosterRead]) {
+        unawaited(read.then((answered) => answered ? null : _lost(_quotesStale)));
+      }
     },
+    lost: _lost,
     held: () => _quotes,
     // (when nothing answers, or a hub has no quotes, the tag keeps what it showed)
     keep: (quotes) {
@@ -125,14 +145,15 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
   /// Who may do what (docs/roles.md), for the entries of the menu: read with the quote times, when the hub
   /// says a setting changed and now and then. When the table changed, so may have who takes tables and who
   /// gives them out, and the staff list is read again.
-  Future<void> _readPowers() async {
+  Future<bool> _readPowers() async {
     final before = widget.api.powers.value;
-    final now = await widget.api.readPowers();
-    if (!mounted || now == before) return;
+    final answered = await widget.api.readPowers();
+    if (!mounted || widget.api.powers.value == before) return answered;
     setState(() {});
     unawaited(_readRoster());
     _textsStale.mark(); // who reads the texts may have changed with the table
     unawaited(_readTexts());
+    return answered;
   }
 
   /// The waitlist, for the count on its button: read when the hub says the list changed, and now and then
@@ -145,6 +166,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
       setState(() => _wait = list);
       _armClock();
     },
+    lost: _lost,
     alive: () => mounted,
   );
 
@@ -160,10 +182,13 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
       return;
     }
     if (!_textsStale.due()) return;
-    final texts = await widget.api.textsUnread(staff.staffId);
-    // nothing answers and something was read before: the button keeps what it showed
-    if (!mounted || texts == _texts || (texts == null && !widget.api.connection.value.isOnline)) return;
-    setState(() => _texts = texts);
+    try {
+      final texts = await widget.api.textsUnread(staff.staffId);
+      if (mounted && texts != _texts) setState(() => _texts = texts);
+    } on ApiException catch (err) {
+      // nothing answers, or the hub fails on it: the button keeps what it showed
+      if (err.away) _lost(_textsStale);
+    }
   }
 
   /// Today's reservation book, for the count of booked tables on the waitlist's button: read when the hub
@@ -177,6 +202,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
       setState(() => _book = book);
       _armClock();
     },
+    lost: _lost,
     alive: () => mounted,
   );
 
@@ -193,6 +219,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     held: () => _online,
     // (when nothing answers, the alert keeps what it said, and the status bar shows the outage)
     keep: (online) => setState(() => _online = online),
+    lost: _lost,
     alive: () => mounted,
   );
 
@@ -202,7 +229,8 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
   /// owner only, as they sign in and every five minutes (nothing in it is news of the minute, and the hub
   /// announces none of it). The api keeps it, since the cloud over an open check says it too.
   Future<void> _readMachine() async {
-    if (alwaysRoles.contains(widget.session.staff?.role) && _machineStale.due()) await widget.api.readHubMachine();
+    if (!alwaysRoles.contains(widget.session.staff?.role) || !_machineStale.due()) return;
+    if (!await widget.api.readHubMachine()) _lost(_machineStale);
   }
 
   /// Shipday's deliveries and drivers, for the few words on the button that opens the deliveries: read when
@@ -214,6 +242,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     held: () => _shipday,
     // (when nothing answers, the button keeps what it showed)
     keep: (board) => setState(() => _shipday = board),
+    lost: _lost,
     alive: () => mounted,
   );
 
@@ -225,21 +254,24 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     unawaited(_readBook());
   }
 
-  Future<void> _readClockSetting() async {
+  // (both of them false when the answer was lost on its way, and either way the menu keeps the entry it had)
+  Future<bool> _readClockSetting() async {
     try {
       final on = (await widget.api.clockSetting())?.enabled ?? false;
       if (mounted && on != _clockOn) setState(() => _clockOn = on);
-    } on ApiException {
-      // nothing answers: the menu keeps the entry it had
+      return true;
+    } on ApiException catch (err) {
+      return !err.away;
     }
   }
 
-  Future<void> _readContests() async {
+  Future<bool> _readContests() async {
     try {
       final shown = (await widget.api.contestList())?.shown ?? 0;
       if (mounted && shown != _contestsShown) setState(() => _contestsShown = shown);
-    } on ApiException {
-      // nothing answers: the menu keeps the entry it had
+      return true;
+    } on ApiException catch (err) {
+      return !err.away;
     }
   }
 
@@ -251,7 +283,12 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     _notesFor = id;
     if (id == null) return;
     _notesStale.mark();
-    _onlineStale.mark(); // a manager who has just signed in is alerted now, not within the half minute
+    // a manager who has just signed in is alerted now, not within the half minute, and finds the button of the
+    // online orders where the last manager at this device had it
+    if (mounted && alwaysRoles.contains(widget.session.staff?.role)) {
+      setState(() => _online ??= widget.api.onlineStatusHeld);
+    }
+    _onlineStale.mark();
     _machineStale.mark();
     _textsStale.mark(); // and whether this person reads the texts is theirs, not the last person's
     if (mounted && _inFront) {
@@ -309,8 +346,9 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
       if (tell.isEmpty) return;
       await widget.api.notesSeen(staff.staffId, tell);
       _notesGot.removeWhere((key) => key.startsWith('${staff.staffId}/'));
-    } on ApiException {
+    } on ApiException catch (err) {
       // nothing answers, or the hub could not keep it: asked again in a while, not at once
+      if (err.away) _lost(_notesStale);
     } finally {
       _notesBusy = false;
     }

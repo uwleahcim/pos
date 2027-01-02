@@ -21,7 +21,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
 ## Every document, by area
 
 - **The menu:** [Menus](docs/menus.md), [Choices that are dishes](docs/modifiers.md),
-  [What Extra, On the side and Light cost](docs/word-prices.md), [Sold out, and a number left](docs/eighty-six.md),
+  [What Extra, On the side and Light cost](docs/word-prices.md),
+  [Sold out until tomorrow, and a number left](docs/eighty-six.md),
   [Off-menu dishes and market prices](docs/off-menu-dish.md), [What goes with a dish](docs/goes-with.md),
   [A dish that goes to its own course](docs/own-course.md),
   [Dish names in Chinese](docs/dish-names.md), [Allergies told at the table](docs/allergies.md),
@@ -71,7 +72,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Which backend a screen talks to](docs/which-backend.md),
   [What a screen has taken and not yet sent](docs/outbox.md), [Window size and the mouse wheel](docs/window-size.md),
   [Keeping the screen on, and brightness that follows the room](docs/screen-light.md),
-  [One tap, one check](docs/one-tap-one-check.md), [When something breaks in the app](docs/when-something-breaks.md),
+  [One tap, one check](docs/one-tap-one-check.md), [A second tap](docs/a-second-tap.md),
+  [When something breaks in the app](docs/when-something-breaks.md),
   [A check through an outage](docs/through-an-outage.md),
   [Taps do not wait](docs/taps-do-not-wait.md), [The web dashboard](docs/web-dashboard.md)
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),

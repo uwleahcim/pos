@@ -211,8 +211,8 @@ void main() {
       );
     });
 
-    test('an answer with nothing the screen knows reads as nothing waiting, and a set with no day has its number', () {
-      expect(PricesAhead.fromJson(const {}).waiting, isEmpty);
+    test('no price that waits is a list with nothing in it, and a set with no day has its number', () {
+      expect(PricesAhead.fromJson(const {'waiting': <dynamic>[]}).waiting, isEmpty);
       final set = PricesAheadSet.fromJson(const {'id': 4, 'day': 'x', 'saved_at': 'y'});
       expect((set.id, set.day, set.savedAt, set.count), (4, null, null, 0));
     });
@@ -436,7 +436,7 @@ void main() {
     testWidgets('a hub that does not answer is asked again with Try again', (tester) async {
       final t = await pumpAhead(tester, waiting: [newYear()], hub: (hub) => hub.pricesAheadDown = true);
       expect(key('prices-ahead-stopped'), findsOneWidget);
-      expect(find.text('The hub is not answering.'), findsOneWidget);
+      expect(find.text('The prices that wait could not be read. The hub is not answering.'), findsOneWidget);
       t.hub.pricesAheadDown = false;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
@@ -691,6 +691,16 @@ void main() {
       expect(said(tester, 'prices-ahead-fresh'), 'New price for 2 sizes and 1 option');
     });
 
+    testWidgets('nor is one whose answer cannot be read', (tester) async {
+      final t = await pumpAhead(tester, fresh: typed);
+      await pickDay(tester, 15);
+      t.hub.garbled = true;
+      await pressKeep(tester);
+      expect(said(tester, 'prices-ahead-refused-words'), pricesAheadUnsure);
+      expect(t.hub.pricesKept, hasLength(1));
+      expect(keptTimes, 0);
+    });
+
     testWidgets('a hub that does not answer keeps nothing, and says so', (tester) async {
       final t = await pumpAhead(tester, fresh: typed);
       await pickDay(tester, 15);
@@ -841,9 +851,26 @@ void main() {
       t.hub.down = true;
       await tester.tap(key('prices-ahead-back-yes'));
       await tester.pumpAndSettle();
-      expect(find.text('The hub is not answering: nothing was taken back'), findsOneWidget);
+      expect(find.text('The hub is not answering: nothing was taken back.'), findsOneWidget);
       expect(key('prices-ahead-set:5'), findsOneWidget);
       expect(enabled(tester, 'prices-ahead-back:5'), isTrue);
+    });
+
+    testWidgets('one whose answer cannot be read may have taken them back', (tester) async {
+      final t = await pumpAhead(tester, waiting: [nextWeek()]);
+      await tester.tap(key('prices-ahead-back:5'));
+      await tester.pumpAndSettle();
+      t.hub.garbled = true;
+      await tester.tap(key('prices-ahead-back-yes'));
+      await tester.pumpAndSettle();
+      expect(t.hub.pricesAhead, isEmpty);
+      expect(
+        find.text(
+          "The hub's answer could not be read. The prices may have been taken back: look before taking them back "
+          'again.',
+        ),
+        findsOneWidget,
+      );
     });
   });
 
@@ -882,7 +909,17 @@ void main() {
       t.hub.down = true;
       await tester.tap(key('prices-ahead-print:5'));
       await tester.pumpAndSettle();
-      expect(find.text('The hub is not answering: nothing was printed'), findsOneWidget);
+      expect(find.text('The hub is not answering: nothing was printed.'), findsOneWidget);
+      // of one whose answer cannot be read nobody says that nothing printed
+      t.hub
+        ..down = false
+        ..garbled = true;
+      await tester.tap(key('prices-ahead-print:5'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("The hub's answer could not be read. The prices may still have printed: look before printing again."),
+        findsOneWidget,
+      );
     });
   });
 

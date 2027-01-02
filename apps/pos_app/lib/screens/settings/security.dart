@@ -5,6 +5,7 @@ part of '../settings_screen.dart';
 /// two lines that say how each stands.
 mixin _SettingsSecurity on _SettingsCore {
   ScreenStanding? _standing; // what the hub makes of this screen's key; null until it answers
+  Unread? _noStanding; // it did not when it was asked last, and why: the card goes by what the device knows
   bool _enrolling = false;
 
   Future<void> _askStanding() async {
@@ -12,9 +13,13 @@ mixin _SettingsSecurity on _SettingsCore {
     if (api == null) return;
     try {
       final standing = await api.screenStanding();
-      if (mounted) setState(() => _standing = standing);
-    } on ApiException {
-      // the card says the hub has not answered
+      if (!mounted) return;
+      setState(() {
+        _standing = standing;
+        _noStanding = null;
+      });
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _noStanding = unread(err, 'What the hub makes of this screen'));
     }
   }
 
@@ -25,6 +30,7 @@ mixin _SettingsSecurity on _SettingsCore {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text("Forget the hub's authority?"),
+        scrollable: true,
         content: const Text(
           'This screen then reaches the hub in plain http, and takes the authority the hub tells it next. Do this '
           "when the hub was set up afresh, and compare what Settings shows afterwards with sudo hubctl tls.",
@@ -68,11 +74,11 @@ mixin _SettingsSecurity on _SettingsCore {
     try {
       final made = await api.enrollScreen(token, device: device);
       await widget.settings.saveScreenKey(
-        key: made['token'] as String,
-        screenId: made['screen_id'] as String? ?? '',
-        name: made['name'] as String? ?? device,
-        by: made['enrolled_by'] as String? ?? '',
-        atMs: (made['enrolled_ms'] as num?)?.toInt(),
+        key: made.key,
+        screenId: made.screenId,
+        name: made.name ?? device,
+        by: made.by,
+        atMs: made.atMs,
       );
       api.enrollment.value = null;
       if (!mounted) return;
@@ -81,14 +87,13 @@ mixin _SettingsSecurity on _SettingsCore {
       unawaited(_askStanding());
     } on ApiException catch (err) {
       if (!mounted) return;
-      final words = err.detail?['message'] as String?;
       ScaffoldMessenger.of(context).say(
         SnackBar(
           content: Text(switch (err.status) {
             403 => 'Only a manager or an owner enrolls a screen.',
             404 || 405 => 'This hub is older than screen keys. Update it first (sudo hubctl update).',
             503 => 'This hub is the standby: it enrolls nothing. Point the screen at the other one first.',
-            _ => words ?? err.message,
+            _ => notDone(err, 'this screen is not enrolled'),
           }),
         ),
       );
@@ -117,7 +122,7 @@ mixin _SettingsSecurity on _SettingsCore {
     if (authority != null) {
       final rule = standing?.encryptedOnly ?? false ? ' The hub takes calls over https only.' : '';
       return 'This screen reaches the hub over https (port ${authority.port}), trusting the location\'s authority '
-          'alone: ${authority.shortFingerprint}. sudo hubctl tls on the hub shows the same.$rule';
+          'alone: ${inParts(authority.shortFingerprint)} On the hub, sudo hubctl tls shows the same.$rule';
     }
     if (standing != null && !standing.older && !standing.servesTls) {
       return 'Plain http: this hub serves no https (a hub with no secret of its own). sudo hubctl tls says why.';
@@ -137,7 +142,7 @@ mixin _SettingsSecurity on _SettingsCore {
     }
     final by = settings.screenBy.isEmpty ? '' : ' by ${settings.screenBy}';
     final at = settings.screenMs;
-    final when = at == null ? '' : ' ${keyDay(DateTime.fromMillisecondsSinceEpoch(at), DateTime.now())}';
+    final when = at == null ? '' : ' ${onDayGone(DateTime.fromMillisecondsSinceEpoch(at), DateTime.now())}';
     final key = standing?.key;
     final trouble = switch (key) {
       'unknown' => ' The hub does not know this key: enroll again.',
@@ -148,7 +153,7 @@ mixin _SettingsSecurity on _SettingsCore {
     final expires = settings.screenExpires;
     final good = key != 'ok' || expires == null
         ? ''
-        : ' Key good until ${keyDay(expires, DateTime.now())}, '
+        : ' Key good until ${dayGone(expires, DateTime.now())}, '
               '${standing!.listed ? 'made again as the screen is used' : 'and this hub has no list to make it again from'}.';
     final rule = standing == null || key != 'ok' ? '' : ' ${standing.ruleLine}.';
     // on an iPhone or iPad, where the key is kept (docs/security.md, "What a backup of the device carries")
@@ -165,17 +170,11 @@ mixin _SettingsSecurity on _SettingsCore {
   Widget _idleLockRow(ThemeData theme, ColorScheme scheme) {
     return Padding(
       key: const ValueKey('terminal:idle-lock'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 16, ExpressiveCardGroup.side, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.lock_clock_outlined, color: scheme.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text('Lock this screen when idle', style: theme.textTheme.titleMedium)),
-            ],
-          ),
+          const SettingName(icon: Icons.lock_clock_outlined, name: 'Lock this screen when idle'),
           const SizedBox(height: 6),
           Text(
             _lockMinutes == 0
@@ -232,20 +231,23 @@ mixin _SettingsSecurity on _SettingsCore {
 
   /// This screen's own key (docs/screens.md): enrolled with a manager PIN, typed here.
   Widget _thisScreenRow(ColorScheme scheme) {
-    return ListTile(
+    return RowWithButton(
       key: const ValueKey('terminal:this-screen'),
       leading: Icon(
         widget.settings.enrolled ? Icons.verified_user_outlined : Icons.shield_outlined,
         color: widget.settings.enrolled ? scheme.primary : null,
       ),
       title: Text(widget.settings.enrolled ? 'This screen is enrolled' : 'This screen is not enrolled'),
-      subtitle: Text(_screenLine(), key: const ValueKey('screen-line')),
-      isThreeLine: true,
-      trailing: FilledButton.tonal(
-        key: const ValueKey('enroll'),
-        onPressed: _enrolling || widget.settings.device.isEmpty || (_standing?.older ?? false) ? null : _enroll,
-        child: Text(widget.settings.enrolled ? 'Enroll again' : 'Enroll'),
+      says: AsksAgain(
+        onAgain: _noStanding == null ? null : _askStanding,
+        lost: _noStanding?.lost ?? false,
+        child: UnbrokenText(_screenLine(), key: const ValueKey('screen-line')),
       ),
+      top: true,
+      tonal: true,
+      button: widget.settings.enrolled ? 'Enroll again' : 'Enroll',
+      buttonKey: const ValueKey('enroll'),
+      onPressed: _enrolling || widget.settings.device.isEmpty || (_standing?.older ?? false) ? null : _enroll,
     );
   }
 
@@ -256,7 +258,7 @@ mixin _SettingsSecurity on _SettingsCore {
       builder: (context, _) {
         final notTrusted = widget.api!.notTrusted.value;
         final held = widget.settings.hubAuthority != null;
-        return ListTile(
+        return RowWithButton(
           key: const ValueKey('terminal:encrypted'),
           leading: Icon(
             held && notTrusted == null ? Icons.lock_outline : Icons.lock_open_outlined,
@@ -267,15 +269,11 @@ mixin _SettingsSecurity on _SettingsCore {
                 : null,
           ),
           title: Text(held && notTrusted == null ? 'Encrypted' : 'Not encrypted'),
-          subtitle: Text(_tlsLine(notTrusted, widget.api!.clockDoubted.value), key: const ValueKey('tls-line')),
-          isThreeLine: true,
-          trailing: held
-              ? TextButton(
-                  key: const ValueKey('forget-authority'),
-                  onPressed: _forgetAuthority,
-                  child: const Text('Forget'),
-                )
-              : null,
+          says: Text(_tlsLine(notTrusted, widget.api!.clockDoubted.value), key: const ValueKey('tls-line')),
+          top: true,
+          button: held ? 'Forget' : null,
+          buttonKey: const ValueKey('forget-authority'),
+          onPressed: _forgetAuthority,
         );
       },
     );

@@ -278,8 +278,8 @@ void main() {
     });
 
     test('the hub says whether it knows of bags', () {
-      expect(Check.fromJson({...platters(), 'bags': true}).bags, isTrue);
-      expect(Check.fromJson(platters()).bags, isFalse);
+      expect(Check.fromJson({...platters(), 'bags': true}).does.bags, isTrue);
+      expect(Check.fromJson(platters()).does.bags, isFalse);
     });
   });
 
@@ -600,7 +600,7 @@ void main() {
         linda({'L1': toGoLine('Egg roll', bag: 1), 'L2': toGoLine('Duck', bag: 2)}, names: {'2': 'Office'}),
         size: const Size(390, 844),
       );
-      await tester.tap(find.textContaining('Check'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       expect((marked(1), marked(2)), (true, false));
       await tap(tester, heading(2));
@@ -700,7 +700,7 @@ void main() {
       await tap(tester, chip(2));
       await ring(tester, springRoll);
       expect(last(t)['seat'], 2);
-      await tester.tap(find.textContaining('Check'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       expect(find.descendant(of: heading(1), matching: find.text('Bag 1 · Mom')), findsOneWidget);
       expect(find.descendant(of: heading(2), matching: find.text('Bag 2 · Office')), findsOneWidget);
@@ -743,7 +743,7 @@ void main() {
         size: const Size(320, 640),
       );
       expect(tester.takeException(), isNull);
-      await tester.tap(find.textContaining('Check'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tap(tester, heading(1));

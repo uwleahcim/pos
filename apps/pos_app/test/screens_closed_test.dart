@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show GestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -16,8 +17,9 @@ import 'package:pos_app/settings.dart';
 import 'package:pos_app/screens/theme.dart';
 
 import 'counts_test.dart' show dish, size;
+import 'every_look.dart' show scenes;
 import 'floor_editor_test.dart' show key, pumpEditor, tapIn;
-import 'hub.dart' show stop;
+import 'hub.dart' show Near, Terminal, stop, terminal;
 import 'leaks.dart';
 import 'menu_editor_test.dart' show catalogJson;
 
@@ -55,8 +57,8 @@ void main() {
       return gate;
     }
 
-    testWidgets('after Sold out was switched: the answer finds nothing to change', (tester) async {
-      final gate = await open(tester, tap: 'out:DUCK:whole');
+    testWidgets('after Stays out was tapped: the answer finds nothing to change', (tester) async {
+      final gate = await open(tester, tap: 'stays:DUCK:whole');
       gate.complete();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -67,6 +69,69 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // An answer takes 300 ms here. The screen goes before its first ones, and with those on their way that the first ones
+  // led it to ask for.
+  group('a screen that is left', () {
+    /// Those that were: the device each stood on, which goes on, and what the screen was made of.
+    final gone = <(String, Terminal, List<WeakReference<State>>)>[];
+
+    for (final scene in scenes.where((scene) => !scene.chinese)) {
+      for (final after in const [100, 450]) {
+        testWidgets('after $after ms changes nothing and leaves nothing behind: ${scene.name}', (tester) async {
+          nobodyAtThePlugins(tester);
+          final near = Near()..took = (_) => const Duration(milliseconds: 300);
+          scene.fill?.call(near.hub);
+          final t = await terminal(tester, near: near);
+          final screen = scene.screen(t);
+          final made = <WeakReference<State>>[];
+          final left = await notDisposed<Object>(() async {
+            made.addAll(
+              await statesMade(() async {
+                await tester.pumpWidget(MaterialApp(theme: PosTheme.light(), home: screen));
+                for (var at = 0; at < after; at += 50) {
+                  await tester.pump(const Duration(milliseconds: 50));
+                }
+              }),
+            );
+            await stop(tester);
+            for (var i = 0; i < 12; i++) {
+              await tester.pump(const Duration(milliseconds: 250));
+            }
+          });
+          gone.add(('${scene.name}, after $after ms', t, made));
+          expect(tester.takeException(), isNull);
+          expect([
+            for (final it in left)
+              if (it is TextEditingController ||
+                  it is TextPainter ||
+                  it is FocusNode ||
+                  it is ScrollController ||
+                  it is AnimationController ||
+                  it is GestureRecognizer)
+                it.runtimeType,
+          ], isEmpty);
+        });
+      }
+    }
+
+    // A tablet runs for weeks. A listener that a screen left on the queue, the sign-in or the hub's feed holds all of
+    // that screen, once for every time it was open, and is called at every tap.
+    testWidgets('is held by nothing that goes on', (tester) async {
+      // (Flutter itself holds the box that was typed in last)
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: TextField(autofocus: true))));
+      await tester.pump();
+      await stop(tester);
+      collectGarbage();
+      expect({
+        for (final (name, _, made) in gone)
+          if (heldStill(made) case final held when held.isNotEmpty) name: held,
+      }, isEmpty);
+      for (final (_, t, _) in gone) {
+        t.api.dispose();
+      }
     });
   });
 

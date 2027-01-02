@@ -7,19 +7,18 @@ Every derived value carries its provenance, and anything wrong with a request co
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .allergens import profile_of
+from .board import Board
 from .defs import (
     MAX_FACTOR,
     ONE,
     WORDS,
-    Availability,
-    Definitions,
     Entry,
     Group,
     Item,
@@ -43,6 +42,7 @@ from .resolved import (
     ResolvedModifier,
     Snapshot,
 )
+from .why_not import FIXED, GONE, NO_LONGER, PART_GONE, called, choose, not_asked, option_name
 
 ENGINE_VERSION = "0.1.0"
 ZERO = Decimal(0)
@@ -88,6 +88,9 @@ class _Ctx:
     depth: int = 0  # how many slots and components above this dish
     fold_into: str | None = None  # the parent's station, whose line names this slot dish among its choices
 
+    def wrong(self, code: str, words: str, **ids: str) -> None:
+        self.problems.append(Problem(code, words, **ids))
+
 
 @dataclass(frozen=True)
 class VariantOffer:
@@ -97,6 +100,7 @@ class VariantOffer:
     price_source: str
     status: str
     left: int | None = None  # how many more can be sold, where someone typed a number left; None: not counted
+    until: datetime | None = None  # when what was marked on it (sold out, a number left) ends by itself
 
 
 @dataclass(frozen=True)
@@ -268,74 +272,7 @@ def _factor_problems(where: str, word: str, factor: Decimal, group_id: str | Non
     return []
 
 
-class MenuEngine:
-    def __init__(self, defs: Definitions, now: Callable[[], datetime] | None = None) -> None:
-        self.defs = defs
-        self.availability: dict[str, Availability] = {}
-        self._now = now or (lambda: datetime.now(UTC))
-
-    # --- live state ----------------------------------------------------------------------------
-
-    def set_availability(
-        self,
-        target_id: str,
-        status: str,
-        until: datetime | None = None,
-        reason: str | None = None,
-        by: str | None = None,
-        remaining: int | None = None,
-    ) -> None:
-        """86 a size or an option, bring it back, or (`available` with `remaining`) put a number left on it."""
-        self.put_availability(target_id, self.availability_for(target_id, status, until, reason, by, remaining))
-
-    def availability_for(
-        self,
-        target_id: str,
-        status: str,
-        until: datetime | None = None,
-        reason: str | None = None,
-        by: str | None = None,
-        remaining: int | None = None,
-    ) -> Availability | None:
-        """What `set_availability` would put on the board, without putting it there: None for a size or an
-        option brought back with no number on it. For whoever has to write it down first."""
-        if status == "available" and remaining is None:
-            return None
-        if status != "available":
-            remaining = None  # sold out by hand: nothing is left to count
-        return Availability(target_id, status, until, reason, by, self._now(), remaining, remaining)
-
-    def put_availability(self, target_id: str, state: Availability | None) -> None:
-        """Puts on the board what `availability_for` made (None takes the size or the option off it).
-
-        The board is never changed where it stands: a new one takes its place. Whoever is going through the
-        board on another thread (the 86 list, the numbers left) holds the one they began with, whole."""
-        board = dict(self.availability)
-        if state is None:
-            board.pop(target_id, None)
-        else:
-            board[target_id] = state
-        self.availability = board
-
-    def count_of(self, target_id: str, at: datetime | None = None) -> Availability | None:
-        """The number left on a dish, or None: it has none, it was 86'd by hand, or its count has cleared."""
-        state = self.availability.get(target_id)
-        if state is None or state.remaining is None or state.status != "available":
-            return None
-        if state.until is not None and (at or self._now()) >= state.until:
-            return None
-        return state
-
-    def status_of(self, target_id: str, at: datetime | None = None) -> str:
-        state = self.availability.get(target_id)
-        if state is None:
-            return "available"
-        if state.until is not None and (at or self._now()) >= state.until:
-            return "available"
-        if state.status == "available" and state.remaining is not None:
-            return "available" if state.remaining > 0 else "sold_out"  # a counted dish 86s itself at zero
-        return state.status
-
+class MenuEngine(Board):
     # --- ordering ------------------------------------------------------------------------------
 
     def resolve(self, request: LineRequest, at: datetime | None = None, locale: str = "en") -> ResolvedLine:
@@ -379,47 +316,44 @@ class MenuEngine:
         fold_into: str | None = None,
         typed_price: str | None = None,
         typed_name: str | None = None,
+        on: str | None = None,
+        word: str | None = None,
     ) -> ResolvedLine:
+        """`on` is what a dish inside another is called there, for what is still to be chosen on it; `word` the one
+        it was chosen with ("light"), which its own line at its station says too."""
         defs = self.defs
         loc = defs.localizer
         variant = defs.variants.get(variant_id)
         if variant is None:
-            return self._broken(
-                variant_id, qty, entry_id, origin, at, Problem("unknown_variant", f"no variant {variant_id}")
-            )
+            return self._broken(variant_id, qty, entry_id, origin, at, Problem("unknown_variant", GONE))
+        name = called(defs, variant_id)
         if depth > MAX_DEPTH:
-            return self._broken(
-                variant_id,
-                qty,
-                entry_id,
-                origin,
-                at,
-                Problem("too_deep", f"{variant_id} nests deeper than {MAX_DEPTH}"),
-            )
+            deep = Problem("too_deep", f"{name} holds dishes inside dishes more than {MAX_DEPTH} deep")
+            return self._broken(variant_id, qty, entry_id, origin, at, deep)
         item = defs.items[variant.item]
         ctx = _Ctx(item, variant, at, locale, header, dict(preset_defaults or {}), depth=depth, fold_into=fold_into)
         entry = defs.entry(entry_id) if entry_id else None
 
         # --- validate the head of the request
         if entry_id and entry is None:
-            ctx.problems.append(Problem("unknown_entry", f"no menu entry {entry_id}"))
+            ctx.wrong("unknown_entry", f"{name} {NO_LONGER}")
         if entry and entry.item != item.code:
-            ctx.problems.append(Problem("entry_mismatch", f"{entry.id} is {entry.item}, not {item.code}"))
+            ctx.wrong("entry_mismatch", f"The menu has changed: ring in {name} again")
         elif entry and entry.variants is not None and variant_id not in entry.variants:
-            ctx.problems.append(Problem("variant_not_offered", f"{variant_id} is not offered on {entry.id}"))
+            ctx.wrong("variant_not_offered", f"{name} is not on this menu")
         if qty < 1:
-            ctx.problems.append(Problem("qty", "quantity must be at least 1"))
+            ctx.wrong("qty", "The quantity must be at least 1")
             qty = 1
         if not variant.active or not item.active:
-            ctx.problems.append(Problem("inactive", f"{variant_id} is not active"))
+            ctx.wrong("inactive", f"{name} {NO_LONGER}")
         status = self.status_of(variant_id, at)
         if status != "available" and self.count_of(variant_id, at) is not None:
             # Its number left is at zero. Said under its own code: whether one is left for this line is
             # settled against what the checks hold (the last one, sent and now being changed, gives its
             # own back), which the hub does when the line arrives (pos.orders.counts).
-            ctx.problems.append(Problem("none_left", f"{variant_id} has none left"))
+            ctx.wrong("none_left", f"No {name} left")
         elif status != "available":
-            ctx.problems.append(Problem("sold_out", f"{variant_id} is {status}"))
+            ctx.wrong("sold_out", f"{name} is sold out")
 
         # --- price of the line itself
         names = dict(item.names)
@@ -453,18 +387,12 @@ class MenuEngine:
                     continue
                 req = requests.pop(comp.id, None)
                 if amount != amount.to_integral_value():
-                    if req is not None:
-                        ctx.problems.append(
-                            Problem(
-                                "locked",
-                                f"{comp.id} is a fractional portion and cannot be customized",
-                                component_id=comp.id,
-                            )
-                        )
+                    if req is not None:  # half a roll is of the dish as it comes
+                        ctx.wrong("locked", f"{called(defs, comp.ref)} {FIXED}", component_id=comp.id)
                     self._inline(comp.ref, amount, comp.id, ctx)
                     continue
                 if comp.locked and req is not None and (req.selections or req.components):
-                    ctx.problems.append(Problem("locked", f"{comp.id} is locked on this dish", component_id=comp.id))
+                    ctx.wrong("locked", f"{called(defs, comp.ref)} {FIXED}", component_id=comp.id)
                     req = None
                 ctx.children.append(
                     self._resolve(
@@ -481,12 +409,11 @@ class MenuEngine:
                         component_id=comp.id,
                         header=own_header,
                         depth=depth + 1,
+                        on=called(defs, comp.ref),
                     )
                 )
         for comp_id in requests:
-            ctx.problems.append(
-                Problem("unknown_component", f"{comp_id} is not a component of {variant_id}", component_id=comp_id)
-            )
+            ctx.wrong("unknown_component", PART_GONE, component_id=comp_id)
         for override in variant.component_overrides:
             ctx.working = [w for w in ctx.working if w.role != override.role]
             ctx.working.append(
@@ -507,8 +434,8 @@ class MenuEngine:
         by_group: dict[str, list[Selection]] = {}
         for sel in selections:
             if sel.group_id not in group_map:
-                why = "is locked on this slot" if expose == "none" else f"is not offered on {item.code}"
-                ctx.problems.append(Problem("group_not_attached", f"{sel.group_id} {why}", group_id=sel.group_id))
+                why = not_asked(defs, sel.group_id, FIXED if expose == "none" else "is no longer asked with this dish")
+                ctx.wrong("group_not_attached", why, group_id=sel.group_id)
                 continue
             by_group.setdefault(sel.group_id, []).append(sel)
         station = defs.inherited(item, "station")
@@ -516,7 +443,7 @@ class MenuEngine:
             ctx.stations.add(station)
         modifiers: list[ResolvedModifier] = []
         for group, overrides in groups:
-            modifiers.extend(self._apply_group(ctx, group, overrides, by_group.get(group.code, []), own_header))
+            modifiers.extend(self._apply_group(ctx, group, overrides, by_group.get(group.code, []), own_header, on=on))
 
         # --- explode, cost, allergens, kitchen lines, totals
         usage, own_cost = self._explode(ctx.working, qty, ctx.problems)
@@ -524,6 +451,8 @@ class MenuEngine:
         chosen = [w for w in ctx.working if w.source.startswith(("add:", "substitute:"))]  # what a choice put in
         added = {u.ingredient for u in self._explode(chosen, 1, [])[0]}
         allergens = profile_of(defs, {u.ingredient for u in usage}, added, ctx.stations, item, variant, children)
+        if word:
+            kitchen_name = said("{} {}", PREFIXES[word], kitchen_name)
         kitchen = self._kitchen_lines(ctx, item, variant, qty, modifiers, children, origin, header, kitchen_name, notes)
         if origin == "slot" and fold_into:
             # the slot's label on the parent's line carries this dish and its choices (`_slot`)
@@ -639,7 +568,7 @@ class MenuEngine:
         """A fractional nested dish: its recipe folded into the working list, no customization."""
         variant = self.defs.variants.get(variant_id)
         if variant is None:
-            ctx.problems.append(Problem("unknown_variant", f"{comp_id}: no variant {variant_id}", component_id=comp_id))
+            ctx.wrong("unknown_variant", PART_GONE, component_id=comp_id)
             return
         recipe, scaled = self.defs.recipe_for_variant(variant)
         if recipe is None:
@@ -671,10 +600,12 @@ class MenuEngine:
         chosen: list[Selection],
         own_header: str,
         off: frozenset[str] = frozenset(),
+        on: str | None = None,
     ) -> list[ResolvedModifier]:
         """`off` is the stations that already read nothing of this group: those hiding a choice it is asked
-        under."""
+        under. `on` is the choice, or the dish inside this one, that the group is asked about."""
         defs = self.defs
+        asked = defs.localizer.text(group.names, "en")
         hidden_at = group.hidden_at or ()
         off = off | frozenset(hidden_at)
         options = {o.code: o for o in defs.options_of(group.code)}
@@ -685,20 +616,18 @@ class MenuEngine:
         defaulted = False
         named = ctx.preset_defaults.get(group.code) or overrides.get("default")
         if not chosen:
-            default = named
-            if default is None:
-                default = next(
-                    (o.code for o in options.values() if o.is_default and o.active and o.code not in hidden), None
-                )
-            if default is not None and default in options:
-                chosen = [Selection(group.code, options[default].id, 1)]
-                if named is None and max_select != 1:
-                    # a dish that comes with several things (the platter's six) comes with all of them
-                    all_of = [o for o in options.values() if o.is_default and o.active and o.code not in hidden]
-                    chosen = [Selection(group.code, o.id, 1) for o in all_of[:max_select]]
+            usual = [o for o in options.values() if o.is_default and o.active and o.code not in hidden]
+            if named is not None:
+                usual = [options[named]] if named in options else []
+            if min_select == 0:
+                # what nobody has to pick and has run out is off every plate: the dish goes without it
+                usual = [o for o in usual if self.choice_status(o, ctx.at) == "available"]
+            if usual:
+                # a dish that comes with several things (the platter's six) comes with all of them
+                chosen = [Selection(group.code, o.id, 1) for o in usual[:max_select]]
                 defaulted = True
             elif min_select > 0:
-                ctx.problems.append(Problem("too_few", f"{group.code} needs a choice", group_id=group.code))
+                ctx.wrong("too_few", choose(asked, on), group_id=group.code)
                 return []
         results: list[ResolvedModifier] = []
         units = 0
@@ -710,65 +639,51 @@ class MenuEngine:
             units += max(sel.qty, 1)  # a rejected choice still counts: the rejection is the problem, not too_few
             if sel.prefix == "no":
                 nothing += 1  # "no crab rangoon" answers the question and leaves its place for something else
+            ids = {"group_id": group.code, "option_id": sel.option_id}
             if opt is None or opt.group != group.code:
-                ctx.problems.append(
-                    Problem(
-                        "unknown_option",
-                        f"{sel.option_id} is not in {group.code}",
-                        group_id=group.code,
-                        option_id=sel.option_id,
-                    )
-                )
+                ctx.wrong("unknown_option", f"A choice under {asked} is no longer offered", **ids)
                 continue
-            if not opt.active or opt.code in hidden:
-                ctx.problems.append(
-                    Problem("option_hidden", f"{opt.id} is not offered here", group_id=group.code, option_id=opt.id)
-                )
+            name = option_name(defs, opt)
+            left_off = sel.prefix == "no"  # none of it is asked for: it may be out, or gone from the dish
+            if (not opt.active or opt.code in hidden) and not left_off:
+                ctx.wrong("option_hidden", f"{name} is no longer offered with this dish", **ids)
                 continue
-            if self.status_of(opt.id, ctx.at) != "available":
-                ctx.problems.append(Problem("sold_out", f"{opt.id} is sold out", group_id=group.code, option_id=opt.id))
+            if self.status_of(opt.id, ctx.at) != "available" and not left_off:
+                ctx.wrong("sold_out", f"{name} is sold out", **ids)
                 continue
             if opt.code in seen and not group.allow_duplicates:
-                ctx.problems.append(
-                    Problem("duplicate", f"{opt.id} chosen twice", group_id=group.code, option_id=opt.id)
-                )
+                ctx.wrong("duplicate", f"{name} is picked twice", **ids)
                 continue
             seen.add(opt.code)
             sq = sel.qty
             if sq < 1:
-                ctx.problems.append(Problem("qty", f"{opt.id}: quantity must be at least 1", option_id=opt.id))
+                ctx.wrong("qty", f"{name}: the quantity must be at least 1", option_id=opt.id)
                 sq = 1
             if sq > 1 and not group.allow_quantity:
-                ctx.problems.append(
-                    Problem("qty", f"{group.code} does not take quantities", group_id=group.code, option_id=opt.id)
-                )
+                ctx.wrong("qty", f"Only one {name} can be picked", **ids)
                 sq = 1
             if opt.max_qty is not None and sq > opt.max_qty:
-                ctx.problems.append(Problem("max_qty", f"{opt.id}: at most {opt.max_qty}", option_id=opt.id))
+                ctx.wrong("max_qty", f"{name}: at most {opt.max_qty}", option_id=opt.id)
                 sq = opt.max_qty
             units += sq - max(sel.qty, 1)  # settle the count on the clamped quantity
             price = money(prices.get(opt.code, opt.price))
             prefix = sel.prefix
             if prefix is not None and prefix not in PREFIXES:
-                ctx.problems.append(
-                    Problem("bad_prefix", f"{opt.id}: no instruction {prefix!r}", group_id=group.code, option_id=opt.id)
-                )
+                ctx.wrong("bad_prefix", f"{name} cannot be marked {prefix!r}", **ids)
                 prefix = None
-            label = prefixed_label(
-                prefix, defs.option_kitchen_label(opt), defs.localizer.text(defs.option_names(opt), "en")
-            )
+            label = prefixed_label(prefix, defs.option_kitchen_label(opt), name)
             # The dish's default picked by hand (a screen sends the defaults it filled in) is the default all
             # the same; with a word on it or more than one of it, it is a change.
             standing = (opt.code == named) if named else opt.is_default
             as_default = defaulted or (standing and prefix is None and sq == 1)
-            if opt.linked_variant:
+            if opt.linked_variant and not left_off:  # a dish left off is a word on this one: nothing is made or sold
                 results.append(
-                    self._slot(ctx, group, overrides, opt, sel, sq, price, as_default, own_header, label, off)
+                    self._slot(ctx, group, overrides, opt, sel, sq, price, as_default, own_header, label, prefix, off)
                 )
                 continue
             if sq > 1:
                 # two of the same choice read as a count in front: "2x CHKN FINGR", "2x EXTRA SPARE RIBS"
-                label = said("{}x {}", sq, label or defs.localizer.text(defs.option_names(opt), "en"))
+                label = said("{}x {}", sq, label or name)
             if opt.price_mode == "free" or prefix == "no":
                 delta = ZERO
             elif opt.price_mode == "delta":
@@ -792,23 +707,19 @@ class MenuEngine:
                 ctx.stations.add(opt.station)
             children: list[ResolvedModifier] = []
             child_by_group: dict[str, list[Selection]] = {}
-            for child in sel.children:
+            for child in () if left_off else sel.children:
                 if child.group_id not in opt.child_groups:
-                    ctx.problems.append(
-                        Problem(
-                            "group_not_attached",
-                            f"{child.group_id} is not a question under {opt.id}",
-                            group_id=child.group_id,
-                        )
-                    )
+                    why = not_asked(defs, child.group_id, f"is no longer asked with {name}")
+                    ctx.wrong("group_not_attached", why, group_id=child.group_id)
                     continue
                 child_by_group.setdefault(child.group_id, []).append(child)
-            for code in opt.child_groups:
+            for code in () if left_off else opt.child_groups:
                 child_group = defs.groups.get(code)
                 if child_group is None:
-                    ctx.problems.append(Problem("unknown_group", f"{opt.id} asks unknown group {code}", group_id=code))
+                    ctx.wrong("unknown_group", f"{name} asks for a choice the menu does not have", group_id=code)
                     continue
-                children.extend(self._apply_group(ctx, child_group, {}, child_by_group.get(code, []), own_header, off))
+                under = child_by_group.get(code, [])
+                children.extend(self._apply_group(ctx, child_group, {}, under, own_header, off, name))
             results.append(
                 ResolvedModifier(
                     group.code,
@@ -841,9 +752,9 @@ class MenuEngine:
                     )
                 )
         if max_select is not None and units - nothing > max_select:
-            ctx.problems.append(Problem("too_many", f"{group.code} takes at most {max_select}", group_id=group.code))
+            ctx.wrong("too_many", f"{asked}: at most {max_select}", group_id=group.code)
         if units < min_select:
-            ctx.problems.append(Problem("too_few", f"{group.code} needs at least {min_select}", group_id=group.code))
+            ctx.wrong("too_few", choose(asked, on), group_id=group.code)
         return results
 
     def _slot(
@@ -858,7 +769,8 @@ class MenuEngine:
         defaulted: bool,
         own_header: str,
         label: str,
-        off: frozenset[str] = frozenset(),
+        word: str | None,
+        off: frozenset[str],
     ) -> ResolvedModifier:
         """A slot option: the linked variant becomes a child line priced by the slot's mode. `off` is the
         stations that do not read this choice (the group's `hidden_at` and that of the choices above it)."""
@@ -894,6 +806,8 @@ class MenuEngine:
             header=own_header,
             depth=ctx.depth + 1,
             fold_into=parent_station,
+            on=option_name(self.defs, opt),
+            word=word,
         )
         ctx.children.append(child)
         if not label:
@@ -1221,6 +1135,7 @@ class MenuEngine:
                     source,
                     self.status_of(variant.id, at),
                     count.remaining if count is not None else None,
+                    self.until_of(variant.id, at),
                 )
             )
         return tuple(offers)
@@ -1372,15 +1287,12 @@ class MenuEngine:
                 if not o.active or o.code in hidden:
                     continue
                 linked = defs.linked_item(o)
-                status = self.status_of(o.id, at)
                 nested: tuple[GroupDetail, ...] = ()
                 price = money(prices.get(o.code, o.price))
                 if o.linked_variant:
                     variant = defs.variants.get(o.linked_variant)
                     if variant is None or linked is None or not variant.active or not linked.active:
                         continue  # a dish off sale is not offered as a choice either
-                    if status == "available":
-                        status = self.status_of(variant.id, at)
                     # what the slot charges (`_slot`): the dish's own price, nothing, or the option's
                     if o.price_mode == "linked":
                         price = money(variant.base_price)
@@ -1403,7 +1315,7 @@ class MenuEngine:
                         o.price_mode,
                         (o.code == default) if default else o.is_default,
                         o.linked_variant,
-                        status,
+                        self.choice_status(o, at),
                         defs.option_kitchen_label(o),
                         linked.code if linked is not None else None,
                         nested,

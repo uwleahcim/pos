@@ -168,7 +168,7 @@ station that has some of them gets a short slip:
 
 ```
 *** MOVED *** WOK 1
-#131  dine_in                    18:42
+#131  dine_in                  6:42 PM
 Table B5
 Server Amy
 --------------------------------------
@@ -271,6 +271,8 @@ it left (`bar-tabs.md`).
 - The MOVED slip: `table_changes(before, after, now_ms)` and `MOVED_SLIP_MS` in `printing/reading.py`,
   ticket kind `moved` with `was_at` in `printing/ticket.py`, the setting `tickets.moved`.
 - `GET /floor` and `GET /orders/{id}/check` answer `moves: true`; the app offers moving only then.
+- What the app knew of a dish (its price, its choices) goes along beside its `add_line` in the queue and is never
+  sent (`knownAlong` in `lib/local_order.dart`), so that the check that takes it says what it costs at once.
 - App: `lib/moves.dart` (`moveTableOps`, `moveLinesOps`, `mergeOps`, `seatShift`, `cannotMerge`),
   `lib/screens/table_moves.dart` (the sheet, the strip, the question, `CheckPicker`),
   `OrdersScreen._onTableHeld` and

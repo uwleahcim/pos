@@ -327,7 +327,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.descendant(of: key('text-picked:4'), matching: find.text('e.pdf')), findsOneWidget);
       expect(key('text-picked:5'), findsNothing);
-      final said = tester.widget<Text>(find.descendant(of: key('text-pick-said'), matching: find.byType(Text))).data!;
+      final said = tester
+          .widget<Text>(find.descendant(of: key('text-pick-said'), matching: find.bySubtype<Text>()))
+          .data!;
       expect(said, contains('A text carries 5 pictures and files at the most: the others were left out.'));
       expect(said, contains('One was left out: too big.'));
       expect(said, contains('One was left out: there is nothing in it.'));

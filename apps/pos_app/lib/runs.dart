@@ -4,13 +4,10 @@
 library;
 
 import 'api.dart';
+import 'clock.dart';
 import 'takeout.dart';
 
 String _many(int count, String one, [String? many]) => '$count ${count == 1 ? one : many ?? '${one}s'}';
-
-/// "15 min", "1 h 05": how long a bag or a run took.
-String tookWords(int minutes) =>
-    minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
 
 /// One bag of a run: the order, when it left, and what became of it.
 class RunBag {
@@ -59,13 +56,13 @@ class RunBag {
   /// "#12 Linda"
   String get title => ['#${orderNo ?? '…'}', if (customerName.trim().isNotEmpty) customerName.trim()].join(' ');
 
-  /// What became of it: "delivered 18:55 · 15 min", "came back 18:50", "handed to Wei 18:50", "voided 18:45",
+  /// What became of it: "delivered 6:55 PM · 15 min", "came back 6:50 PM", "handed to Wei 6:50 PM", "voided 6:45 PM",
   /// "still out". The minutes are from leaving to the moment somebody marked it.
   String get words {
     final at = atMs;
     final when = at == null ? '' : ' ${clockTime(at)}';
     return switch (outcome) {
-      'delivered' => ['delivered$when', if (minutes != null) tookWords(minutes!)].join(' · '),
+      'delivered' => ['delivered$when', if (minutes != null) lengthWords(minutes!)].join(' · '),
       'back' => 'came back$when',
       'handed' => to.isEmpty ? 'handed on$when' : 'handed to $to$when',
       'void' => 'voided$when',
@@ -93,11 +90,11 @@ class DriverRun {
 
   bool get isOut => endedMs == null;
 
-  /// "left 18:40 · 2 bags · 25 min", "left 18:40 · 1 bag · out now"
+  /// "left 6:40 PM · 2 bags · 25 min", "left 6:40 PM · 1 bag · out now"
   String get words => [
     'left ${clockTime(leftMs)}',
     _many(bags.length, 'bag'),
-    if (isOut) 'out now' else if (minutes != null) tookWords(minutes!),
+    if (isOut) 'out now' else if (minutes != null) lengthWords(minutes!),
   ].join(' · ');
 }
 
@@ -162,8 +159,7 @@ class RunsReport {
     out: (json['out'] as num?)?.toInt() ?? 0,
     noDriver: (json['no_driver'] as num?)?.toInt() ?? 0,
     drivers: [
-      for (final driver in json['drivers'] as List? ?? const [])
-        DriverRuns.fromJson((driver as Map).cast<String, dynamic>()),
+      for (final driver in json['drivers'] as List) DriverRuns.fromJson((driver as Map).cast<String, dynamic>()),
     ],
   );
 
@@ -210,7 +206,7 @@ String dayFrom(String day, int by) {
 }
 
 /// What a day of runs is called beside [today], the day of service that is running: "Today", "Yesterday",
-/// "Sat 14 Nov".
+/// "Sat, Nov 14".
 String runsDayWords(String day, String today) {
   if (day == today) return 'Today';
   if (day == dayFrom(today, -1)) return 'Yesterday';

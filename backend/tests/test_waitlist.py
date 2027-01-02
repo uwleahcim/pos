@@ -9,7 +9,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from pos import localtime
+from pos import guest_tags, localtime
 from pos.api.app import create_app
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
@@ -145,6 +145,14 @@ def test_what_the_list_refuses():
     assert refused(c.post("/waitlist/no-such-party/left", json=who)) == (404, "unknown_party")
     assert refused(c.post(f"/waitlist/{big['id']}/left", json={**who, "why": "bored"})) == (422, "bad_why")
     assert refused(c.post(f"/waitlist/{big['id']}/seat", json={**who, "table": "ZZ9"})) == (404, "unknown_table")
+
+
+def test_a_party_goes_by_a_name_as_long_as_the_one_the_pos_has_for_its_number():
+    c, _ = hub()
+    # (it stopped at 24 letters: "Christopher Montgomery-S")
+    party = add(c, "Christopher Montgomery-Smith", 2, phone="781 555 0101")
+    assert party["name"] == "Christopher Montgomery-Smith"
+    assert tonight(c)["name_max"] == NAME_MAX == guest_tags.NAME_MAX == 40
 
 
 def test_sixty_parties_wait_at_most():

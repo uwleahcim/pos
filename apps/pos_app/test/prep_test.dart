@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/prep_list.dart';
 import 'package:pos_app/printers.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/prep_list_screen.dart';
 
 import 'catering_test.dart' show chen, deposit, platters, pumpOrder, said, tapKey, week;
 import 'hub.dart';
@@ -15,6 +16,10 @@ import 'ticket_words_test.dart' show show;
 /// screens ask, say and send.
 
 int _at(int hour) => DateTime(2026, 11, 21, hour).millisecondsSinceEpoch;
+
+/// Whether the bar's button to print the list can be pressed (it stands there all the time).
+bool canPrint(WidgetTester tester) =>
+    tester.widget<IconButton>(find.byKey(const ValueKey('prep-print'))).onPressed != null;
 
 /// Saturday the 21st as the hub adds it up: Chen's catering at noon, Park's at six, and Ann's phone order
 /// at noon, which nobody sent yet.
@@ -128,12 +133,13 @@ void main() {
         'orders': [
           {'order_id': 'p1', 'promised_ms': _at(12), 'dishes': 1, 'unsent': 1},
         ],
+        'stations': <dynamic>[],
       });
       expect(list.summed, '1 order · 1 dish');
       expect(list.unsentWords, '1 dish is not sent to the kitchen yet. It is counted here.');
       expect(list.manyTimes, isFalse);
       expect(list.orders.single.words, 'To go');
-      expect(PrepList.fromJson(const {}).stations, isEmpty);
+      expect(PrepList.fromJson(const {'orders': <dynamic>[], 'stations': <dynamic>[]}).stations, isEmpty);
     });
 
     test('the switch for the pack sheet is kept and said back only when the hub has it', () {
@@ -175,16 +181,16 @@ void main() {
       final t = await pumpAhead(tester);
       await open(tester, '2026-11-21');
       expect(t.hub.requests, contains('GET /orders/ahead/prep?day=2026-11-21'));
-      expect(find.text('Sat 21 Nov · Prep list'), findsOneWidget);
+      expect(find.text('Sat, Nov 21 · Prep list'), findsOneWidget);
       expect(said(tester, 'prep-summed'), '3 orders · 38 guests · 17 dishes');
       expect(said(tester, 'prep-unsent'), '2 dishes are not sent to the kitchen yet. They are counted here.');
 
       Finder inOrder(String id, String text) =>
           find.descendant(of: find.byKey(ValueKey('prep-order:$id')), matching: find.text(text));
-      expect(inOrder('c1', '12:00'), findsOneWidget);
+      expect(inOrder('c1', '12:00 PM'), findsOneWidget);
       expect(inOrder('c1', 'Chen · 30 guests · delivery'), findsOneWidget);
       expect(inOrder('c1', '11 dishes'), findsOneWidget);
-      expect(inOrder('c2', '18:00'), findsOneWidget);
+      expect(inOrder('c2', '6:00 PM'), findsOneWidget);
 
       // the stations in the hub's order, each with its dishes
       final stations = ['wok', 'fryer', 'bar'].map((code) => said(tester, 'prep-station:$code'));
@@ -195,8 +201,20 @@ void main() {
       expect(find.text('1 × no onions'), findsOneWidget);
       expect(find.text('with 4 Pu Pu Platter'), findsOneWidget);
       // the day has two times: a dish says by when its first
-      expect(find.text('by 12:00'), findsNWidgets(4));
-      expect(find.text('by 18:00'), findsOneWidget);
+      expect(find.text('by 12:00 PM'), findsNWidgets(4));
+      expect(find.text('by 6:00 PM'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('the orders stand under each other, whatever hour each is for', (tester) async {
+      await pumpAhead(tester);
+      await open(tester, '2026-11-21');
+      final names = {
+        for (final name in ['Chen · 30 guests · delivery', 'Ann', 'Park · 8 guests · pickup'])
+          name: tester.getTopLeft(find.text(name)).dx,
+      };
+      // (noon has a digit more than six)
+      expect(names.values.toSet(), hasLength(1), reason: '$names');
       await stop(tester);
     });
 
@@ -217,6 +235,22 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('the print button stands in the bar from the start, grey until there is a list', (tester) async {
+      final t = await terminal(tester);
+      t.hub.prep = {'2026-11-21': saturday()};
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrepListScreen(api: t.api, day: '2026-11-21', heading: 'Sat, Nov 21'),
+        ),
+      );
+      final name = tester.getRect(find.text('Sat, Nov 21 · Prep list'));
+      expect(canPrint(tester), isFalse);
+      await tester.pumpAndSettle();
+      expect(canPrint(tester), isTrue);
+      expect(tester.getRect(find.text('Sat, Nov 21 · Prep list')), name);
+      await stop(tester);
+    });
+
     testWidgets('a day with one time says it once, and a day with no dish says so', (tester) async {
       final t = await pumpAhead(tester);
       final oneTime = saturday();
@@ -232,7 +266,7 @@ void main() {
       await tapKey(tester, 'ahead-prep:2026-11-16');
       expect(find.text('Today · Prep list'), findsOneWidget);
       expect(find.byKey(const ValueKey('prep-none')), findsOneWidget);
-      expect(find.byKey(const ValueKey('prep-print')), findsNothing);
+      expect(canPrint(tester), isFalse);
       await stop(tester);
     });
 
@@ -241,7 +275,7 @@ void main() {
       t.hub.prep = null;
       await open(tester, '2026-11-21');
       expect(find.text('This hub does not make prep lists yet. Update the hub.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('prep-print')), findsNothing);
+      expect(canPrint(tester), isFalse);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -254,15 +288,24 @@ void main() {
       expect(find.byKey(const ValueKey('prep-away')), findsOneWidget);
       expect(find.text('Tsingtao'), findsOneWidget);
       await tapKey(tester, 'prep-print');
-      expect(said(tester, 'prep-printed'), 'The hub is not answering: nothing was printed');
+      expect(said(tester, 'prep-printed'), 'The hub is not answering: nothing was printed.');
       // the hub is back, has the list, and its answer never comes: it may well be printing
-      t.hub
-        ..down = false
-        ..deaf = true;
+      t.hub.down = false;
+      await t.api.health();
+      t.hub.deaf = true;
       await tapKey(tester, 'prep-print');
       expect(
         said(tester, 'prep-printed'),
         'The hub took too long to answer. The prep list may still have printed: look before printing again.',
+      );
+      // it answers, in words this app cannot read: the list may be printing just the same
+      t.hub
+        ..deaf = false
+        ..garbled = true;
+      await tapKey(tester, 'prep-print');
+      expect(
+        said(tester, 'prep-printed'),
+        "The hub's answer could not be read. The prep list may still have printed: look before printing again.",
       );
       await stop(tester);
     });

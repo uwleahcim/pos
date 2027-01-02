@@ -9,9 +9,9 @@
 /// answers read into names, and the words the screens say about them.
 library;
 
+import 'clock.dart';
 import 'phone.dart' show formatPhoneNumber;
 import 'shift_notes.dart' show dayWords;
-import 'takeout.dart' show clockTime;
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value) => value is num ? value.toInt() : 0;
@@ -378,7 +378,7 @@ String cardPhoneWords(CardPhone phone) {
   return phone.label.isEmpty ? number : '$number · ${phone.label}';
 }
 
-/// When an invitation is: "Sat Jun 12, 18:00 to 21:00", "today, 18:00", "Sat Jun 12" for a whole day.
+/// When an invitation is: "Sat, Jun 12, 6:00 PM to 9:00 PM", "today, 6:00 PM", "Sat, Jun 12" for a whole day.
 String inviteWhen(TextCard card, DateTime now) {
   final starts = card.startsMs;
   if (starts == null) return '';

@@ -108,6 +108,7 @@ class _NewDishDialogState extends State<_NewDishDialog> {
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 12,
           children: [
             TextField(
               controller: _name,
@@ -129,14 +130,16 @@ class _NewDishDialogState extends State<_NewDishDialog> {
               controller: _number,
               decoration: const InputDecoration(labelText: 'Menu number (optional)'),
             ),
-            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _category,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Category'),
               items: [
                 for (final c in catalog.categories())
-                  DropdownMenuItem(value: c['code'] as String, child: Text(nameOf(c))),
+                  DropdownMenuItem(
+                    value: c['code'] as String,
+                    child: Text(nameOf(c), overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) => setState(() => _category = v),
             ),
@@ -148,7 +151,10 @@ class _NewDishDialogState extends State<_NewDishDialog> {
                 for (final s in catalog.sections())
                   DropdownMenuItem(
                     value: s['id'] as String,
-                    child: Text('${nameOf(catalog.get('menu', s['menu'] as String))} › ${nameOf(s)}'),
+                    child: Text(
+                      '${nameOf(catalog.get('menu', s['menu'] as String))} › ${nameOf(s)}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged: (v) => setState(() => _section = v),

@@ -61,7 +61,7 @@ class _TaxExemptDialogState extends State<TaxExemptDialog> {
                 maxLength: TaxExempt.organisationMax,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Organisation', counterText: ''),
+                decoration: const InputDecoration(labelText: 'Organization', counterText: ''),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _certificateFocus.requestFocus(),
               ),
@@ -76,7 +76,6 @@ class _TaxExemptDialogState extends State<TaxExemptDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Certificate number',
                   helperText: 'From their certificate of exemption.',
-                  helperMaxLines: 2,
                   counterText: '',
                 ),
                 onChanged: (_) => setState(() {}),

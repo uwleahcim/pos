@@ -130,6 +130,8 @@ class LiveFeed extends ChangeNotifier {
     this.retryMost = const Duration(seconds: 8),
     this.unsupportedRetry = const Duration(minutes: 1),
     this.steadyAfter = const Duration(seconds: 10),
+    this.lookFirst = const Duration(seconds: 2),
+    this.lookMost = const Duration(seconds: 15),
     Random? random,
   }) : _random = random ?? Random();
 
@@ -146,6 +148,12 @@ class LiveFeed extends ChangeNotifier {
   /// How often a hub that had no feed is asked again: it may have been updated since.
   final Duration unsupportedRetry;
 
+  /// How often a hub is looked for while none answers: every [lookFirst] at first, then every tenth of the time
+  /// it has taken so far, up to [lookMost]. A hub that restarts is found within seconds, and one that is off all
+  /// night does not keep every tablet's radio awake.
+  final Duration lookFirst;
+  final Duration lookMost;
+
   final _changes = StreamController<LiveChange>.broadcast();
   LiveState _state = LiveState.off;
   bool _started = false;
@@ -158,6 +166,7 @@ class LiveFeed extends ChangeNotifier {
   Duration _staleAfter = const Duration(seconds: 3);
   int _attempt = 0; // answers to an earlier attempt are dropped
   int _failures = 0;
+  int _looks = 0; // how often a hub was looked for since none answers
   String _event = '';
   String _data = '';
 
@@ -184,8 +193,10 @@ class LiveFeed extends ChangeNotifier {
     if (!_started || _disposed) return;
     _attempt++;
     _hangUp();
-    _failures = 0;
+    _failures = _looks = 0;
     unawaited(_connect(fresh: true));
+    // no hub answered when the device went to sleep: one is looked for now, and not at the next [_look]
+    if (_endpoint == null) unawaited(_probe());
   }
 
   @override
@@ -217,7 +228,11 @@ class LiveFeed extends ChangeNotifier {
     if (!_started || _disposed) return;
     final endpoint = _api.connection.value.endpoint;
     _endpoint = endpoint;
-    if (endpoint == null) return _become(LiveState.off); // found again by the screens' own asking
+    if (endpoint == null) {
+      _become(LiveState.off);
+      return _look();
+    }
+    _looks = 0;
     if (fresh || _state != LiveState.unsupported) _become(LiveState.connecting);
     final attempt = ++_attempt;
     final http.StreamedResponse response;
@@ -336,11 +351,24 @@ class LiveFeed extends ChangeNotifier {
     unawaited(_probe());
   }
 
+  /// No backend answers: they are asked for their health until one does, and the feed opens there
+  /// ([_onConnection]). The home screen, a check and the kitchen's screens ask every two seconds by themselves,
+  /// and find it first. A page that asked once and waits (a report, a page of the settings) asks nothing more:
+  /// with one of those on the screen the terminal said that no hub answers for as long as nobody touched it.
+  void _look() {
+    // a tenth more each time adds up to a tenth of the time it has taken
+    final wait = lookFirst * pow(1.1, _looks++).toDouble();
+    _retry = Timer(wait > lookMost ? lookMost : wait, () async {
+      await _probe();
+      if (_endpoint == null && _api.connection.value.endpoint == null) await _connect();
+    });
+  }
+
   Future<void> _probe() async {
     try {
       await _api.health();
     } on ApiException {
-      // no backend answers: the connection says so now, and the screens' own asking finds one again
+      // no backend answers: the connection says so now, and one is looked for ([_look])
     }
   }
 
@@ -363,23 +391,41 @@ class LiveFeed extends ChangeNotifier {
 /// Whether a screen should ask anyway, decided on each tick of the timer it used to poll with: on every
 /// tick while the feed is not live (as before there was one), and on every [every]th while it is, so a
 /// change the feed never told still shows within half a minute.
+///
+/// A read that came to nothing ([missed]) is another matter: the feed told of a change, tells of it once, and the
+/// answer was lost on the Wi-Fi. A ticket was on the kitchen's screen half a minute late for that. It is asked
+/// again at the next tick; and where it goes on failing (a hub that cannot do this one thing) after two, four
+/// and eight, until that is as rare as ever.
 class SafetyPoll {
   SafetyPoll(this._feed, {this.every = 15});
 
   final LiveFeed _feed;
   final int every;
   int _quiet = 0;
+  int _misses = 0; // how many reads in a row came to nothing
+  bool _missed = false; // the last one did
 
   /// Call on each tick; true when the screen should read now.
   bool due() {
     if (!_feed.isLive) return true;
-    if (++_quiet < every) return false;
+    if (++_quiet < (_missed ? min(every, 1 << min(_misses - 1, 10)) : every)) return false;
     _quiet = 0;
     return true;
   }
 
   /// The screen just read (told to, or by itself): the count starts over.
-  void asked() => _quiet = 0;
+  void asked() {
+    _quiet = 0;
+    if (!_missed) _misses = 0;
+    _missed = false;
+  }
+
+  /// What the screen [asked] came to nothing, whatever the reason.
+  void missed() {
+    if (_missed) return; // two calls of one read
+    _missed = true;
+    _misses++;
+  }
 }
 
 /// A screen's one way to read: never two reads at a time, and told reads no more often than [gap].

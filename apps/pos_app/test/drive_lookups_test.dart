@@ -148,7 +148,10 @@ void main() {
       // what the hub said of each stays with it
       expect(wanted.named('geocodio')!.left, 488);
       // a hub that says nothing of them lists none
-      expect(DriveLookups.fromJson(const {}).distance.services, isEmpty);
+      expect(
+        DriveLookups.fromJson({'distance': <String, Object>{}, 'traffic': <String, Object>{}}).distance.services,
+        isEmpty,
+      );
       expect(DriveOrder.fromJson('soon').services, isEmpty);
     });
 
@@ -514,7 +517,7 @@ void main() {
       final t = await pumpLocation(tester, hub: (hub) => hub.driveLookups = null);
       await tapKey(tester, 'live-traffic');
       expect(key(mark), findsNothing);
-      expect(said(tester, 'live-says'), startsWith('Each delivery for now asks Google Maps once'));
+      expect(said(tester, 'live-says'), startsWith('Each delivery for now asks a map service once'));
       await tapKey(tester, 'live-save');
       expect(t.hub.driveLookupsSaved, isEmpty);
       await stop(tester);

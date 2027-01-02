@@ -3,8 +3,7 @@ part of '../menu_panel.dart';
 /// Reading the menu: at the start, when the hub says it changed, and now and then while it cannot say; with
 /// every dish's sizes and choices kept for when no hub answers, and the kitchen's one-tap notes read ahead.
 mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
-  String? _error;
-  final _itemCache = <String, ItemDetail>{};
+  Unread? _error;
   int? _revision;
   DateTime _loadedAt = DateTime(0);
 
@@ -33,15 +32,11 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
     }
   }
 
-  /// The hub says the menu changed: a save moves the revision, an 86 does not, so the menu is read either
-  /// way (the hub answers "the one you have" when it is). A feed that just connected says nothing about
-  /// the menu, so the revision is asked for once.
+  /// The hub says the menu changed: a save moves the revision, an 86 does not, so the menu is read either way (the
+  /// hub answers "the one you have" when it is). Nor does the revision tell what a screen missed whose feed has just
+  /// connected: a dish may have been 86'd meanwhile, or the menu be this device's copy from last night.
   void _onLive(LiveChange change) {
-    if (change.menu) {
-      unawaited(_load());
-    } else if (change.everything) {
-      unawaited(_check(told: true));
-    }
+    if (change.menu || change.everything) unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -49,11 +44,12 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
       final (revision, menus) = await widget.api.menus();
       if (mounted) {
         setState(() {
+          // a dish being asked its choices is asked them as they stand now
+          if (!identical(menus, _menus)) _pending?.stand(menus.onSale);
           _menus = menus;
           _revision = revision;
           _loadedAt = DateTime.now();
           _error = null;
-          _itemCache.clear();
         });
         final shown = _offer;
         if (shown != null) {
@@ -66,11 +62,16 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
           });
         }
       }
+      if (_copied) _poll.missed();
       unawaited(_prefetch(revision));
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = notRead(err, 'The menu'));
+      _poll.missed();
+      if (mounted) setState(() => _error = unread(err, 'The menu'));
     }
   }
+
+  /// Whether the menu is this device's copy, with a hub there that did not give it.
+  bool get _copied => widget.api.connection.value.isOnline && widget.api.whyCopied('menu:pos:en') != null;
 
   /// Saves every dish's sizes and choices with the menu, so the screen can still configure a dish when no
   /// backend answers (ADR 6). The device keeps them per menu revision, so this downloads nothing while the
@@ -86,14 +87,16 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
   }
 
   /// A manager saved the menu (or the hour changed the menus open): read it again, keeping the open category.
-  Future<void> _check({bool told = false}) async {
+  Future<void> _check() async {
     if (_menus == null) return _load();
     if (DateTime.now().difference(_loadedAt) >= MenuPanelCheck.reload) return _load();
-    if (!told && !_poll.due()) return; // the hub would have said
+    if (!_poll.due()) return; // the hub would have said
     _poll.asked();
+    if (_copied || _error != null) return _load(); // (the revision does not say what was 86'd since)
     try {
       if (await widget.api.menuRevision() != _revision) await _load();
     } on ApiException {
+      _poll.missed();
       // offline: keep showing the menu already here; the status icon says why
     }
   }

@@ -149,9 +149,90 @@ void main() {
       if (got != c['cents']) {
         wrong.add('${c['qty']} of ${c['price']} with ${c['word']} ${c['words']}: $got here, ${c['cents']} on the hub');
       }
-      expect(choicePrice(group, option, c['word'] as String?, c['qty'] as int), money(got));
     }
     expect(wrong, isEmpty);
+  });
+
+  test('the picks of a group add what the hub charges for them, the first ones free where the menu says so', () {
+    final wrong = <String>[];
+    for (final c in rows(cases['picks'])) {
+      final group = GroupDetail.fromJson({
+        ...c,
+        'group_id': 'golden',
+        'name': 'Golden',
+        'allow_quantity': true,
+        'options': [
+          for (final option in rows(c['options'])) {...option, 'name': option['option_id']},
+        ],
+      });
+      final picks = rows(c['picks']);
+      final choices = Choices(
+        selections: {
+          'golden': [for (final pick in picks) pick['option_id'] as String],
+        },
+        prefixes: {for (final pick in picks) pick['option_id'] as String: ?pick['word'] as String?},
+        quantities: {for (final pick in picks) pick['option_id'] as String: pick['qty'] as int},
+      );
+      final each = picksCents(group, choices);
+      final got = [for (final pick in picks) each[pick['option_id']]];
+      if ('$got' != '${c['cents']}') {
+        wrong.add('$picks of ${c['options']}, ${c['free_count']} free: $got here, ${c['cents']} on the hub');
+      }
+      final all = (c['cents'] as List).cast<int>().fold(0, (a, b) => a + b);
+      expect(choicesPrice([group], choices, []), all, reason: '$picks');
+      expect([
+        for (final row in pickedModifiers([group], choices)) row.price,
+      ], unorderedEquals([for (final cents in c['cents'] as List) money(cents as int)]));
+    }
+    expect(wrong, isEmpty);
+  });
+
+  group('a dish with its choices, whole', () {
+    final dishes = part(cases, 'dishes');
+    final dish = ItemDetail.fromJson(part(dishes, 'dish'));
+
+    for (final c in rows(dishes['cases'])) {
+      test('what a sheet says of it before the hub does: ${c['name']}', () {
+        final request = LineRequest.fromJson(part(c, 'request'));
+        final here = localPrice(dish.name, dish.variants, dish, request);
+        // word for word and in the hub's order: the lines under the total are drawn again when it has answered
+        expect((here.unitPrice, '${here.problems}'), (c['unit_price'], '${c['problems']}'));
+        expect(
+          '${[
+            for (final row in pickedModifiers(dish.groups, request)) [row.price, row.depth],
+          ]}',
+          '${c['rows']}',
+        );
+      });
+    }
+
+    final ranOut = part(cases, 'ran_out');
+    for (final c in rows(ranOut['cases'])) {
+      test('and once it ran out: ${c['name']}', () {
+        final read = ItemDetail.fromJson({...part(ranOut, 'dish'), 'variants': ?c['variants']});
+        final request = LineRequest.fromJson(part(c, 'request'));
+        final now = markedDish(read, {for (final id in c['out'] as List) id as String: false});
+        final size = now.variants.singleWhere((size) => size.variantId == request.variantId);
+        // as a new dish, and as the line rung in before that has the last one of what ran down to none
+        for (final (rung, said) in [(false, c['problems']), (true, c['rung'])]) {
+          final here = localPrice(
+            '${now.name} (${size.name})',
+            now.variants,
+            now,
+            request,
+            allSold: {...?c['all_sold'] as List?},
+            rung: rung,
+          );
+          expect((here.unitPrice, '${here.problems}'), (c['unit_price'], '$said'), reason: 'rung: $rung');
+        }
+      });
+    }
+
+    test('a choice still missing is asked for in the same words', () {
+      for (final c in rows(cases['asked'])) {
+        expect(chooseWords(c['group'] as String, on: c['on'] as String?), c['words']);
+      }
+    });
   });
 
   group('a table that pays on several checks', () {
@@ -349,6 +430,31 @@ void main() {
     }
   });
 
+  test('a dish of an order says itself what its check says of it: its price, its class and its choices', () {
+    // (an order that was read while its check was not, docs/through-an-outage.md)
+    final wrong = <String>[];
+    for (final c in [...rows(part(cases, 'dishes')['cases']), ...rows(cases['listed'])]) {
+      final said = part(c, 'on_the_check');
+      final line = Line.fromJson('L1', {'item': 'A dish', 'qty': said['qty'], 'priced': c['sold']});
+      final order = Order(orderId: 'o1', status: 'open', fields: const {}, lines: [line], fired: const {});
+      final here = estimateCheck(null, order, const {}).line('L1');
+      final shown = {
+        'qty': here?.qty,
+        'unit_price': here?.unitPrice,
+        'total': here?.total,
+        'tax_class': here?.taxClass,
+        'modifiers': [
+          for (final m in here?.modifiers ?? const <CheckModifier>[])
+            {'label': m.label, 'price': m.price, 'amount': m.amount, 'depth': m.depth},
+        ],
+      };
+      if (jsonEncode(shown) != jsonEncode(said)) {
+        wrong.add('${c['name']}: ${jsonEncode(shown)} here and ${jsonEncode(said)} on the hub');
+      }
+    }
+    expect(wrong, isEmpty);
+  });
+
   group('what a check comes to while no hub answers', () {
     for (final c in rows(cases['estimate'])) {
       test(c['name'] as String, () {
@@ -358,17 +464,7 @@ void main() {
           status: 'open',
           fields: part(held, 'fields'),
           fired: const {},
-          lines: [
-            for (final l in rows(held['lines']))
-              Line(
-                lineId: l['line_id'] as String,
-                item: l['item'] as String,
-                qty: l['qty'] as int,
-                status: l['status'] as String,
-                seat: l['seat'] as int?,
-                replaces: l['replaces'] as String?,
-              ),
-          ],
+          lines: [for (final l in rows(held['lines'])) Line.fromJson(l['line_id'] as String, l)],
           payments: [
             for (final p in rows(held['payments']))
               Payment(paymentId: p['payment_id'] as String, method: p['method'] as String, amount: '${p['amount']}'),

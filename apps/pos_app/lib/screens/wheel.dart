@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'second_touch.dart' show SecondTouch;
+
 /// How the app scrolls, on every screen (`main.dart` hands it to the app; docs/window-size.md, "The mouse's
 /// wheel"). It is Material's way, and two things more for a mouse with a wheel, which a Mac has and a
 /// tablet has not:
@@ -185,8 +187,7 @@ class WheelBesideAList extends StatelessWidget {
     if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return false;
     final at = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
     if (event.position.dy < at.top || event.position.dy >= at.bottom) return false;
-    final found = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(found, Offset(at.center.dx, event.position.dy), event.viewId);
+    final found = SecondTouch.standsAt(Offset(at.center.dx, event.position.dy), event.viewId);
     return found.path.any((entry) => entry.target == box);
   }
 

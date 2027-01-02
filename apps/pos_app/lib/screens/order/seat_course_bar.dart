@@ -14,7 +14,6 @@ class _SeatCourseBar extends StatelessWidget {
   const _SeatCourseBar({
     this.seated = true,
     this.bySeat = true,
-    this.waiting = false,
     this.onSeatTab,
     this.allergy,
     this.guest,
@@ -37,11 +36,6 @@ class _SeatCourseBar extends StatelessWidget {
   /// Whether a table has seats here; false where the location turned **Guests and seats** off: the bar
   /// then shows no seat and no count of the guests, and [seats] is not read.
   final bool bySeat;
-
-  /// A to-go order or a bar tab that is still being read: the bar keeps the room of its line and offers
-  /// nothing in it. What such a check has here comes with the check, and it is never the seats or the
-  /// courses, so they are not shown for the moment before (docs/nothing-shifts.md).
-  final bool waiting;
 
   /// A bar tab, which has no seats: the bar starts with "Seat at a table" in their place, and this is
   /// what it does. Null for any other check.
@@ -172,18 +166,7 @@ class _SeatCourseBar extends StatelessWidget {
         border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      child: waiting
-          // the room of a chip, which nobody sees, reads or can press
-          ? row([
-              Visibility(
-                visible: false,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: ActionChip(label: const Text(''), visualDensity: VisualDensity.compact, onPressed: () {}),
-              ),
-            ])
-          : oneLine
+      child: oneLine
           // a phone: both on one line that scrolls, to leave the screen to the menu
           ? row([...seatChips, if (courseChips.isNotEmpty) const SizedBox(width: 8), ...courseChips])
           : Column(

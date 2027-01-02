@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/screens/bar_note.dart';
 import 'package:pos_app/screens/contests_screen.dart';
+import 'package:pos_app/screens/not_read.dart';
+import 'package:pos_app/screens/one_line.dart';
 import 'package:pos_app/screens/print_log_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
@@ -72,6 +74,7 @@ Future<(Hub, LiveHub, PosApi)> pumpLiveContests(WidgetTester tester, {String? to
   api.live.start();
   await tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) => HubLink(api: api, child: child!), // (as it stands around the whole app)
       home: ContestsScreen(
         api: api,
         device: 't1',
@@ -144,6 +147,23 @@ void main() {
       expect(firstOf('Refused at 19:05 for 4.50'), 'Refused at 19:05 for 4.50');
     });
 
+    test('every trouble has shorter words for a narrow bar, the longest first', () {
+      expect(brieferOf(hubAway), ['The hub is not answering', 'No hub answers', 'No hub']);
+      expect(brieferOf(awayWords), brieferOf(hubAway));
+      expect(brieferOf(hubFailed), ['Something went wrong on the hub', 'The hub failed', 'Not read']);
+      expect(brieferOf("The manager's hour here is over: go back and open Location again."), [
+        "The manager's hour here is over",
+        "The PIN's hour is over",
+        'Sign in',
+      ]);
+      expect(brieferOf('The hour of this PIN is over.').skip(1), ["The PIN's hour is over", 'Sign in']);
+      expect(brieferOf('This hub is older than the sales report. Update the hub to see it here.'), [
+        'This hub is older than the sales report',
+        'This hub is older',
+        'Old hub',
+      ]);
+    });
+
     test('that no hub answers is said as every list says it; a refusal in its own words', () {
       final away = failedTitle('Print log', hubAway, noteKey: const ValueKey('n'));
       expect(away.note, awayWords);
@@ -151,11 +171,11 @@ void main() {
       expect(away.noteKey, const ValueKey('n'));
       final refused = failedTitle('Print log', 'Only a manager reads the print log. Ask one.');
       expect(refused.note, 'Only a manager reads the print log. Ask one.');
-      expect(refused.briefer, ['Only a manager reads the print log']);
+      expect(refused.briefer, ['Only a manager reads the print log', 'May be behind', 'Not read']);
       final fine = failedTitle('Print log', null);
       expect(fine.note, isNull);
       expect(fine.briefer, isEmpty);
-      expect((fine.title as Text).data, 'Print log');
+      expect((fine.title as OneLine).words, 'Print log');
     });
   });
 
@@ -251,7 +271,10 @@ void main() {
       await notes.pumpLog(tester, t);
       expect(note(tester, 'log-error'), isNull, reason: 'the middle of the screen says it: the bar has nothing to add');
       expect(barColor(tester), isNull);
-      expect(tester.widget<Text>(key('log-error')).data, 'The hub is not answering');
+      expect(
+        tester.widget<Text>(key('log-error')).data,
+        "The manager's log could not be read. The hub is not answering.",
+      );
       // asked again: the reading mark stands where the words were until the hub answers
       slow.hold();
       await tester.tap(find.text('Try again'));
@@ -303,22 +326,17 @@ void main() {
 
       // the hub is back and slow: the screen asks it, and it has not said anything yet
       hub.down = false;
-      unawaited(api.myContests('s2').then<void>((_) {}, onError: (Object _) {}));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
-      live.hello();
-      await tester.pump();
-      final asked = hub.requests.length;
       contestsHeld = Completer<void>();
-      live.changed(orders: ['o1']);
+      final asked = hub.contestAsks.length;
+      unawaited(api.health().then<void>((_) {}, onError: (Object _) {}));
       await tester.pump();
-      await tester.pump(const Duration(seconds: 11));
+      await tester.pump(const Duration(milliseconds: 1900));
       expect(note(tester, 'contests-error'), awayBriefer.first);
       expect(barColor(tester), troubleColor(tester));
       contestsHeld!.complete();
       contestsHeld = null;
       await tester.pumpAndSettle();
-      expect(hub.requests.length, greaterThan(asked));
+      expect(hub.contestAsks.length, asked + 1);
       expect(note(tester, 'contests-error'), isNull);
       expect(barColor(tester), isNull);
 
@@ -351,6 +369,39 @@ void main() {
       api.dispose();
       await tester.pump();
     });
+  });
+
+  group('a reading of the contests that is lost on its way, with the hub there', () {
+    // Nothing tells of it again: the boards stood as they were until something else was rung in.
+    for (final (who, token, path) in [
+      ('what everybody sees', null, '/contests'),
+      ("a manager's list", 'tok-admin', '/settings/contests'),
+      ('the board of one contest', 'tok-admin', '/reports/contests/mai-tai-month'),
+    ]) {
+      testWidgets('is asked for again two seconds later: $who', (tester) async {
+        final (hub, live, api) = await pumpLiveContests(tester, token: token);
+        hub.contestBoards['mai-tai-month'] = [
+          Hub.contestRow('s1', 'Amy', 1, count: 25, amount: '300.00'),
+          Hub.contestRow('s2', 'Ben', 2, count: 18, amount: '216.00', role: 'bartender'),
+        ];
+        live.cut.add(path);
+        live.changed(orders: ['o1']);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(live.cut, isEmpty, reason: 'it was read, and the answer lost');
+        expect(find.textContaining('25'), findsNothing);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('25'), findsWidgets);
+        expect(note(tester, 'contests-error'), isNull);
+
+        await stop(tester);
+        live.close();
+        api.dispose();
+        await tester.pump();
+      });
+    }
   });
 
   group('The print log', () {
@@ -402,7 +453,7 @@ void main() {
       final before = places(tester, 'Print log', stays);
       slow.refuse = (_) => turnedAway(401, 'Not now');
       await readAgain(tester);
-      expect(note(tester, 'log-behind'), startsWith('The manager sign-in has run out'));
+      expect(note(tester, 'log-behind'), startsWith("The manager's hour here is over"));
       expect(barColor(tester), troubleColor(tester));
       expect(places(tester, 'Print log', stays), before);
       await stop(tester);
@@ -432,7 +483,7 @@ void main() {
       // what a hub refuses: the edge of a box has room for what is wrong, not for what to do about it
       slow.refuse = (_) => turnedAway(401, 'Not now');
       await readAgain(tester);
-      expect(tester.widget<TextField>(key('log-search-box')).decoration!.labelText, 'The manager sign-in has run out');
+      expect(tester.widget<TextField>(key('log-search-box')).decoration!.labelText, "The manager's hour here is over");
       expect(tester.getRect(key('log-search-box')), box);
       expect(tester.getRect(key('print:t5')), first);
       await stop(tester);

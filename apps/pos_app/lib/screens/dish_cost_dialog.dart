@@ -49,7 +49,6 @@ class DishCostDialog extends DishSizesBox {
   static const reading = DishSizesBox.reading;
   static const gone = DishSizesBox.gone;
   static const olderHub = 'Update the hub first: it keeps no cost for a dish yet.';
-  static const noHub = DishSizesBox.noHub;
 
   @override
   State<DishCostDialog> createState() => _DishCostDialogState();

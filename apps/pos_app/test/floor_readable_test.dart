@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +9,13 @@ import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/settings.dart';
 
 import 'booked_tables_test.dart' show markSays;
+import 'every_look.dart' as every show phone;
+import 'every_look.dart' show draw, scenes, tabletSide;
 import 'floor_guests_test.dart' show key, lindaAtA7, named, pumpMap, starred;
 import 'floor_test.dart' show floorJson;
 import 'hub.dart';
+import 'look_leftovers_test.dart' show whole;
+import 'pin_no_hub_test.dart' show deviceLetters;
 import 'table_moves_test.dart' show floorThatMoves, seated;
 import 'table_servers_test.dart' show serverTag;
 import 'table_tags_test.dart' show seven;
@@ -32,7 +37,7 @@ Finder look(String table) => key('table-look:$table');
 /// the letters in points.
 List<(String, String, double)> written(WidgetTester tester) => [
   for (final table in tableIds)
-    for (final text in tester.widgetList<Text>(find.descendant(of: look(table), matching: find.byType(Text))))
+    for (final text in tester.widgetList<Text>(find.descendant(of: look(table), matching: find.bySubtype<Text>())))
       (table, text.data ?? '', text.style?.fontSize ?? 0),
 ];
 
@@ -68,6 +73,8 @@ void busy(Hub hub) => hub
   ..bookings = [Hub.booking('b2', 'Chen', 4, time: '19:30', table: 'A8', atMs: seven + 30 * 60000)];
 
 void main() {
+  setUpAll(deviceLetters);
+
   testWidgets('no word on the map is written too small to read: on a phone, a tablet and a Mac, the whole floor '
       'and a room', (tester) async {
     for (final view in [phone, tablet, mac]) {
@@ -94,7 +101,7 @@ void main() {
     expect(serverTag('B5'), findsNothing);
     // A8 is free and booked: no room for the time, so it wears the mark of a booking on its edge
     expect(says(tester, 'A8'), ['A8']);
-    expect(markSays(tester, 'A8'), 'booked for 19:30, Chen, party of 4');
+    expect(markSays(tester, 'A8'), 'booked for 7:30 PM, Chen, party of 4');
 
     // A tap on the room's frame on the map opens the room, as a tap on its name above the map does.
     await tester.tapAt(tester.getRect(key('room:AB')).topLeft + const Offset(36, 11)); // on the room's name
@@ -104,7 +111,7 @@ void main() {
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Main dining')).selected, isTrue);
     // whose table, how many and for how long, and what it has run up
     expect(says(tester, 'B5'), ['B5', 'Ben', '2p 0m', '\$10.70']);
-    expect(markSays(tester, 'A8'), '19:30');
+    expect(markSays(tester, 'A8'), '7:30');
     expect(tester.takeException(), isNull);
 
     // And back: every room is on the map again.
@@ -202,10 +209,134 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('on a phone held on its side the map has what the words under it took, and no table stands under Tab and '
+      'To go', (tester) async {
+    final floor = scenes.firstWhere((scene) => scene.name == 'the floor');
+    for (final size in const [Size(844, 390), Size(750, 369), Size(740, 360), Size(667, 375), Size(568, 320)]) {
+      for (final type in [1.0, 1.3]) {
+        final faults = await draw(
+          tester,
+          floor,
+          PosTheme.light(),
+          (name: 'a phone on its side', size: size, type: type),
+          drawn: () async {
+            final buttons = tester.getRect(key('new-tab')).expandToInclude(tester.getRect(key('to-go')));
+            for (final table in tableIds) {
+              expect(tester.getRect(look(table)).overlaps(buttons), isFalse, reason: '$table on $size, type $type');
+            }
+            expect(buttons.bottom, size.height - 16, reason: 'the map reaches the foot of the screen, $size');
+            expect(find.text('Course held'), findsNothing, reason: '$size');
+          },
+        );
+        expect(faults, isEmpty);
+      }
+    }
+    // (a phone held upright and a tablet have the room to say what the colours mean)
+    for (final look in const [every.phone, tabletSide]) {
+      final faults = await draw(
+        tester,
+        floor,
+        PosTheme.light(),
+        look,
+        drawn: () async => expect(find.text('Course held'), findsOneWidget, reason: look.name),
+      );
+      expect(faults, isEmpty);
+    }
+  });
+
+  testWidgets('a table too small for its name as it is written has it as large as the table allows', (tester) async {
+    /// How large the letters of [table]'s name are drawn, in points of the screen.
+    double drawn(String table) {
+      final name = find.descendant(of: look(table), matching: find.text(table));
+      final box = tester.renderObject<RenderBox>(name);
+      final across = box.localToGlobal(const Offset(100, 0)) - box.localToGlobal(Offset.zero);
+      return tester.widget<Text>(name).style!.fontSize! * across.distance / 100;
+    }
+
+    final floor = scenes.firstWhere((scene) => scene.name == 'the floor');
+    final small = <String>[];
+    for (final (size, least) in const [
+      (Size(390, 844), 11.5),
+      (Size(320, 568), 11.5),
+      (Size(844, 390), 11.5),
+      (Size(740, 360), 11.5),
+      // (the smallest phone there is, held on its side)
+      (Size(568, 320), 7.0),
+    ]) {
+      final faults = await draw(
+        tester,
+        floor,
+        PosTheme.light(),
+        (name: 'a phone', size: size, type: 1.0),
+        drawn: () async => small.addAll([
+          for (final table in tableIds)
+            if (drawn(table) < least - 0.01) '$table on $size: ${drawn(table).toStringAsFixed(1)}, not $least',
+        ]),
+      );
+      expect(faults, isEmpty);
+    }
+    expect(small, isEmpty);
+  });
+
+  testWidgets('no table stands on the name of a room, and the name is whole', (tester) async {
+    /// The upright frame that holds what [finder] finds as it stands, turned.
+    Rect frameOf(Finder finder) {
+      final box = tester.renderObject<RenderBox>(finder);
+      final corners = [
+        for (final corner in [
+          Offset.zero,
+          box.size.topRight(Offset.zero),
+          box.size.bottomLeft(Offset.zero),
+          box.size.bottomRight(Offset.zero),
+        ])
+          box.localToGlobal(corner),
+      ];
+      return Rect.fromPoints(corners.first, corners.last).expandToInclude(Rect.fromPoints(corners[1], corners[2]));
+    }
+
+    final floor = scenes.firstWhere((scene) => scene.name == 'the floor');
+    final covered = <String>[], cut = <String>[], elsewhere = <String>[];
+    for (final size in const [
+      Size(390, 844),
+      Size(844, 390),
+      Size(750, 369),
+      Size(740, 360),
+      Size(667, 375),
+      Size(568, 320),
+      Size(1180, 820),
+    ]) {
+      final faults = await draw(
+        tester,
+        floor,
+        PosTheme.light(),
+        (name: 'a phone', size: size, type: 1.0),
+        drawn: () async {
+          for (final room in ['D', 'AB', 'JK']) {
+            final words = find.descendant(of: key('room:$room'), matching: find.byType(RichText)).first;
+            final name = frameOf(words), frame = tester.getRect(key('room:$room'));
+            covered.addAll([
+              for (final table in tableIds)
+                if (frameOf(look(table)).deflate(1).overlaps(name)) '$table on the name of $room, $size',
+            ]);
+            // (the smallest phone there is, held on its side, has not the room for the longest)
+            if (size.width > 600 && !whole(tester.renderObject<RenderParagraph>(words))) cut.add('$room, $size');
+            // where no table keeps it from there it stands at the upper left, as the eye looks for it
+            if (size.height > size.width || size.width > 1000) {
+              final from = name.topLeft - frame.topLeft;
+              if ((from - const Offset(11, 6)).distance > 2) elsewhere.add('$room, $size: $from');
+            }
+          }
+        },
+      );
+      expect(faults, isEmpty);
+    }
+    expect(covered, isEmpty);
+    expect(cut, isEmpty);
+    expect(elsewhere, isEmpty);
+  });
+
   testWidgets('no table stands under the buttons a screen floats over the map\'s corner', (tester) async {
-    // A phone on its side: the floor reaches the bottom of the map, where the orders screen has Tab and To go.
-    const view = Size(580, 430);
-    Future<List<Rect>> tables({required bool buttons}) async {
+    Future<List<Rect>> tables(Size view, {required bool buttons}) async {
       final hub = Hub()
         ..clockNow = seven
         ..floor = floorThatMoves()
@@ -241,17 +372,21 @@ void main() {
       return [for (final table in tableIds) tester.getRect(look(table))];
     }
 
-    final clear = await tables(buttons: true);
-    final under = tester.getRect(key('buttons'));
-    expect(clear.where((table) => table.overlaps(under)), isEmpty);
-    for (final table in clear) {
-      expect(table.left >= 0 && table.top >= 0 && table.right <= view.width, isTrue);
+    // A phone on its side, and the app in half of a phone's screen: the floor reaches the bottom of the map, where the
+    // orders screen has Tab and To go. The first has the room beside them, the second above them.
+    for (final view in const [Size(580, 430), Size(390, 420)]) {
+      final clear = await tables(view, buttons: true);
+      final under = tester.getRect(key('buttons'));
+      expect(clear.where((table) => table.overlaps(under)), isEmpty, reason: '$view');
+      for (final table in clear) {
+        expect(table.left >= 0 && table.top >= 0 && table.right <= view.width, isTrue, reason: '$view');
+      }
+      expect(tester.takeException(), isNull);
+      await stop(tester);
+      // (and on a screen with no buttons the map has that corner too: a table stands there)
+      final all = await tables(view, buttons: false);
+      expect(all.where((table) => table.overlaps(under)), isNotEmpty, reason: '$view');
+      await stop(tester);
     }
-    expect(tester.takeException(), isNull);
-    await stop(tester);
-    // (and on a screen with no buttons the map has that corner too: a table stands there)
-    final all = await tables(buttons: false);
-    expect(all.where((table) => table.overlaps(under)), isNotEmpty);
-    await stop(tester);
   });
 }

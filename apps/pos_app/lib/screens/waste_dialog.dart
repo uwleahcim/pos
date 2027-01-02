@@ -7,6 +7,7 @@ import '../made_once.dart';
 import '../menu.dart';
 import '../menu_search.dart';
 import '../waste.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// One size of one dish, as the search offers it.
@@ -152,9 +153,8 @@ class _WasteDialogState extends State<WasteDialog> {
       setState(() {
         _busy = false;
         _message = switch (err.status) {
-          null => 'The hub is not answering, so this was not written down. Try again.',
           404 when err.word != Refusal.unknownStaff => 'This hub is older than the waste log.',
-          _ => err.detail?['message'] as String? ?? err.message,
+          _ => notDone(err, 'this was not written down'),
         };
       });
     }
@@ -171,9 +171,8 @@ class _WasteDialogState extends State<WasteDialog> {
     final typedOnly = picked == null && _what.text.trim().isNotEmpty && found.isEmpty;
     return AlertDialog(
       title: const Text('Log waste'),
-      insetPadding: boxInset(context, vertical: 12), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 4, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(

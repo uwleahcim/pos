@@ -100,12 +100,24 @@ export function isoDay(date) {
  * keeps what the network said ("[Errno 111] Connection refused"), which tells a manager nothing. */
 export function printerTrouble(error) {
   const said = String(error || '').toLowerCase();
-  if (said.includes('timed out')) return 'the printer did not answer';
+  if (said.includes('timed out') || said.includes('timeout')) return 'the printer did not answer';
   if (said.includes('refused')) return 'the printer refused the connection';
   if (said.includes('no route') || said.includes('unreachable')) return 'the printer cannot be reached on the network';
   if (said.includes('reset') || said.includes('broken pipe')) return 'the printer hung up part way';
   if (said.includes('name or service') || said.includes('getaddrinfo')) return 'the printer’s address is not known';
+  if (said.includes('not a printer address')) return 'what is set as the printer’s address is not one';
   return String(error || '');
+}
+
+/** How a line of the 86 board stands, in the words of the app's own list (`BoardRow.said`,
+ * apps/pos_app/lib/eighty_six.dart): "Out today", "Stays out · in Rice, Lunch Rice" (a choice, and the groups
+ * it is out in), "3 of 12 left". */
+export function boardSays(item) {
+  if (item.status === 'available') return `${item.left} of ${item.total} left`;
+  const back = item.until ? 'Out today' : 'Stays out';
+  const sold = item.total ? `all ${item.total} sold` : '';
+  const where = item.groups?.length ? `in ${item.groups.join(', ')}` : '';
+  return [back, sold, where].filter(Boolean).join(' · ');
 }
 
 /** "13.6%" */

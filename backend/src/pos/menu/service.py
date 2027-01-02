@@ -14,7 +14,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -23,13 +23,14 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
-from . import ahead, kitchen_names, price_changes, put_back
+from . import ahead, history, kitchen_names, price_changes, put_back
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .kitchen_names import ALONE, WAYS, alone
 from .priced import KINDS, Priced
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import KitchenLine, ResolvedLine, ResolvedModifier
+from .why_not import called
 
 if TYPE_CHECKING:
     from .store import MenuStore
@@ -40,6 +41,8 @@ log = logging.getLogger(__name__)
 def _plain(value: Any) -> Any:
     if isinstance(value, Decimal):
         return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
@@ -211,7 +214,8 @@ class MenuService:
         self.revision = 0
         self._checked = 0.0
         # Called when what the menu sells changed here: a save, a save picked up from elsewhere, the 86
-        # board. The API tells the screens through it (`pos.api.feed`).
+        # board, a night that ended what was marked for it. The API tells the screens through it
+        # (`pos.api.feed`).
         self.on_change: Callable[[], object] | None = None
         self._changes = 0  # counts them: an answer kept from before a change is not given again
         self._kept: OrderedDict[tuple[str, str], tuple[MenuEngine, int, datetime, list[dict[str, Any]]]]
@@ -228,6 +232,7 @@ class MenuService:
         self._refreshing = threading.Lock()  # one look at the database for news at a time
         self._still = False  # True on the copy an answer is worked out from (`_of_one_menu`)
         self._board = ""  # the 86 board's mark as this hub last read it (`MenuStore.marks`)
+        self._looked = self._now()  # when the board was last looked over for what has ended since (`_ended`)
         self._ahead = ahead.InMemory()  # the prices kept for a day, on a hub with no database to keep them
         self._ahead_after = 0.0  # no look for prices to start before this (`time.monotonic`): the last one failed
         if store is not None:
@@ -256,7 +261,10 @@ class MenuService:
         either was news to this hub.
 
         Each look begins with the prices kept for a day (`pos.menu.ahead`): where that day has come, they are
-        put on the menu first, and the look then finds the menu moved like after any save."""
+        put on the menu first, and the look then finds the menu moved like after any save. And where the night
+        ended since the last look, with something marked for it, the screens are told (`_ended`)."""
+        if self._ended():
+            self._changed()
         if self.store is None:
             return self._start_ahead()
         now = time.monotonic()
@@ -287,6 +295,14 @@ class MenuService:
         self._changed()
         return True
 
+    def _ended(self) -> bool:
+        """Whether something on the 86 board ended by itself since the last look: the night is over, and what
+        was out for tonight is on sale again. Nobody wrote anything, so nothing in the database says so; but a
+        screen that is never switched off keeps what it read of a dish until it hears that the menu changed,
+        and would have last night's brown rice sold out all day."""
+        before, self._looked = self._looked, self._now()
+        return any(s.until and before < s.until <= self._looked for s in self.engine.availability.values())
+
     def _changed(self) -> None:
         self._changes += 1
         if self.on_change is not None:
@@ -300,21 +316,27 @@ class MenuService:
         reason: str | None = None,
         by: str | None = None,
         remaining: int | None = None,
+        tonight: bool = False,
+        also: Iterable[str] = (),
     ) -> None:
-        """86 a size or an option, or bring it back; stored, so a restart keeps the board. `available` with
-        `remaining` puts a number left on a dish instead: it goes down as the dish sells (`take`), the dish
-        is sold out at zero, and the count is gone when the night is over (`localtime.night_end`), so
-        yesterday's number is never on today's menu."""
+        """86 a size or an option, or bring it back; stored, so a restart keeps the board. What is sold out
+        stays so until somebody brings it back; with `tonight`, until the night is over
+        (`localtime.night_end`), and then it is on sale again by itself. `available` with `remaining` puts a
+        number left on a dish instead: it goes down as the dish sells (`take`), the dish is sold out at zero,
+        and the count is gone when the night is over too, so yesterday's number is never on today's menu.
+
+        `also` are marked the same at the same moment (the other sizes of the dish, the same rice in another
+        group): all of them or, where the database would not take one, none. The screens are told once."""
         counted = status == "available" and remaining is not None
-        until = localtime.night_end(self._now()) if counted else None
+        until = localtime.night_end(self._now()) if counted or (tonight and status != "available") else None
         with self._counting:
             engine = self.engine
-            state = engine.availability_for(target_id, status, until, reason, by, remaining)
+            states = {t: engine.availability_for(t, status, until, reason, by, remaining) for t in (target_id, *also)}
             if self.store is not None:
                 # Written down first. An 86 the database would not take (a standby, a database that went
                 # away) is told to the screen as failed, and must not be on this hub's board either.
-                self.store.set_availability(state, target_id)
-            engine.put_availability(target_id, state)
+                self.store.set_availabilities(states)
+            engine.put_all(states)
         self._changed()
 
     # --- the numbers left ----------------------------------------------------------------------
@@ -359,15 +381,22 @@ class MenuService:
     @_of_one_menu
     def target_name(self, target: str) -> str:
         """What an 86'd size or option is called on a screen: the dish, with its size where it has several."""
-        loc = self.defs.localizer
-        variant = self.defs.variants.get(target)
-        if variant is not None:
-            name = loc.text(self.defs.items[variant.item].names, "en")
-            if len(self.defs.variants_of(variant.item)) > 1:
-                name += f" ({loc.text(variant.names, 'en')})"
-            return name
-        option = self.defs.options.get(target)
-        return loc.text(self.defs.option_names(option), "en") if option else target
+        return called(self.defs, target)
+
+    def history(self, saves: int = 30, before: int | None = None) -> dict[str, Any]:
+        """The last `saves` saves of the menu in words, newest first, or the ones before the save numbered
+        `before` (`pos.menu.history.told`), and whether there are older ones. None on a hub that keeps its menu in
+        no database: nothing logs its saves."""
+        if self.store is None:
+            return {"saves": [], "older": False}
+        rows, called = self.store.history(saves + 1, before)  # (one more, to know of an older one)
+        return history.told(rows, called, saves, localizer=self.defs.localizer, **self._starts())
+
+    def _starts(self) -> dict[str, Any]:
+        """What the saves that were prices kept for a day say of themselves (`pos.menu.price_changes.headed`)."""
+        assert self.store is not None
+        kept, changed = self.store.ahead_starts(), self.store.ahead_changed()
+        return {"ahead": kept, "changed": changed, "back": self.store.ahead_backs(), "named": self.store.ahead_names()}
 
     def price_changes(self, saves: int = 20) -> list[dict[str, Any]]:
         """The last `saves` saves that changed a price, newest first, each with every price it changed,
@@ -387,12 +416,9 @@ class MenuService:
         return price_changes.saves(
             self.store.price_rows(saves),
             defs,
-            ahead=self.store.ahead_starts(),
-            changed=self.store.ahead_changed(),
-            back=self.store.ahead_backs(),
-            named=self.store.ahead_names(),
             ends=self.store.ahead_ends(),
             stands=lambda row: put_back.line(row, menu),
+            **self._starts(),
         )
 
     def price_changes_read(self, saves: int = 20) -> dict[str, Any]:
@@ -886,7 +912,8 @@ class MenuService:
 
     def _needs_choice(self, entry: ResolvedEntry) -> bool:
         """Whether a tap on this dish has to ask something before it can go on the check: a size, a
-        required group with no default, or its price. The tile shows its customize mark only then."""
+        required group with no default (or whose default is sold out: the white rice the dish comes with),
+        or its price. The tile shows its customize mark only then."""
         if self.defs.items[entry.item].asks_price:
             return True
         if len([v for v in entry.variants if v.status == "available"]) > 1:
@@ -896,7 +923,11 @@ class MenuService:
             if min_select <= 0:
                 continue
             hidden = set(overrides.get("hidden", ()))
-            options = [o for o in self.defs.options_of(group.code) if o.active and o.code not in hidden]
+            options = [
+                o
+                for o in self.defs.options_of(group.code)
+                if o.active and o.code not in hidden and self.engine.choice_status(o) == "available"
+            ]
             default = overrides.get("default")
             # the engine fills in one default per group (`_apply_group`), so one default answers a group of one
             has_default = any(o.code == default for o in options) if default else any(o.is_default for o in options)
@@ -960,27 +991,13 @@ class MenuService:
 
     @_of_one_menu
     def eighty_sixed(self) -> list[dict[str, Any]]:
-        """The 86 board: what cannot be sold now, and every dish with a number left (`left` of the `total`
-        typed, and when the count clears), still `available` while any is left. What is out comes first,
-        then the counted dishes, the fewest left first."""
-        out = []
-        for target, state in sorted(self.engine.availability.items()):
-            status = self.engine.status_of(target)
-            count = self.engine.count_of(target)
-            if status == "available" and count is None:
-                continue
-            row: dict[str, Any] = {
-                "target_id": target,
-                "name": self.target_name(target),
-                "status": status,
-                "by": state.set_by,
-            }
-            if count is not None:
-                row["left"] = count.remaining
-                row["total"] = count.total
-                row["until"] = count.until.isoformat() if count.until is not None else None
-            out.append(row)
-        return sorted(out, key=lambda r: (r["status"] == "available", r.get("left", 0), r["name"], r["target_id"]))
+        """The 86 board (`Board.board_rows`): what is out first, then the fewest left."""
+        return self.engine.board_rows()
+
+    @_of_one_menu
+    def word_choices(self, locale: str = "en") -> list[dict[str, Any]]:
+        """Every choice that is only a word, as the 86 board has it (`Board.word_choices`)."""
+        return self.engine.word_choices(locale)
 
     # --- pricing -------------------------------------------------------------------------------
 

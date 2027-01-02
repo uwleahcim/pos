@@ -4,6 +4,7 @@ import 'package:pos_app/menu.dart';
 import 'package:pos_app/pricing.dart';
 import 'package:pos_app/screens/lot_comp_dialog.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 
 import 'comp_test.dart' as comps show rules;
@@ -314,7 +315,7 @@ void main() {
 
   testWidgets('the two places fit a phone, and the one under the finger is filled in', (tester) async {
     await pumpOrder(tester, size: const Size(390, 844));
-    await tester.tap(find.textContaining('Check')); // a phone shows the check and the menu as two tabs
+    await tester.tap(theCheckTab);
     await tester.pumpAndSettle();
     final (gesture, from) = await pickUp(tester, 'Egg roll', ['Peking Duck', 'Hot tea', 'Fried rice']);
     expect(tester.takeException(), isNull);
@@ -323,13 +324,13 @@ void main() {
     final scheme = Theme.of(tester.element(target('comp'))).colorScheme;
     final idle = fill('comp');
     expect(fill('void'), scheme.errorContainer);
-    expect(idle, isNot(scheme.tertiary));
+    expect(idle, PosColors.light.fired);
     await moveTo(tester, gesture, from, tester.getCenter(target('void')));
     await tester.pump(const Duration(milliseconds: 120));
     expect((fill('comp'), fill('void')), (idle, scheme.error));
     await moveTo(tester, gesture, tester.getCenter(target('void')), tester.getCenter(target('comp')));
     await tester.pump(const Duration(milliseconds: 120));
-    expect((fill('comp'), fill('void')), (scheme.tertiary, scheme.errorContainer));
+    expect((fill('comp'), fill('void')), (PosColors.light.firedText, scheme.errorContainer));
     expect(tester.takeException(), isNull);
     // back up onto the check and let go: a move, not a comp
     await moveTo(tester, gesture, tester.getCenter(target('comp')), from);

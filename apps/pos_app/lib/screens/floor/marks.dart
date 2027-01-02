@@ -67,7 +67,7 @@ class _HoldMark extends StatelessWidget {
     final plain = !hold.isHere && level == TimerLevel.ok;
     final (fill, text) = plain ? (null, ink) : holdColors(context, here: hold.isHere, level: level);
     final inWords =
-        'booked for ${hold.time}, ${hold.label}'
+        'booked for ${hold.clock}, ${hold.label}'
         '${hold.isHere
             ? ', the party is here'
             : level == TimerLevel.late
@@ -96,7 +96,7 @@ class _HoldMark extends StatelessWidget {
               if (!brief) ...[
                 SizedBox(width: size * 0.18),
                 Text(
-                  '${hold.isHere ? 'here' : hold.time}${more > 0 ? ' +$more' : ''}',
+                  '${hold.isHere ? 'here' : hold.clockBrief}${more > 0 ? ' +$more' : ''}',
                   semanticsLabel: inWords,
                   style: TextStyle(
                     fontSize: size,

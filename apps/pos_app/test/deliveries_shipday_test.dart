@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/deliveries_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 
 import 'catering_test.dart' show dataOf, kinds, said, tapKey;
 import 'delivery_board_test.dart' show ms, reyes, takenOut, zhang;
@@ -115,7 +116,7 @@ void main() {
         orders: [bag('w1', 11)],
         picture: stands([Hub.shipdayOrder(7001, '1270166229', check: Hub.shipdayCheck('w1', 11))]),
       );
-      final name = tester.getTopLeft(find.descendant(of: key('waiting-w1'), matching: find.byType(Text)).first).dx;
+      final name = tester.getTopLeft(find.descendant(of: key('waiting-w1'), matching: find.bySubtype<Text>()).first).dx;
       expect(name - tester.getRect(key('waiting-w1')).left, 12);
       expect(tester.getTopLeft(key('shipday-progress-7001')).dx, name);
       expect(tester.getTopLeft(key('shipday-give-7001')).dx, name);
@@ -215,7 +216,7 @@ void main() {
         picture: stands([Hub.shipdayOrder(7001, '1270166229', check: Hub.shipdayCheck('w1', 11))]),
       );
       // (a tap on the card's words: on a phone the middle of this card is one of its Shipday buttons)
-      await tester.tap(find.descendant(of: key('waiting-w1'), matching: find.byType(Text)).first);
+      await tester.tap(find.descendant(of: key('waiting-w1'), matching: find.bySubtype<Text>()).first);
       await tester.pumpAndSettle();
       await tapKey(tester, 'deliveries-send');
       await tapKey(tester, 'driver:d1');
@@ -274,6 +275,14 @@ void main() {
       expect(heading(tester, 'deliveries-given'), 'With a Shipday driver · 1');
       expect(tester.getTopLeft(key('shipday-order-7004')).dy, lessThan(tester.getTopLeft(key('deliveries-out')).dy));
       expect(on('shipday-order-7004', 'shipday-nocheck-7004'), findsOneWidget);
+      // and its driver has not taken it yet: the state is in amber
+      final fills = [
+        for (final box in tester.widgetList<Container>(
+          find.descendant(of: key('shipday-order-7004'), matching: find.byType(Container)),
+        ))
+          if (box.decoration case BoxDecoration(:final color?)) color,
+      ];
+      expect(fills, contains(PosColors.light.waiting));
       await stop(tester);
     });
 
@@ -431,8 +440,8 @@ void main() {
       expect(kinds(t.hub, 't1'), ['set_field', 'close']);
       expect(
         said(tester, 'shipday-said-words'),
-        'The check is closed as delivered. The delivery in Shipday is not: The hub did not answer. Look at the '
-        'list before trying again: it may have been done.',
+        'The check is closed as delivered. The delivery in Shipday may not be: Something went wrong on '
+        'the hub. It may have been done: look before trying again.',
       );
       expect(tester.takeException(), isNull);
       await stop(tester);

@@ -63,9 +63,9 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
     final String? dineInAmount = isTakeout
         ? null
         : (order.due != null && cents(order.due!) > 0)
-        ? '\$${order.due}'
+        ? dollars(order.due!)
         : subtotalCents > 0
-        ? '\$${money(subtotalCents)}'
+        ? dollars(money(subtotalCents))
         : null;
     return PressableScale(
       // Its own check's, wherever it stands in the list: the screen it opened goes back into this row, and
@@ -154,11 +154,11 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
                   ),
                 ),
               ),
-            Text(
+            UnbrokenText(
               [
                 // Looked for, a check says when it was opened and whose it is.
-                if (finding && order.openedMs != null) _opened(order.openedMs!, now),
-                '$items items',
+                if (finding && order.openedMs != null) capital(whenGone(order.openedMs!, now)),
+                itemWords(items),
                 order.status,
                 if (order.isFired) 'fired',
                 // a time the customer named says its day too, when that is not today
@@ -285,13 +285,6 @@ Widget _marked(Widget number, Order order, ColorScheme scheme) {
       ),
     ],
   );
-}
-
-/// When a check was opened, for the list a check is looked for in: the time, and the day before it when
-/// that is not today ("19:42", "yesterday 19:42", "14 Nov 19:42").
-String _opened(int ms, DateTime now) {
-  final day = dayLabel(ms, now);
-  return day == 'today' ? clockTime(ms) : '$day ${clockTime(ms)}';
 }
 
 /// Whose table a check is, for its row in the list: the name the check carries (a tab that sat down) and

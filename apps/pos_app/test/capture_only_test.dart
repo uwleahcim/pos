@@ -179,6 +179,16 @@ void main() {
     expect(cache.menuAt, isNotNull);
   });
 
+  test('a saved dish that this app can make nothing of counts as none, and it is the hub that is missing', () async {
+    final (backends, api, _, cache) = await harness();
+    await cache.putText('item:GTC|dinner:87:en', '{"item": "GTC"}'); // (its sizes and choices are not in it)
+    backends.down.add('http://hub:8000');
+    await expectLater(
+      api.item('GTC', entryId: 'dinner:87'),
+      throwsA(isA<ApiException>().having((err) => err.away, 'no hub answers', isTrue)),
+    );
+  });
+
   test('operations stamped while capturing only carry the offline flag, the rest do not', () async {
     final (backends, api, outbox, _) = await harness();
     await api.menus();
@@ -232,7 +242,7 @@ void main() {
     // 24.95 + 1.00 brown rice + 0.50 sauce; the shrimp marked "no" costs nothing, as on the hub
     expect((priced.unitPrice, priced.estimated, priced.ok), ('26.45', true, true));
     final missing = localPrice('GTC', gtc.variants, gtc, LineRequest(variantId: 'GTC:pint'));
-    expect(missing.problems, ['Choose ${gtc.groups[1].name.toLowerCase()}']);
+    expect(missing.problems, ['Choose rice']);
   });
 
   test("a check opened with no backend taxes each dish by its class, from the last check's table", () async {

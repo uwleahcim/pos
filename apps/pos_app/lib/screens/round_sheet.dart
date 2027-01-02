@@ -7,6 +7,7 @@ import '../check_order.dart' show sentWords;
 import '../rounds.dart';
 import 'bar_note.dart' show wordsWide;
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// What was picked to be had again, how many of each, and whether it goes to the bar at once ([fire]) or waits on
 /// the check like any dish just rung in.
@@ -47,7 +48,8 @@ class RoundSheet extends StatefulWidget {
   /// What time it is, for how long ago a round was sent.
   final int nowMs;
 
-  /// The sizes that are sold out, by the id a dish is rung in with: a drink of one is shown, and not had again.
+  /// The sizes and choices that are sold out, by the id each is rung in with ([soldOutOf]): a drink of one is shown,
+  /// and not had again.
   final Set<String> soldOut;
 
   @override
@@ -71,7 +73,10 @@ class _RoundSheetState extends State<RoundSheet> {
     _ => 'Add 00 and fire all 00',
   };
 
-  bool _isOut(RoundDrink drink) => widget.soldOut.contains(drink.line.request?.variantId);
+  bool _isOut(RoundDrink drink) => switch (drink.line.request) {
+    null => false,
+    final request => needsOf(request).any(widget.soldOut.contains),
+  };
 
   Iterable<RoundDrink> _offered(Round round) => round.drinks.where((drink) => !_isOut(drink));
 
@@ -154,7 +159,7 @@ class _RoundSheetState extends State<RoundSheet> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
+                    child: UnbrokenText(
                       '${sent[0].toUpperCase()}${sent.substring(1)}',
                       style: theme.textTheme.titleSmall?.copyWith(fontFeatures: PosTheme.tabular),
                     ),

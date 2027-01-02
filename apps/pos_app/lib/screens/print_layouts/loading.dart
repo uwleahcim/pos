@@ -18,12 +18,17 @@ mixin _PrintLayoutsLoading on _PrintLayoutsCore, _PrintLayoutsPreview {
       final settings = await widget.api.printLayouts();
       if (!mounted) return;
       if (settings == null) {
-        setState(() => _loadError = 'This hub is older than customizable ticket and bill layouts. Update it first.');
+        setState(
+          () => _loadError = const Unread(
+            'This hub is older than customizable ticket and bill layouts. Update it first.',
+            older: true,
+          ),
+        );
         return;
       }
       _applyLoaded(settings);
     } on ApiException catch (err) {
-      if (mounted) setState(() => _loadError = err.message);
+      if (mounted) setState(() => _loadError = unread(err, 'The layouts'));
     }
   }
 

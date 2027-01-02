@@ -266,7 +266,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// Every text inside the row with that key, in order (a line in two colours as the one line it reads as).
 List<String> row(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     text.data ?? text.textSpan?.toPlainText() ?? '',
 ];
@@ -332,13 +332,6 @@ void main() {
       expect(changeWords(40, 0), (words: 'nothing before', up: null));
       expect(changeWords(0, 40), (words: 'down 100%', up: false));
       expect(changeWords(0, 0), (words: '', up: null));
-    });
-
-    test('a table\'s time in words', () {
-      expect(
-        [minutesWords(45), minutesWords(60), minutesWords(62), minutesWords(0)],
-        ['45 min', '1 h', '1 h 2 min', '0 min'],
-      );
     });
 
     test('the days each choice asks for', () {
@@ -458,7 +451,7 @@ void main() {
     testWidgets('each hour in the order of a night, with an hour only the days before sold in', (tester) async {
       await pumpSales(tester);
       final hours = [
-        for (final key in tester.widgetList<Padding>(
+        for (final key in tester.widgetList(
           find.byWidgetPredicate(
             (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('sales-hour:'),
           ),
@@ -543,7 +536,7 @@ void main() {
       await pumpSales(tester);
       Color? moved(String key) {
         final line = tester
-            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)))
+            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()))
             .firstWhere((text) => text.textSpan != null);
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
       }
@@ -722,7 +715,7 @@ void main() {
           ..refuseSales = 422
           ..salesRefusal = 'At most 92 days at a time.',
       );
-      expect(find.text('At most 92 days at a time.'), findsOneWidget);
+      expect(find.text('The sales report could not be read. The hub said: At most 92 days at a time.'), findsOneWidget);
       // Try again asks again, and the answer takes the message away
       refused.t.hub.refuseSales = null;
       await tester.tap(find.text('Try again'));
@@ -730,7 +723,7 @@ void main() {
       expect(find.byKey(const ValueKey('sales-error')), findsNothing);
       expect(row(tester, 'sales-net')[1], r'$13,900.25');
       final down = await pumpSales(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text('The sales report could not be read. The hub is not answering.'), findsOneWidget);
       down.t.hub.down = false;
     });
 

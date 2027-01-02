@@ -5,6 +5,7 @@ import '../takeout.dart';
 import '../voids.dart' show VoidReason;
 import 'compact.dart';
 import 'menu_panel.dart' show ChoiceGrid, ChoiceTile;
+import 'one_line.dart';
 import 'theme.dart';
 
 /// Counter mode pays before the kitchen sees the order (architecture section 12, "Fast tender"): exact
@@ -194,16 +195,16 @@ class _PayDialogState extends State<PayDialog> {
   /// under the box stays where it is as the amount is typed.
   String _leaves(int? taking, int whole) {
     if (taking == null) return ' ';
-    final left = money(whole - taking);
+    final left = dollars(money(whole - taking));
     final closes = widget.unpaid != null; // asked as somebody closes it
     if (widget.checks.isEmpty) {
-      if (!closes) return taking < whole ? 'A deposit: \$$left stays due' : ' ';
-      return taking < whole ? '\$$left due: the check stays open' : 'Paid in full: the check closes';
+      if (!closes) return taking < whole ? 'A deposit: $left stays due' : ' ';
+      return taking < whole ? '$left due: the check stays open' : 'Paid in full: the check closes';
     }
     final open = closes ? ': the ${widget.whole} stays open' : '';
-    if (taking < whole) return _check == null ? '\$$left due$open' : '\$$left of it stays due$open';
+    if (taking < whole) return _check == null ? '$left due$open' : '$left of it stays due$open';
     final others = cents(widget.due) - whole;
-    if (others > 0) return '\$${money(others)} due on the others$open';
+    if (others > 0) return '${dollars(money(others))} due on the others$open';
     return closes ? 'Paid in full: the ${widget.whole} closes' : 'Paid in full';
   }
 
@@ -221,7 +222,7 @@ class _PayDialogState extends State<PayDialog> {
         ])
           ChoiceChip(
             key: ValueKey('pay-check:${check ?? 'all'}'),
-            label: Text('$name  \$$due', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+            label: OnAChip('$name  ${dollars(due)}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
             selected: _check == check,
             showCheckmark: false,
             onSelected: (_) => _pays(check),
@@ -274,15 +275,15 @@ class _PayDialogState extends State<PayDialog> {
     final taking = _taking;
     final whole = cents(_due);
     return AlertDialog(
-      insetPadding: boxInset(context, vertical: 20),
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
-      title: Text('Due \$$_due', style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular)),
+      title: Text(
+        'Due ${dollars(_due)}',
+        style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular),
+      ),
       content: SizedBox(
         // (a phone held sideways is wide and low: the reasons of "Not paid" stand side by side there)
-        width: onItsSide(context)
-            ? 600
-            : adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 440, expandedWidth: 480),
+        width: onItsSide(context) ? 600 : 480,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -323,9 +324,7 @@ class _PayDialogState extends State<PayDialog> {
                   decoration: InputDecoration(
                     labelText: 'Amount taken now',
                     prefixText: '\$ ',
-                    helperMaxLines: 2,
-                    errorMaxLines: 2,
-                    errorText: taking == null ? 'From 0.01 to $_due' : null,
+                    errorText: taking == null ? 'From \$0.01 to ${dollars(_due)}' : null,
                     helperText: _leaves(taking, whole),
                   ),
                   onChanged: _amountChanged,
@@ -377,7 +376,7 @@ class _PayDialogState extends State<PayDialog> {
                         ? ' '
                         : change == null
                         ? 'Not enough'
-                        : 'Change \$${money(change)}',
+                        : 'Change ${dollars(money(change))}',
                     key: const ValueKey('change'),
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: taking == null

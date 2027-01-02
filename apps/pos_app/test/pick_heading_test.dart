@@ -281,7 +281,7 @@ void main() {
       table('o1', {'L1': line('Pot stickers', course: '1', rank: 1, sentMs: 1764550000000)}),
       size: const Size(390, 844),
     );
-    await tester.tap(find.textContaining('Check'));
+    await tester.tap(theCheckTab);
     await tester.pumpAndSettle();
     expect(allMarked(tester), '1');
     final before = tester.getSize(header('2'));

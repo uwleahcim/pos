@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/cache.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
@@ -16,7 +17,6 @@ import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/expressive.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/middle_words.dart';
-import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/session.dart';
@@ -33,6 +33,10 @@ class Slow {
   Slow(this.on);
   bool Function(Uri url) on;
   bool Function(Uri url) away = (_) => false;
+
+  /// What becomes of a call that reaches no hub: turned away outright (nothing listens there, an outage at once),
+  /// or cut on its way, which one call alone does not make an outage of.
+  String how = 'connection refused';
   http.Response? Function(Uri url) refuse = (_) => null;
   Completer<void>? _gate;
 
@@ -44,11 +48,39 @@ class Slow {
   }
 }
 
-/// A terminal whose hub can be made slow to answer the calls [on] picks; with [clock], the time it goes by.
+/// What a device at work has of its hub's last answers, here without the files: the tax [rates] of the last check it
+/// read. A terminal made for a test has read none, so it says no total of a check that no hub gave it.
+class RatesKept implements ReadCache {
+  const RatesKept(this.rates);
+
+  final Map<String, dynamic> rates;
+
+  @override
+  Map<String, dynamic>? peek(String name) => name == 'taxes' ? rates : null;
+
+  @override
+  bool get hasMenu => false;
+
+  @override
+  Future<Map<String, dynamic>?> get(String name) async => null;
+
+  @override
+  Future<void> put(String name, Map<String, dynamic> json) async {}
+
+  @override
+  Future<void> touch(String name) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+/// A terminal whose hub can be made slow to answer the calls [on] picks; with [clock], the time it goes by, and with
+/// [cache], what it kept of earlier answers.
 Future<(Terminal, Slow)> slowTerminal(
   WidgetTester tester,
   bool Function(Uri url) on, {
   DateTime Function()? clock,
+  ReadCache? cache,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final settings = Settings(
@@ -58,14 +90,17 @@ Future<(Terminal, Slow)> slowTerminal(
   );
   final hub = Hub();
   final slow = Slow(on);
+  final client = MockClient((request) async {
+    if (slow.on(request.url)) await slow._gate?.future;
+    if (slow.away(request.url)) throw http.ClientException(slow.how, request.url);
+    return slow.refuse(request.url) ?? hub.handle(request);
+  });
   final api = PosApi(
     settings,
-    client: MockClient((request) async {
-      if (slow.on(request.url)) await slow._gate?.future;
-      if (slow.away(request.url)) throw http.ClientException('connection refused', request.url);
-      return slow.refuse(request.url) ?? hub.handle(request);
-    }),
+    client: client,
+    encrypted: (_) => client, // over https (docs/tls.md), which Settings learns of, it is the same hub
     clock: clock,
+    cache: cache,
   )..offThread = atOnce;
   final session = Session(api)..staff = const Staff(staffId: 's3', name: 'Mike', role: 'manager', method: 'pin');
   final outbox = Outbox(api, settings, store: MemoryStore());
@@ -99,29 +134,6 @@ const noOrders = 'No checks are open.';
 Finder middleOf(Finder at) => find.descendant(of: at, matching: find.byType(MiddleWords), matchRoot: true);
 
 void main() {
-  group('what a place says that could not be read', () {
-    test('no hub answered: that is all there is to say, the top bar says the rest', () {
-      expect(notRead(ApiException(hubAway), 'The menu'), 'The menu could not be read.');
-    });
-
-    test('a hub that would not give it is heard in its own words', () {
-      final refused = ApiException('restarting', status: 503);
-      expect(notRead(refused, 'The menu'), 'The menu could not be read. The hub said: restarting');
-    });
-
-    test('where the hub sent a word for the app and words for people, it is the words for people', () {
-      final refused = ApiException(
-        'stale',
-        status: 409,
-        detail: {'error': 'stale', 'message': 'The menu was saved since. Read it again.'},
-      );
-      expect(
-        notRead(refused, 'This dish'),
-        'This dish could not be read. The hub said: The menu was saved since. Read it again.',
-      );
-    });
-  });
-
   group('the list of checks as somebody signs in', () {
     final row = find.byKey(const ValueKey('order-row:o1'));
     final reading = find.byType(ExpressiveLoadingIndicator);
@@ -182,7 +194,10 @@ void main() {
       final away = find.byKey(const ValueKey('checks-away'));
       expect(find.text(noOrders), findsNothing, reason: 'with no hub answering nobody knows that');
       expect(reading, findsNothing, reason: 'the read has failed: nothing is on its way');
-      expect(tester.widget<MiddleWords>(middleOf(away)).words, 'The checks could not be read.');
+      expect(
+        tester.widget<MiddleWords>(middleOf(away)).words,
+        'The checks could not be read. The hub is not answering.',
+      );
       t.hub
         ..down = false
         ..orders.add(table('o1', {}));
@@ -352,7 +367,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(reading, findsNothing, reason: 'the mark kept turning though the read had failed');
-      expect(tester.widget<MiddleWords>(middleOf(away)).words, 'The floor could not be read.');
+      expect(
+        tester.widget<MiddleWords>(middleOf(away)).words,
+        'The floor could not be read. The hub is not answering.',
+      );
       t.hub.down = false;
       await tester.tap(find.descendant(of: away, matching: find.widgetWithText(OutlinedButton, 'Try again')));
       await tester.pumpAndSettle();
@@ -434,7 +452,10 @@ void main() {
 
     testWidgets('a menu no hub could give says so in its middle, and Try again asks', (tester) async {
       final (_, slow) = await check(tester, (slow) => slow.away = (url) => url.path == '/menu');
-      expect(tester.widget<MiddleWords>(middleOf(menuAway)).words, 'The menu could not be read.');
+      expect(
+        tester.widget<MiddleWords>(middleOf(menuAway)).words,
+        'The menu could not be read. The hub is not answering.',
+      );
       expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
       slow.away = (_) => false;
       await tester.tap(tryAgain(menuAway));
@@ -492,7 +513,10 @@ void main() {
       await tester.longPress(gtc); // the dish's own sheet: a tap opens the choices in the tray
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.widget<MiddleWords>(middleOf(dishAway)).words, 'This dish could not be read.');
+      expect(
+        tester.widget<MiddleWords>(middleOf(dishAway)).words,
+        'This dish could not be read. The hub is not answering.',
+      );
       expect(
         find.descendant(of: find.byType(AlertDialog), matching: find.byType(ExpressiveLoadingIndicator)),
         findsNothing,
@@ -558,6 +582,24 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a price this app can make nothing of is no refusal: the sheet has its own, and says so', (
+      tester,
+    ) async {
+      final (_, slow) = await check(tester, (_) {});
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Chef's Specials"));
+      await tester.pumpAndSettle();
+      // (a hub newer than this app, which says a price in a way of its own)
+      slow.refuse = (url) => url.path == '/menu/price' ? http.Response(jsonEncode({'net': 1395}), 200) : null;
+      await tester.longPress(gtc);
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expect(find.byKey(const ValueKey('price-not-read')), findsNothing, reason: 'no hub refused this price');
+      expect(find.byKey(const ValueKey('price-estimated')), findsOneWidget);
+      final add = find.widgetWithText(FilledButton, 'Add');
+      expect(tester.widget<FilledButton>(add).enabled, isTrue, reason: 'the dish goes on the check all the same');
+      await stop(tester);
+    });
+
     testWidgets('a dish on the check that could not be read to change it says so in the same words', (tester) async {
       final (t, slow) = await slowTerminal(tester, (_) => false);
       slow.away = (url) => url.path.startsWith('/menu/items/');
@@ -583,7 +625,7 @@ void main() {
       await tester.tap(find.text("General Tso's Chicken (Quart)"));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('This dish could not be read.'), findsOneWidget);
+      expect(find.text('This dish could not be read. The hub is not answering.'), findsOneWidget);
       await stop(tester);
     });
 
@@ -610,10 +652,11 @@ void main() {
       await tester.tap(tryAgain(dishAway));
       await tester.pump();
       expect(dishAway, findsNothing, reason: 'the old words stood there while the hub was asked again');
-      final kept = find.ancestor(of: find.text('This dish could not be read.'), matching: find.byType(Visibility));
+      const said = 'This dish could not be read. The hub is not answering.';
+      final kept = find.ancestor(of: find.text(said), matching: find.byType(Visibility));
       expect(tester.widget<Visibility>(kept).visible, isFalse, reason: 'they keep the room, and are not seen');
       // nor read out, nor pressed: a screen reader and a finger find the mark alone
-      expect(find.bySemanticsLabel('This dish could not be read.'), findsNothing);
+      expect(find.bySemanticsLabel(said), findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Try again').hitTestable(), findsNothing);
       expect(
         find.descendant(of: find.byType(AlertDialog), matching: find.byType(ExpressiveLoadingIndicator)),

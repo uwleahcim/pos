@@ -39,7 +39,15 @@ class Spot {
 /// One thing the search can find.
 @immutable
 class SettingEntry {
-  const SettingEntry(this.row, this.title, {this.spot, this.under, this.about = '', this.also = ''});
+  const SettingEntry(
+    this.row,
+    this.title, {
+    this.spot,
+    this.under,
+    this.about = '',
+    this.also = '',
+    this.standsIn = false,
+  });
 
   /// The key of the row of Location settings it is: the row the search takes the manager to. With a
   /// [spot], the row that opens the page the setting is on.
@@ -61,6 +69,10 @@ class SettingEntry {
 
   /// The words people say for it that its name does not have ("86", "permissions", "receipt").
   final String also;
+
+  /// Whether it is the row that stands on Location in the place of a setting's switches while the hub has not given
+  /// them, and says why (docs/location-settings.md, "How the page opens"). It is found while it stands there.
+  final bool standsIn;
 
   /// Whether it is a row of Location itself, not something inside or under one.
   bool get isRow => spot == null && under == null;
@@ -119,7 +131,7 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry(
     'guests-report',
     'Guests',
-    about: 'Phone customers: visits, what they spent, favourites; a manager gives or takes points by hand',
+    about: 'Phone customers: visits, what they spent, favorites; a manager gives or takes points by hand',
     also: 'report customers regulars guest list tags give take points by hand adjust complaint',
   ),
   const SettingEntry(
@@ -208,6 +220,13 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'Instant delivery and pictures',
     spot: Spot.words('Instant delivery and pictures'),
     also: 'twilio texts sms mms photo webhook address cloudflare tunnel customer',
+  ),
+  const SettingEntry(
+    'texts',
+    'Links and maps in texts',
+    about: 'Whether a link or a place in a customer\'s text shows what it is',
+    also: 'preview link previews map sms messages',
+    standsIn: true,
   ),
   const SettingEntry(
     'text-links',
@@ -355,6 +374,13 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     'Nearby first',
     spot: Spot.words('Nearby first'),
     also: 'miles close to the restaurant radius',
+  ),
+  const SettingEntry(
+    'shipday',
+    'Shipday',
+    about: 'What Shipday does to a check, what it is told, and where its drivers pick up',
+    also: 'moves the check ready tells pickup delivery driver',
+    standsIn: true,
   ),
   const SettingEntry(
     'shipday-moves',
@@ -656,10 +682,11 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     also: 'punch in out shifts payroll',
   ),
   const SettingEntry(
-    'time-clock-none',
+    'time-clock',
     'Time clock',
     about: 'Whether staff clock in and out, and how the hours are counted',
-    also: 'punch in out shifts payroll',
+    also: 'punch in out shifts payroll breaks count as time worked the pay week starts on',
+    standsIn: true,
   ),
   const SettingEntry(
     'time-clock-breaks-paid',
@@ -808,6 +835,15 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry('ticket-skips', 'Add a screen', spot: Spot.words('Add a screen'), also: 'device'),
   const SettingEntry(
+    'tickets',
+    'What tickets say',
+    about: 'Their numbers, the other stations, PAID or NOT PAID, a table that moved, the pack sheet',
+    also:
+        'number the tickets of one send name on each ticket print to-go orders tell the kitchen when a table moves '
+        'with a catering order',
+    standsIn: true,
+  ),
+  const SettingEntry(
     'tickets-numbered',
     'Number the tickets of one send',
     about: '"Ticket 2 of 3", when more than one station is cooking',
@@ -883,9 +919,9 @@ final List<SettingEntry> terminalSettings = List.unmodifiable(const [
   ),
   SettingEntry(
     'terminal:endpoints',
-    'Backend addresses',
+    'Hub addresses',
     about: 'This terminal · hub, standby hub and cloud URLs in failover order',
-    also: 'server url ip address hub failover network endpoint http https find found discover look automatic',
+    also: 'backend server url ip address hub failover network endpoint http https find found discover look automatic',
   ),
   SettingEntry(
     'terminal:print-relay',

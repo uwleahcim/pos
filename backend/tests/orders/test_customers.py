@@ -199,18 +199,17 @@ def test_a_dish_the_kitchen_is_out_of_today_is_named_and_not_added():
     again = c.get("/orders/o1/again").json()
     assert [line["request"] for line in again["lines"]] == [GTC_QUART]
     (gone,) = again["missing"]
-    assert gone == {"item": "California roll", "qty": 1, "why": "It is sold out today."}  # words, not ids
+    assert gone == {"item": "California roll", "qty": 1, "why": "It is sold out today."}
     assert c.get("/orders/nope/again").status_code == 404
 
 
 def test_why_a_past_dish_is_not_sold_is_said_in_plain_words():
-    assert _why([{"code": "sold_out", "message": "GTC:qt-WHITE is sold out", "option_id": "GTC:qt-WHITE"}]) == (
+    assert _why([{"code": "sold_out", "message": "White rice is sold out", "option_id": "GTC:qt-WHITE"}]) == (
         "One of its choices is sold out today."
     )
-    assert _why([{"code": "sold_out", "message": "CALROLL:roll is hidden"}]) == "It is off the menu today."
-    assert _why([{"code": "unknown_variant", "message": "no variant OLD:1"}]) == "It is no longer on the menu."
+    assert _why([{"code": "unknown_variant", "message": "x"}]) == "It is no longer on the menu."
     assert _why([{"code": "option_hidden", "message": "x"}]) == "One of its choices is no longer offered."
-    assert _why([{"code": "too_few", "message": "RICE needs a choice"}]) == "Its choices have changed since."
+    assert _why([{"code": "too_few", "message": "Choose rice"}]) == "Its choices have changed since."
     assert _why([]) == "The menu does not sell it this way now."
 
 

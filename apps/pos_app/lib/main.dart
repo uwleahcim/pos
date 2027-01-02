@@ -32,11 +32,13 @@ import 'screen_light.dart';
 import 'screens/between_the_sides.dart';
 import 'screens/compact.dart';
 import 'screens/lock_layer.dart';
+import 'screens/not_read.dart';
 import 'screens/one_of_each.dart';
 import 'screens/opened_from.dart';
 import 'screens/orders_screen.dart';
 import 'screens/phone_bar.dart';
 import 'screens/reader_keys.dart';
+import 'screens/second_touch.dart';
 import 'screens/settings_screen.dart';
 import 'screens/signin_screen.dart';
 import 'screens/standing_gate.dart';
@@ -319,6 +321,7 @@ class _PosAppState extends State<PosApp> {
   static final _navigator = GlobalKey<NavigatorState>();
   static final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final SessionWatcher _switching;
+  final _opened = NewBoxes();
 
   @override
   void initState() {
@@ -345,8 +348,16 @@ class _PosAppState extends State<PosApp> {
     widget.phone.startOrder();
   }
 
+  /// Every screen and box stands on the app's way to its hubs: what could not be read asks again by itself when
+  /// one answers (docs/one-look.md, "A place the hub could not fill"). And around all of it, before anything hears
+  /// a touch: the second tap of a double tap is not for what the first one brought (docs/a-second-tap.md).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => HubLink(
+    api: widget.api,
+    child: SecondTouch(opened: _opened, child: _app()),
+  );
+
+  Widget _app() {
     final settings = widget.settings;
     final session = widget.session;
     final api = widget.api;
@@ -362,6 +373,7 @@ class _PosAppState extends State<PosApp> {
         final canOrder = settings.isConfigured && session.signedIn;
         return MaterialApp(
           navigatorKey: _navigator,
+          navigatorObservers: [_opened],
           scaffoldMessengerKey: _messenger,
           title: 'POS',
           debugShowCheckedModeBanner: false,

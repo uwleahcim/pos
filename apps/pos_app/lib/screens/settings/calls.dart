@@ -30,7 +30,7 @@ mixin _SettingsCalls on _SettingsCore {
   /// still has to allow for a call to ring with the screen off.
   Widget _phoneRows(ThemeData theme, ColorScheme scheme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 8, ExpressiveCardGroup.side, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -38,6 +38,7 @@ mixin _SettingsCalls on _SettingsCore {
             contentPadding: EdgeInsets.zero,
             value: _phoneOn,
             onChanged: (v) => setState(() => _phoneOn = v),
+            secondary: const Icon(Icons.phone_in_talk_outlined),
             title: const Text('Phone'),
             subtitle: widget.phone == null
                 ? const Text('Take the restaurant\'s calls in this app: ring, answer, mute, hang up')

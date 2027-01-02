@@ -23,7 +23,7 @@ mixin _PrintLayoutsElementCard
     final scheme = theme.colorScheme;
     final open = _expandedElementId == el.id;
     final focused = _lastFocusedElementId == el.id;
-    final showInlineSplit = MediaQuery.sizeOf(context).width >= 440;
+    final showInlineSplit = _besideTheName(context);
 
     return _wrapInsertedAnchor(
       el.id,
@@ -53,34 +53,36 @@ mixin _PrintLayoutsElementCard
                 child: Row(
                   children: [
                     _dragHandle(context, loaded, profile.docType, el),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 22,
-                          child: IconButton(
-                            key: ValueKey('up:${el.id}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 17,
-                            tooltip: 'Move up',
-                            onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
-                            icon: const Icon(Icons.keyboard_arrow_up),
+                    KeepsItsTaps(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 22,
+                            child: IconButton(
+                              key: ValueKey('up:${el.id}'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 17,
+                              tooltip: 'Move up',
+                              onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
+                              icon: const Icon(Icons.keyboard_arrow_up),
+                            ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 24,
-                          height: 22,
-                          child: IconButton(
-                            key: ValueKey('down:${el.id}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 17,
-                            tooltip: 'Move down',
-                            onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
-                            icon: const Icon(Icons.keyboard_arrow_down),
+                          SizedBox(
+                            width: 24,
+                            height: 22,
+                            child: IconButton(
+                              key: ValueKey('down:${el.id}'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 17,
+                              tooltip: 'Move down',
+                              onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
+                              icon: const Icon(Icons.keyboard_arrow_down),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 4),
                     Expanded(

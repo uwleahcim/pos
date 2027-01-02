@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-import 'hub_keys.dart' show keyDay;
+import 'clock.dart';
 
 /// What the hub makes of this screen's key (`GET /screens/me`), and whether it takes unenrolled screens at
 /// all. [older] is a hub from before the keys, which answered nothing about them.
@@ -76,6 +76,28 @@ class ScreenStanding {
       : 'The hub still takes calls from every screen; a manager turns the rule on under Location, Screens';
 }
 
+/// A screen's own key as the hub hands it out (`POST /screens/enroll`), for the screen to keep.
+@immutable
+class ScreenKey {
+  const ScreenKey(this.key, {this.screenId = '', this.name, this.by = '', this.atMs});
+
+  factory ScreenKey.fromJson(Map<String, dynamic> json) => ScreenKey(
+    json['token'] as String,
+    screenId: json['screen_id'] as String? ?? '',
+    name: json['name'] as String?,
+    by: json['enrolled_by'] as String? ?? '',
+    atMs: (json['enrolled_ms'] as num?)?.toInt(),
+  );
+
+  final String key;
+  final String screenId;
+  final String? name;
+
+  /// Who enrolled it, and when.
+  final String by;
+  final int? atMs;
+}
+
 /// One line of the hub's list: a screen that was enrolled, live or revoked.
 @immutable
 class EnrolledScreen {
@@ -117,25 +139,18 @@ class EnrolledScreen {
   /// The line under the name: who enrolled it and when, when it was last heard from, and for a revoked one
   /// who took its key back.
   String line(DateTime now) {
-    String day(int ms) => keyDay(DateTime.fromMillisecondsSinceEpoch(ms), now);
+    String day(int ms) => onDayGone(DateTime.fromMillisecondsSinceEpoch(ms), now);
     final by = enrolledBy.isEmpty ? '' : ' by $enrolledBy';
     final enrolled = 'Enrolled$by ${day(enrolledMs)}';
     if (!live) {
       final who = revokedBy.isEmpty ? '' : ' by $revokedBy';
       return 'Key taken back$who ${day(revokedMs!)} · $enrolled';
     }
-    final heard = seenMs == null ? 'not heard from yet' : 'heard ${_ago(seenMs!, now)}';
+    final heard = seenMs == null
+        ? 'not heard from yet'
+        : 'heard ${agoWords(DateTime.fromMillisecondsSinceEpoch(seenMs!), now)}';
     return '$enrolled · $heard${thisScreen ? ' · this screen' : ''}';
   }
-}
-
-/// "just now", "4 minutes ago", "3 hours ago", or the day.
-String _ago(int ms, DateTime now) {
-  final gone = now.difference(DateTime.fromMillisecondsSinceEpoch(ms));
-  if (gone.inMinutes < 1) return 'just now';
-  if (gone.inMinutes < 60) return '${gone.inMinutes} ${gone.inMinutes == 1 ? 'minute' : 'minutes'} ago';
-  if (gone.inHours < 24) return '${gone.inHours} ${gone.inHours == 1 ? 'hour' : 'hours'} ago';
-  return keyDay(DateTime.fromMillisecondsSinceEpoch(ms), now);
 }
 
 /// The hub's list as a manager reads it (`GET /screens`): every screen enrolled, the names the hub hears
@@ -152,10 +167,7 @@ class EnrolledScreens {
   });
 
   factory EnrolledScreens.fromJson(Map<String, dynamic> json) => EnrolledScreens(
-    screens: [
-      for (final row in (json['screens'] as List? ?? const []).cast<Map<String, dynamic>>())
-        EnrolledScreen.fromJson(row),
-    ],
+    screens: [for (final row in (json['screens'] as List).cast<Map<String, dynamic>>()) EnrolledScreen.fromJson(row)],
     unenrolled: [
       for (final seen in (json['unenrolled'] as List? ?? const []).cast<Map<String, dynamic>>())
         if (seen['device'] case final String name when name.isNotEmpty) name,

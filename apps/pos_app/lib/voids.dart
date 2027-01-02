@@ -7,6 +7,8 @@
 /// dropped freely. The hub holds every void to these rules itself; the app only asks first.
 library;
 
+import 'clock.dart';
+
 class VoidReason {
   const VoidReason({this.id, required this.name});
   factory VoidReason.fromJson(Map<String, dynamic> json) =>
@@ -47,7 +49,7 @@ class VoidRules {
   const VoidRules({this.needsManager = true, this.reasons = const [], this.unpaidReasons});
   factory VoidRules.fromJson(Map<String, dynamic> json) => VoidRules(
     needsManager: json['approval'] != 'none',
-    reasons: _read(json['reasons'] as List? ?? const []),
+    reasons: _read(json['reasons'] as List),
     unpaidReasons: json['unpaid_reasons'] is List ? _read(json['unpaid_reasons'] as List) : null,
   );
 
@@ -184,8 +186,7 @@ class TakenOffRow {
   /// "under a minute on the check", "14 min on the check", "1 h 5 min on the check".
   String get onCheck {
     final minutes = onCheckMs ~/ 60000;
-    if (minutes < 1) return 'under a minute on the check';
-    return minutes < 60 ? '$minutes min on the check' : '${minutes ~/ 60} h ${minutes % 60} min on the check';
+    return '${minutes < 1 ? 'under a minute' : lengthWords(minutes)} on the check';
   }
 }
 
@@ -314,9 +315,7 @@ class AdjustmentsReport {
       voidsByReason: totals('voids_by_reason'),
       voidsByStaff: totals('voids_by_staff'),
       voidsByApprover: totals('voids_by_approver'),
-      discounts: [
-        for (final d in json['discounts'] as List? ?? const []) DiscountRow.fromJson(d as Map<String, dynamic>),
-      ],
+      discounts: [for (final d in json['discounts'] as List) DiscountRow.fromJson(d as Map<String, dynamic>)],
       discountTotal: json['discount_total']?.toString() ?? '0.00',
       discountsByReason: totals('by_reason'),
       discountsByStaff: totals('by_staff'),

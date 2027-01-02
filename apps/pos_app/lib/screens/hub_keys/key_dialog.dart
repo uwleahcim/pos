@@ -140,7 +140,7 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(widget.info.where, key: const ValueKey('key-where'), style: quiet),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               if (_texts) ...[
                 TextField(
                   key: const ValueKey('key-account'),
@@ -155,7 +155,7 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     helperText: 'It begins with AC',
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
               ],
               if (_apple || _tunnel)
                 TextField(
@@ -175,7 +175,6 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     helperText: _tunnel
                         ? 'The token is one very long word that starts with eyJ'
                         : 'Open the file in a text editor, copy all of it, and paste it here',
-                    helperMaxLines: 3,
                   ),
                 )
               else
@@ -195,16 +194,18 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                   decoration: InputDecoration(
                     isDense: true,
                     labelText: _texts ? 'Auth Token' : 'The key',
-                    suffixIcon: IconButton(
-                      key: const ValueKey('key-show'),
-                      tooltip: _hidden ? 'Show what is typed' : 'Hide what is typed',
-                      icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _hidden = !_hidden),
+                    suffixIcon: Turns(
+                      child: IconButton(
+                        key: const ValueKey('key-show'),
+                        tooltip: _hidden ? 'Show what is typed' : 'Hide what is typed',
+                        icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        onPressed: () => setState(() => _hidden = !_hidden),
+                      ),
                     ),
                   ),
                 ),
               if (_texts) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('key-sender'),
                   controller: _sender,
@@ -215,10 +216,9 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     labelText: 'Send from',
                     hintText: '781 555 0100',
                     helperText: "A number of the Twilio account's that can text, or a Messaging Service's SID (MG…)",
-                    helperMaxLines: 3,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('key-sid'),
                   controller: _keySid,
@@ -230,7 +230,6 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     helperText:
                         'Only with an API key in place of the Auth Token: its SID here (SK…), and its secret in the '
                         'Auth Token box',
-                    helperMaxLines: 3,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -270,7 +269,7 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                   ),
               ],
               if (_apple) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('key-id'),
                   controller: _keyId,
@@ -281,10 +280,9 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     isDense: true,
                     labelText: 'Key ID',
                     helperText: 'The ten letters and digits in the file\'s name',
-                    helperMaxLines: 2,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('key-team'),
                   controller: _teamId,
@@ -295,10 +293,9 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     isDense: true,
                     labelText: 'Team ID',
                     helperText: 'In the Apple developer account, under Membership details',
-                    helperMaxLines: 2,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('key-bundle'),
                   controller: _bundleId,
@@ -307,7 +304,6 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
                     isDense: true,
                     labelText: 'Bundle ID',
                     helperText: 'Leave it empty unless the app was renamed at Apple',
-                    helperMaxLines: 2,
                   ),
                 ),
               ],

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/call_player.dart';
 import 'package:pos_app/powers.dart';
+import 'package:pos_app/screens/one_line.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/text_files.dart' show LinkOpen, VideoShow;
 import 'package:pos_app/screens/texts_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:pos_app/text_pictures.dart';
@@ -25,7 +28,7 @@ import 'table_servers_test.dart' show amy, mike;
 const pat = '+17815550142';
 const lee = '+17815550177';
 
-/// That time on the day of the pretend hub's clock (16 November 2026, 16:02).
+/// That time on the day of the pretend hub's clock (16 November 2026, 4:02 PM).
 int at(int hour, [int minute = 0]) => DateTime(2026, 11, 16, hour, minute).millisecondsSinceEpoch;
 
 /// The smallest picture there is: one clear dot, as a PNG.
@@ -150,26 +153,26 @@ void main() {
     test('under a text: who, when, and what became of it', () {
       TextMessage text({bool inbound = false, String state = 'delivered', String kind = '', String said = ''}) =>
           TextMessage(id: 't', inbound: inbound, atMs: at(15, 41), state: state, kind: kind, by: 'Amy', said: said);
-      expect(underWords(text()), 'Amy · 15:41 · Delivered');
-      expect(underWords(text(inbound: true, state: 'received')), '15:41');
-      expect(underWords(text(state: 'waiting')), 'Amy · 15:41 · Sending');
-      expect(underWords(text(state: 'read')), 'Amy · 15:41 · Read');
+      expect(underWords(text()), 'Amy · 3:41 PM · Delivered');
+      expect(underWords(text(inbound: true, state: 'received')), '3:41 PM');
+      expect(underWords(text(state: 'waiting')), 'Amy · 3:41 PM · Sending');
+      expect(underWords(text(state: 'read')), 'Amy · 3:41 PM · Read');
       expect(
         underWords(text(state: 'failed', said: 'the customer answered STOP')),
-        'Amy · 15:41 · Not sent: the customer answered STOP',
+        'Amy · 3:41 PM · Not sent: the customer answered STOP',
       );
-      expect(underWords(text(kind: 'ready')), 'The POS: order ready · 15:41 · Delivered');
-      expect(underWords(text(kind: 'elsewhere')), "From the restaurant's number, not the POS · 15:41 · Delivered");
+      expect(underWords(text(kind: 'ready')), 'The POS: order ready · 3:41 PM · Delivered');
+      expect(underWords(text(kind: 'elsewhere')), "From the restaurant's number, not the POS · 3:41 PM · Delivered");
       final yesterday = TextMessage(id: 't', inbound: true, atMs: at(15, 41) - 86400000, state: 'received');
-      expect(underWords(yesterday), '15:41'); // its day stands over the day's texts, not under each
+      expect(underWords(yesterday), '3:41 PM'); // its day stands over the day's texts, not under each
     });
 
     test('the day over a day\'s texts', () {
       final now = DateTime(2026, 11, 16, 16, 2);
       expect(dayHeading(at(15, 41), now), 'Today');
       expect(dayHeading(at(15, 41) - 86400000, now), 'Yesterday');
-      expect(dayHeading(DateTime(2026, 11, 14, 9).millisecondsSinceEpoch, now), 'Sat Nov 14');
-      expect(dayHeading(DateTime(2025, 12, 31, 9).millisecondsSinceEpoch, now), 'Wed Dec 31, 2025');
+      expect(dayHeading(DateTime(2026, 11, 14, 9).millisecondsSinceEpoch, now), 'Sat, Nov 14');
+      expect(dayHeading(DateTime(2025, 12, 31, 9).millisecondsSinceEpoch, now), 'Wed, Dec 31, 2025');
       expect(sameDay(at(0), at(23, 59)), isTrue);
       expect(sameDay(at(23, 59), at(23, 59) + 60000), isFalse);
     });
@@ -258,7 +261,7 @@ void main() {
       expect(sent['id'], matches(RegExp(r'^[A-Za-z0-9_-]{8,64}$')));
       expect(find.text('Yes, at 7:30. Shall I book it?'), findsOneWidget); // the text itself
       expect(find.text('You: Yes, at 7:30. Shall I book it?'), findsOneWidget); // and its line of the list
-      expect(find.text('Amy · 16:02 · Sending'), findsOneWidget);
+      expect(find.text('Amy · 4:02 PM · Sending'), findsOneWidget);
       expect(tester.widget<TextField>(key('text-box')).controller!.text, isEmpty);
       await stop(tester);
     });
@@ -276,7 +279,7 @@ void main() {
       await tester.enterText(key('text-new-name'), 'Sam');
       await tester.pumpAndSettle();
       await tapKey(tester, 'text-new-open');
-      expect(tester.widget<Text>(key('text-thread-title')).data, 'Sam');
+      expect(tester.widget<OneLine>(key('text-thread-title')).words, 'Sam');
       expect(find.text('No texts with Sam yet.'), findsOneWidget);
       // what the hub puts around a first text is said before a letter is typed, and typing changes neither
       // the words nor where anything stands (docs/nothing-shifts.md)
@@ -349,7 +352,7 @@ void main() {
           ..textThreads = []
           ..textsOn = false,
       );
-      expect(key('texts-note'), findsOneWidget);
+      expect(tester.widget<Material>(key('texts-note')).color, PosColors.light.waiting);
       expect(find.textContaining('This hub has no Twilio account yet'), findsOneWidget);
       expect(key('text-new'), findsNothing);
       expect(find.text('No texts yet.'), findsOneWidget);
@@ -394,16 +397,74 @@ void main() {
       await stop(tester);
     });
 
+    // (until 2026-12-28 the list went by what the hub had said last: "No texts yet." stood there for as long as the
+    // next answer took, and for good where no hub answered)
+    testWidgets('once the words are gone the whole list is back at once, whatever the hub does', (tester) async {
+      final (t, _) = await pumpTexts(tester);
+      await tester.enterText(key('texts-find'), 'noodles');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(listed(tester), isEmpty);
+      t.hub.down = true;
+      await tester.enterText(key('texts-find'), '');
+      await tester.pump();
+      expect(listed(tester), [lee, pat]);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(listed(tester), [lee, pat]);
+      await stop(tester);
+    });
+
+    testWidgets('what the hub finds of words that are gone by then does not take the place of the whole list', (
+      tester,
+    ) async {
+      final (t, _) = await pumpTexts(tester);
+      final held = t.hub.textsFoundHeld = Completer<void>();
+      await tester.enterText(key('texts-find'), 'egg rolls');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(t.hub.requests.last, contains('q=egg'), reason: 'the hub is asked');
+      await tester.enterText(key('texts-find'), '');
+      await tester.pump();
+      held.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(listed(tester), [lee, pat]);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(listed(tester), [lee, pat]);
+      await stop(tester);
+    });
+
+    testWidgets('what was found stays until the hub says what the next words find', (tester) async {
+      final (t, _) = await pumpTexts(tester);
+      await tester.enterText(key('texts-find'), 'egg rolls');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(listed(tester), [pat]);
+      t.hub.down = true;
+      await tester.enterText(key('texts-find'), 'noodles');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(listed(tester), [pat]);
+      expect(find.text('No conversation has that in it.'), findsNothing, reason: 'nobody said so');
+      t.hub.down = false;
+      await tester.enterText(key('texts-find'), 'noodle');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('No conversation has that in it.'), findsOneWidget);
+      await stop(tester);
+    });
+
     testWidgets('on a phone the list comes first, the conversation over it, and back is the list', (tester) async {
       final (_, popped) = await pumpTexts(tester, size: const Size(390, 800));
       expect(listed(tester), [lee, pat]);
       expect(key('text-box'), findsNothing);
       await tapKey(tester, 'text-thread:$pat');
       expect(key('texts-list'), findsNothing);
-      expect(tester.widget<Text>(key('text-thread-title')).data, 'Pat');
+      expect(tester.widget<OneLine>(key('text-thread-title')).words, 'Pat');
       expect(find.text('781 555 0142'), findsOneWidget);
       expect(find.text('Can I get two egg rolls for pickup?'), findsOneWidget);
-      expect(find.text('Amy · 15:41 · Delivered'), findsOneWidget);
+      expect(find.text('Amy · 3:41 PM · Delivered'), findsOneWidget);
       expect(tester.takeException(), isNull); // nothing runs off a narrow screen
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -636,7 +697,7 @@ void main() {
       expect(key('text-strip'), findsOneWidget);
       expect(find.text('Text Pat'), findsOneWidget);
       await tapKey(tester, 'text-strip');
-      expect(tester.widget<Text>(key('text-thread-title')).data, 'Pat');
+      expect(tester.widget<OneLine>(key('text-thread-title')).words, 'Pat');
       expect(key('text-start-order'), findsNothing, reason: 'the order is the one it came from');
       expect(key('texts-list'), findsNothing);
       await tester.enterText(key('text-box'), 'Your order is ready.');

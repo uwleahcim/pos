@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// The most lines the top or the foot of a bill takes, and the longest of them, as the hub holds them.
@@ -67,7 +68,8 @@ class _BillDialogState extends State<BillDialog> {
     return null;
   }
 
-  Future<void> _run(Future<void> Function(List<String>? header, List<String> footer) send) async {
+  /// Checks the lines and does [send] with them; [stays] is what it leaves as it is where it comes to nothing.
+  Future<void> _run(String stays, Future<void> Function(List<String>? header, List<String> footer) send) async {
     // (the top is not this dialog's to send where the restaurant's details head the bill)
     final header = widget.ownTop ? billLines(_header.text) : null;
     final footer = billLines(_footer.text);
@@ -88,7 +90,7 @@ class _BillDialogState extends State<BillDialog> {
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
-        _message = err.detail?['message'] as String? ?? err.message;
+        _message = tookTooLong(err, may: 'The sample may still have printed', again: 'printing') ?? notDone(err, stays);
         _wrong = true;
       });
     } finally {
@@ -96,12 +98,12 @@ class _BillDialogState extends State<BillDialog> {
     }
   }
 
-  Future<void> _save() => _run((header, footer) async {
+  Future<void> _save() => _run('nothing was saved', (header, footer) async {
     final saved = await widget.api.saveBillSettings(widget.token, printer: _printer, header: header, footer: footer);
     if (mounted) Navigator.of(context).pop(saved);
   });
 
-  Future<void> _sample() => _run((header, footer) async {
+  Future<void> _sample() => _run('nothing was printed', (header, footer) async {
     final at = await widget.api.printBillSample(widget.token, printer: _printer, header: header, footer: footer);
     if (!mounted) return;
     setState(() {
@@ -119,12 +121,12 @@ class _BillDialogState extends State<BillDialog> {
     final hint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
       title: const Text('The bill'),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 500, expandedWidth: 580),
+        width: boxWidth,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,8 +143,18 @@ class _BillDialogState extends State<BillDialog> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Bills print at', isDense: true),
                   items: [
-                    DropdownMenuItem(value: null, child: Text(usual == null ? 'The usual printer' : '$usual (usual)')),
-                    for (final p in bill.printers) DropdownMenuItem(value: p.id, child: Text(p.name)),
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(
+                        usual == null ? 'The usual printer' : '$usual (usual)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    for (final p in bill.printers)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(p.name, overflow: TextOverflow.ellipsis),
+                      ),
                   ],
                   onChanged: _busy ? null : (id) => setState(() => _printer = id),
                 ),

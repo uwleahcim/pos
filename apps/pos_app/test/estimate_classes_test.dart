@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/menu.dart';
@@ -156,7 +157,7 @@ void main() {
   testWidgets('a drink rung with one tap pays the tax on drinks: its tile says what it is taxed as', (tester) async {
     await pumpOneTap(tester);
     await tapOne(tester, beer);
-    expect(find.text('Total (updating)'), findsOneWidget);
+    expect(find.text('updating'), findsOneWidget); // under the word "Total"
     expect(find.text('Sales tax 9.375%'), findsOneWidget);
     expect(find.text('0.75'), findsOneWidget); // 0.55 at 6.875% and 0.20 at 2.5%
     expect(find.text('8.75'), findsOneWidget);
@@ -182,10 +183,52 @@ void main() {
   testWidgets('a drink rung in here pays the tax on drinks as well, before the hub has priced it', (tester) async {
     await pumpBar(tester, 'alcohol');
     await ring(tester, '40');
-    expect(find.text('Total (updating)'), findsOneWidget);
+    expect(find.text('updating'), findsOneWidget); // under the word "Total"
     expect(find.text('Sales tax 9.375%'), findsOneWidget);
     expect(find.text('3.75'), findsOneWidget); // 2.75 at 6.875% and 1.00 at 2.5%
     expect(find.text('43.75'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('beside the buttons of a wide check the total says that it is being updated under itself, whole', (
+    tester,
+  ) async {
+    // (it stood beside it before, and three buttons cut it to "Total (…")
+    final t = await pumpBar(tester, 'alcohol');
+    tester.view
+      ..physicalSize = const Size(1440, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await ring(tester, '40');
+    final foot = {
+      for (final word in ['Total', 'updating', 'Bill']) word: tester.getRect(find.text(word)),
+    };
+    for (final word in ['Total', 'updating']) {
+      expect(tester.renderObject<RenderParagraph>(find.text(word)).didExceedMaxLines, isFalse, reason: word);
+    }
+    expect(foot['updating']!.top, greaterThan(foot['Total']!.center.dy));
+    expect(foot['updating']!.right, lessThan(foot['Bill']!.left));
+    // the hub has priced it: the small word goes, and nothing else moves
+    t.hub.check = {
+      ...barTown,
+      'lines': [
+        {
+          'line_id': t.hub.orders.single['lines'].keys.single,
+          'item': 'FISH',
+          'name': 'Fish of the day',
+          'qty': 1,
+          'total': '40.00',
+        },
+      ],
+      'subtotal': '40.00',
+      'total': '43.75',
+    };
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('updating'), findsNothing);
+    for (final word in ['Total', 'Bill']) {
+      expect(tester.getRect(find.text(word)), foot[word], reason: word);
+    }
     await stop(tester);
   });
 
