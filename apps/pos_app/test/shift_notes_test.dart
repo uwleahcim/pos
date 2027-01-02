@@ -30,7 +30,7 @@ import 'location_rows.dart';
 DateTime at(int hour, [int minute = 0, int day = 16]) => DateTime(2026, 11, day, hour, minute);
 int ms(int hour, [int minute = 0, int day = 16]) => at(hour, minute, day).millisecondsSinceEpoch;
 
-/// A note as the pretend hub holds it: up, written by Mike at 15:40, seen by [seenBy].
+/// A note as the pretend hub holds it: up, written by Mike at 3:40 PM, seen by [seenBy].
 Map<String, dynamic> note(
   String id,
   String text, {
@@ -115,12 +115,12 @@ Future<Terminal> amyWith(WidgetTester tester, List<Map<String, dynamic>>? notes)
 /// Somebody signs in on the screen that is up: after a lock, or in place of whoever was there.
 Future<void> signIn(WidgetTester tester, Terminal t, Map<String, dynamic> who) async {
   t.session.lock();
-  t.session.applySignIn(who);
+  t.session.applySignIn(SignedIn.fromJson(who));
   await tester.pumpAndSettle();
 }
 
 /// The Notes screen for whoever is signed in on [t], as the menu opens it, or with a manager's [token] as
-/// Location does. Its clock reads 16:02 on Monday the 16th, as the pretend hub's does.
+/// Location does. Its clock reads 4:02 PM on Monday the 16th, as the pretend hub's does.
 Future<void> pumpNotes(WidgetTester tester, Terminal t, {String? token, Size size = const Size(390, 844)}) async {
   tester.view.physicalSize = size;
   await tester.pumpWidget(const SizedBox());
@@ -177,12 +177,12 @@ void main() {
   group('the words', () {
     test('a day and a time are said as a person would', () {
       final now = at(16, 2);
-      expect(whenWords(ms(15, 40), now), 'today 15:40');
-      expect(whenWords(ms(22, 10, 15), now), 'yesterday 22:10');
-      expect(whenWords(ms(9, 5, 14), now), 'Sat Nov 14, 09:05');
-      expect(dayWords(DateTime(2025, 12, 31), now), 'Wed Dec 31, 2025');
+      expect(whenWords(ms(15, 40), now), 'today 3:40 PM');
+      expect(whenWords(ms(22, 10, 15), now), 'yesterday 10:10 PM');
+      expect(whenWords(ms(9, 5, 14), now), 'Sat, Nov 14, 9:05 AM');
+      expect(dayWords(DateTime(2025, 12, 31), now), 'Wed, Dec 31, 2025');
       expect(logDayWords('2026-11-16', now), 'Today');
-      expect(logDayWords('2026-11-12', now), 'Thu Nov 12');
+      expect(logDayWords('2026-11-12', now), 'Thu, Nov 12');
       expect(logDayWords('not a day', now), 'not a day');
     });
 
@@ -190,10 +190,10 @@ void main() {
       final now = at(16, 2);
       final tonight = ShiftNote.fromJson(note('n1', 'Out: lobster'));
       expect((tonight.stays, tonight.lasts, lastsWords(tonight)), (false, 'tonight', 'For tonight'));
-      expect(noteByWords(tonight, now), 'Mike, today 15:40');
+      expect(noteByWords(tonight, now), 'Mike, today 3:40 PM');
       final changed = ShiftNote.fromJson(note('n2', 'Meeting', stays: true, editedMs: ms(15, 55)));
       expect((changed.stays, changed.lasts, lastsWords(changed)), (true, 'stays', 'Until taken down'));
-      expect(noteByWords(changed, now), 'Mike, today 15:40 · changed today 15:55');
+      expect(noteByWords(changed, now), 'Mike, today 3:40 PM · changed today 3:55 PM');
 
       // for one person the hub says whether they have seen it; on a manager's list, who has
       expect(ShiftNote.fromJson({...note('n1', 'x'), 'seen': true}).seen, isTrue);
@@ -226,9 +226,9 @@ void main() {
         'removed_by': 'Mike',
         'seen_count': 3,
       });
-      expect(endedWords(down, now), 'Taken down by Mike, today 15:58');
+      expect(endedWords(down, now), 'Taken down by Mike, today 3:58 PM');
       final over = ShiftNote.fromJson({...note('n4', 'x'), 'ended_ms': ms(4), 'removed_by': '', 'seen_count': 5});
-      expect(endedWords(over, now), 'Came down today 04:00');
+      expect(endedWords(over, now), 'Came down today 4:00 AM');
     });
 
     test('the notes one person has not seen are picked out, the newest first', () {
@@ -531,8 +531,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Mike, today 15:40 · For tonight'), findsOneWidget);
-      expect(find.text('Mike, yesterday 21:00 · Until taken down'), findsOneWidget);
+      expect(find.text('Mike, today 3:40 PM · For tonight'), findsOneWidget);
+      expect(find.text('Mike, yesterday 9:00 PM · Until taken down'), findsOneWidget);
     });
   });
 
@@ -556,7 +556,7 @@ void main() {
         note('n1', 'Out tonight: lobster.', seenBy: ['s3', 's1']),
       ];
       await pumpNotes(tester, t);
-      expect(find.text('Mike, today 15:40 · For tonight'), findsOneWidget);
+      expect(find.text('Mike, today 3:40 PM · For tonight'), findsOneWidget);
       expect(find.byKey(const ValueKey('note-write')), findsNothing);
       expect(find.textContaining('Seen by'), findsNothing);
 
@@ -578,7 +578,7 @@ void main() {
       expect(unnamed(t.hub.notesWritten.single), {'text': 'Staff meeting Saturday at 3.', 'lasts': 'stays'});
       expect(find.byKey(const ValueKey('note-up')), findsOneWidget);
       expect(find.text('Staff meeting Saturday at 3.'), findsOneWidget);
-      expect(find.text('Mike, today 16:02 · Until taken down'), findsOneWidget);
+      expect(find.text('Mike, today 4:02 PM · Until taken down'), findsOneWidget);
       expect(find.text('Seen by 1 of 4 · not yet: Amy, Ben, Holly'), findsOneWidget);
       expect(t.hub.pins.length, 1, reason: 'the PIN is asked once');
     });
@@ -650,7 +650,7 @@ void main() {
       expect(t.hub.notesChanged.last.$2, {'text': 'Out tonight: lobster and crab.', 'lasts': 'stays'});
       expect(find.text('Changed. Everybody sees it again.'), findsOneWidget);
       expect(find.text('Seen by 1 of 4 · not yet: Amy, Ben, Holly'), findsOneWidget);
-      expect(find.textContaining('changed today 16:02'), findsOneWidget);
+      expect(find.textContaining('changed today 4:02 PM'), findsOneWidget);
     });
 
     testWidgets('a note taken down is asked about first, and stays in the list of those that came down', (
@@ -674,7 +674,7 @@ void main() {
       expect(find.byKey(const ValueKey('notes-none')), findsOneWidget);
       expect(find.text('Came down in the last 14 days'), findsOneWidget);
       expect(find.text('Out tonight: lobster.'), findsOneWidget);
-      expect(find.text('Taken down by Mike, today 16:02 · seen by 2'), findsOneWidget);
+      expect(find.text('Taken down by Mike, today 4:02 PM · seen by 2'), findsOneWidget);
       expect(find.byKey(const ValueKey('note-change:n1')), findsNothing);
     });
 
@@ -691,7 +691,7 @@ void main() {
       expect(find.descendant(of: sheet, matching: find.text('Ben, Holly')), findsOneWidget);
       expect(find.descendant(of: sheet, matching: find.text('Mike')), findsOneWidget);
       expect(find.descendant(of: sheet, matching: find.text('Amy')), findsOneWidget);
-      expect(find.descendant(of: sheet, matching: find.text('today 15:40')), findsNWidgets(2));
+      expect(find.descendant(of: sheet, matching: find.text('today 3:40 PM')), findsNWidgets(2));
     });
 
     testWidgets('what the hub refuses is said in its own words', (tester) async {
@@ -732,12 +732,21 @@ void main() {
       expect(find.byKey(const ValueKey('note-write')), findsOneWidget);
     });
 
-    testWidgets('a hub older than the notes says so', (tester) async {
+    testWidgets('a hub older than the notes says so, and they are there once it is updated', (tester) async {
       final t = await terminal(tester);
       t.hub.shiftNotes = null;
       await pumpNotes(tester, t);
-      expect(find.byKey(const ValueKey('notes-old')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('notes-error'))).data,
+        'This hub is older than the notes for the shift. Update the hub to use them.',
+      );
       expect(find.byKey(const ValueKey('notes-unlock')), findsNothing);
+      t.hub.shiftNotes = [note('n1', 'Out tonight: lobster.')];
+      hubIsBack(tester);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('notes-error')), findsNothing);
+      expect(find.text('Out tonight: lobster.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('notes-unlock')), findsOneWidget);
     });
 
     testWidgets('on a 320-wide phone the notes, the form and the questions fit', (tester) async {
@@ -822,11 +831,11 @@ void main() {
         expect(find.text(chip), findsOneWidget, reason: chip);
       }
       expect(find.textContaining('Kitchen'), findsNothing, reason: 'nothing is written under it');
-      for (final day in ['Today', 'Yesterday', 'Sat Nov 14', 'Thu Nov 12']) {
+      for (final day in ['Today', 'Yesterday', 'Sat, Nov 14', 'Thu, Nov 12']) {
         expect(find.text(day), findsOneWidget, reason: day);
       }
-      expect(find.text('Repairs · 15:10 · Mike'), findsOneWidget);
-      expect(find.text('Repairs · 00:40 · Mike'), findsOneWidget);
+      expect(find.text('Repairs · 3:10 PM · Mike'), findsOneWidget);
+      expect(find.text('Repairs · 12:40 AM · Mike'), findsOneWidget);
       double top(String id) => tester.getTopLeft(find.byKey(ValueKey('log:$id'))).dy;
       final tops = [top('e5'), top('e4'), top('e3'), top('e2'), top('e1')];
       expect(tops, [...tops]..sort(), reason: 'the newest is first');
@@ -889,7 +898,7 @@ void main() {
         'device': 't1',
       });
       expect(find.byKey(const ValueKey('log-written')), findsOneWidget);
-      expect(find.text('Kitchen · 16:02 · Mike'), findsOneWidget);
+      expect(find.text('Kitchen · 4:02 PM · Mike'), findsOneWidget);
       expect(find.text('All 6'), findsOneWidget);
       expect(find.text('Kitchen 1'), findsOneWidget);
       final written = tester.getTopLeft(find.text('Wok 2 burner is weak again.')).dy;
@@ -955,7 +964,7 @@ void main() {
       expect(find.text('Holly covers Saturday for Amy.'), findsOneWidget);
       final words = tester.widget<Text>(find.text('Holly covers Saturday for Amy.'));
       expect(words.style?.decoration, TextDecoration.lineThrough);
-      expect(find.text('Struck out by Mike, today 16:02'), findsOneWidget);
+      expect(find.text('Struck out by Mike, today 4:02 PM'), findsOneWidget);
       expect(find.byKey(const ValueKey('log-strike:e4')), findsNothing);
       expect(find.text('All 4'), findsOneWidget);
       expect(find.text('Staff 1'), findsNothing, reason: 'a struck entry is not counted');

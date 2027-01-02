@@ -49,7 +49,7 @@ class DisplayDialog extends StatelessWidget {
         }
 
         final content = SizedBox(
-          width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 480, expandedWidth: 520),
+          width: boxWidth,
           // a small phone with large text scrolls to the last of them
           child: SingleChildScrollView(
             child: Column(
@@ -182,7 +182,6 @@ class DisplayDialog extends StatelessWidget {
 
         return AlertDialog(
           title: const Text('Display & theme'),
-          insetPadding: boxInset(context, vertical: 12),
           content: spot == null ? content : Spotlight(spot: spot, child: content),
           actions: [FilledButton.tonal(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
         );

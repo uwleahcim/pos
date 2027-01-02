@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../menu_admin.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'menu_costs.dart';
+import 'not_read.dart';
 
 /// A box of Dishes sold that types one amount for each size the menu has of a dish: what the size costs to
 /// make (`dish_cost_dialog.dart`) or what it sells for (`dish_price_dialog.dart`). Either goes the same way.
@@ -54,7 +56,6 @@ abstract class DishSizesBox extends StatefulWidget {
 
   static const reading = 'Reading the menu';
   static const gone = 'The menu has no such dish any more.';
-  static const noHub = 'No hub answered, so the menu is not read.';
 }
 
 /// What a [DishSizesBox] does, whichever amount it types: it reads the menu, lays out the lines, keeps the
@@ -69,8 +70,11 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
   /// What the menu said for each size as it was read, by size: before anything typed stood in its box.
   final was = <String, String?>{};
 
-  /// Why there are no boxes (the menu was not read, or has no such dish), and whether asking again may help.
+  /// Why the menu that was read gives no boxes: it has no such dish, or the hub is older than what they hold.
   String? _trouble;
+
+  /// Why the menu was not read, and whether it is asked for once more: what was said keeps its room meanwhile.
+  Unread? _unread;
   bool _again = false;
 
   /// What each box holds since it was typed in, by size: an amount or not.
@@ -81,6 +85,10 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
 
   /// What was typed before the menu was last asked for, by size: it stands in its boxes once the menu is read.
   late Map<String, String?>? _keep = widget.typed;
+
+  /// What was to be saved as the hub said that the menu had been saved meanwhile, and what the box closes with if that
+  /// was this very save: the menu tells it once it is read again, however long that takes.
+  ({List<Map<String, dynamic>> changes, Object done})? _overtaken;
 
   /// What every key in the box begins with: "dish-cost".
   String get keys;
@@ -151,15 +159,22 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
   Future<bool> _read({Map<String, String?>? typed, bool quietly = false}) async {
     if (typed != null) _keep = typed;
     final keep = _keep;
-    if (!quietly && (catalog != null || _trouble != null)) {
+    if (!quietly && (catalog != null || _trouble != null || _unread != null)) {
       setState(() {
         catalog = null;
         _trouble = null;
+        _again = _unread != null;
       });
     }
     try {
-      final read = MenuCatalog.fromJson(await widget.api.adminMenu(widget.token));
+      final read = await widget.api.adminMenu(widget.token);
       if (!mounted) return false;
+      final overtaken = _overtaken;
+      // (it was this very save: the hub took it, and its answer was lost on the way)
+      if (overtaken != null && read.has(overtaken.changes)) {
+        closeBox(context, overtaken.done);
+        return false;
+      }
       final dish = read.get('item', widget.dish);
       final its = dish == null ? const <Map<String, dynamic>>[] : read.variantsOf(widget.dish);
       was.clear();
@@ -172,20 +187,21 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
         item = dish;
         sizes = its;
         _texts.clear();
-        _again = false;
+        _unread = null;
         _trouble = its.isEmpty ? DishSizesBox.gone : unfit(read, dish!);
+        if (overtaken != null && _trouble == null) _wrong = DishSizesBox.stale;
       });
     } on ApiException catch (err) {
       if (!mounted) return false;
       // (the session is no manager's, or its hour is over: whoever opened the box asks for the PIN)
       if (err.status == 401 || err.status == 403) {
-        Navigator.of(context).pop<Object>(noManager(keep ?? const <String, String?>{}));
+        closeBox(context, noManager(keep ?? const <String, String?>{}));
         return false;
       }
       setState(() {
         catalog = null;
-        _again = true;
-        _trouble = err.status == null ? DishSizesBox.noHub : 'The hub did not say the menu: ${err.message}';
+        _again = false;
+        _unread = unread(err, 'The menu');
       });
     }
     return true;
@@ -207,29 +223,26 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
     try {
       await widget.api.saveMenu(widget.token, changes, revision: read.revision);
       if (!mounted) return;
-      Navigator.of(context).pop<Object>(saved());
+      closeBox(context, saved());
     } on ApiException catch (err) {
       if (!mounted) return;
       final typed = _typed;
-      if (err.status == 401 || err.status == 403) return Navigator.of(context).pop<Object>(noManager(typed));
+      if (err.status == 401 || err.status == 403) return closeBox(context, noManager(typed));
       if (err.status == 409) {
         // Somebody saved the menu since the box read it. It is read again, with what was typed in its boxes:
         // a size somebody else changed meanwhile says what they typed, unless something was typed for it here.
-        if (!await _read(typed: typed, quietly: true) || !mounted) return;
-        setState(() {
-          _busy = false;
-          if (_trouble == null) _wrong = DishSizesBox.stale;
-        });
+        _overtaken = (changes: changes, done: saved());
+        if (await _read(typed: typed, quietly: true) && mounted) setState(() => _busy = false);
         return;
       }
       final mistakes = problemsFrom(err.detail?['errors']);
       setState(() {
         _busy = false;
-        _wrong = err.status == null
-            ? 'No hub answered, so it is not saved'
-            : mistakes.isNotEmpty
+        _wrong = mistakes.isNotEmpty
             ? 'Not saved. The menu has a mistake: ${mistakes.first.message}'
-            : 'Not saved: ${err.detail?['message'] as String? ?? err.message}';
+            : err.status == null
+            ? notDone(err, 'nothing was saved')
+            : 'Not saved: ${whyNot(err)}';
       });
     }
   }
@@ -242,14 +255,9 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
     final boxes = catalog != null && _trouble == null;
     final meets = this.meets;
     // (as wide as the box is on this screen: what stands in it is that wide too)
-    final wide = math.min(
-      adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
-      MediaQuery.sizeOf(context).width - 2 * (16 + 20),
-    );
+    final wide = math.min(boxWidth, MediaQuery.sizeOf(context).width - 2 * (16 + 24));
     return AlertDialog(
       title: Text(title),
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
         width: wide,
         child: SingleChildScrollView(
@@ -312,26 +320,16 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
                       ),
                     ),
                     if (_trouble case final trouble?)
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              trouble,
-                              key: ValueKey('$keys-trouble'),
-                              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-                            ),
-                          ),
-                          if (_again)
-                            TextButton(
-                              key: ValueKey('$keys-again'),
-                              onPressed: () => _read(),
-                              child: const Text('Read it again'),
-                            ),
-                        ],
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          trouble,
+                          key: ValueKey('$keys-trouble'),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+                        ),
                       )
+                    else if (_unread case final unread?)
+                      BoxNotRead(why: _again ? null : unread, saidKey: ValueKey('$keys-trouble'), onAgain: _read)
                     else
                       Positioned.fill(
                         key: ValueKey('$keys-reading'),

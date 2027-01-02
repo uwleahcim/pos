@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../words.dart' show unbroken;
+import 'unbroken_text.dart';
+
 // What a box says about what is typed in it moves nothing (the owner, 2026-12-01: '"At least 7 digits" phone
 // number text causes the elements below to shift down when it appears and then shift back up when it
 // disappears'). Typing is a person's own act, but the line it brings is not what they asked for: the box
@@ -70,11 +73,11 @@ class LineUnderBox extends StatelessWidget {
         ? DefaultTextStyle.of(context).style
         : theme.textTheme.bodySmall!.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return _TallestOf(
-      sentences: also,
+      sentences: [for (final it in also) unbroken(it)],
       style: style,
       direction: Directionality.of(context),
       scaler: MediaQuery.textScalerOf(context),
-      child: Text(words, style: style),
+      child: UnbrokenText(words, style: style),
     );
   }
 }

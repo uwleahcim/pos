@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../money.dart' show dollars;
 import '../points.dart';
 import 'compact.dart';
 
@@ -42,7 +43,7 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
   int? get _typed => int.tryParse(_points.text.trim());
 
   /// An amount as the hub writes it ("3.25"), with its dollar sign.
-  static String _money(String amount) => '\$$amount';
+  static String _money(String amount) => dollars(amount);
 
   /// Why Spend is off, or null where the count typed can be spent.
   String? get _problem {
@@ -71,7 +72,6 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
     final problem = _problem;
     return AlertDialog(
       title: const Text('Spend points'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       content: SizedBox(
@@ -89,11 +89,7 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
                 ),
               if (dishes.on) ...[
                 SizedBox(height: has != null && offer.guest ? 12 : 0),
-                Text(
-                  'A free dish',
-                  key: const ValueKey('spend-dishes'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-                ),
+                Text('A free dish', key: const ValueKey('spend-dishes'), style: theme.textTheme.labelLarge),
                 for (final dish in dishes.lines)
                   Padding(
                     key: ValueKey('spend-dish:${dish.lineId}'),
@@ -162,11 +158,7 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
                   ),
                 if (offer.spend.on) ...[
                   const SizedBox(height: 14),
-                  Text(
-                    'Money off the check',
-                    key: const ValueKey('spend-money'),
-                    style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-                  ),
+                  Text('Money off the check', key: const ValueKey('spend-money'), style: theme.textTheme.labelLarge),
                   const SizedBox(height: 4),
                 ],
               ],
@@ -179,7 +171,7 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
                 const SizedBox(height: 6),
                 Text(
                   [
-                    'This check takes up to ${pointsWords(offer.mostPoints)}: \$${offer.mostAmount} off.',
+                    'This check takes up to ${pointsWords(offer.mostPoints)}: ${dollars(offer.mostAmount)} off.',
                     if (!offer.spend.alcohol) 'Nothing comes off alcoholic drinks.',
                   ].join(' '),
                   key: const ValueKey('spend-most'),
@@ -200,7 +192,6 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
                     // (an empty line while the box is empty: the first digit brings words into it, and the
                     // buttons under the box stay where they are; docs/nothing-shifts.md, "Under a box")
                     helperText: problem == null ? 'Takes ${offer.takesWords(typed)} off the check' : ' ',
-                    helperMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) {

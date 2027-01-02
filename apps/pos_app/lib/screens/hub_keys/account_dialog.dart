@@ -55,7 +55,7 @@ class _OnlineAccountDialogState extends State<OnlineAccountDialog> {
       final saved = was == null
           ? await widget.api.addOnlineAccount(widget.token, name: name, key: key, test: _test)
           : await widget.api.changeOnlineAccount(widget.token, was.id, name: name, test: _test);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -77,6 +77,7 @@ class _OnlineAccountDialogState extends State<OnlineAccountDialog> {
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,11 +94,10 @@ class _OnlineAccountDialogState extends State<OnlineAccountDialog> {
                   labelText: 'Name',
                   hintText: 'Sushi site',
                   helperText: 'Yours to choose. It is said on the account\'s orders and their tickets',
-                  helperMaxLines: 2,
                 ),
               ),
               if (_adding) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('key-field'),
                   controller: _key,
@@ -115,12 +115,13 @@ class _OnlineAccountDialogState extends State<OnlineAccountDialog> {
                     helperText:
                         'In that account\'s GloriaFood admin: Others, Third party integrations, the key of the '
                         'integration Poll Accepted Order v2',
-                    helperMaxLines: 3,
-                    suffixIcon: IconButton(
-                      key: const ValueKey('key-show'),
-                      tooltip: _hidden ? 'Show what is typed' : 'Hide what is typed',
-                      icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _hidden = !_hidden),
+                    suffixIcon: Turns(
+                      child: IconButton(
+                        key: const ValueKey('key-show'),
+                        tooltip: _hidden ? 'Show what is typed' : 'Hide what is typed',
+                        icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        onPressed: () => setState(() => _hidden = !_hidden),
+                      ),
                     ),
                   ),
                 ),

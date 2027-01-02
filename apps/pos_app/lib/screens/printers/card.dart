@@ -4,6 +4,9 @@ part of '../printers_screen.dart';
 /// ticket), its address (typed, or picked from the printers found), its language, and its fallbacks.
 mixin _PrintersCard
     on _PrintersCore, _PrintersNames, _PrintersRows, _PrintersFinding, _PrintersFallbacks, _PrintersPapers {
+  /// The words of the pick of a fallback, and of the button beside it.
+  static const _addWords = 'Add fallback', _testWords = 'Test print';
+
   /// One printer: the stations it prints for, its address (typed, or picked from the printers found),
   /// language, fallbacks, test and bin.
   Widget _printerCard(BuildContext context, int i) {
@@ -25,10 +28,13 @@ mixin _PrintersCard
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    row.stations.isEmpty ? 'New printer' : _title(row),
-                    key: ValueKey('printer-title:${row.id}'),
-                    style: theme.textTheme.titleMedium,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 8, bottom: 4),
+                    child: Text(
+                      row.stations.isEmpty ? 'New printer' : _title(row),
+                      key: ValueKey('printer-title:${row.id}'),
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                 ),
                 if (i == 0 && _rows.length > 1)
@@ -88,10 +94,13 @@ mixin _PrintersCard
               ),
             ),
             const SizedBox(height: 12),
-            Text('When it is down, print its tickets at', style: theme.textTheme.labelLarge),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text('When it is down, print its tickets at', style: theme.textTheme.labelLarge),
+            ),
             if (row.fallbacks.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(0, 4, 0, 0),
+                padding: const EdgeInsets.fromLTRB(0, 4, 8, 0),
                 child: Text(
                   'No fallback: its tickets wait until it answers again.',
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -100,7 +109,7 @@ mixin _PrintersCard
             // with two or more, where each stands is when it is tried: said once, and no number on a row
             if (row.fallbacks.length > 1)
               Padding(
-                padding: const EdgeInsets.fromLTRB(0, 4, 0, 0),
+                padding: const EdgeInsets.fromLTRB(0, 4, 8, 0),
                 child: Text(
                   'The top one is tried first. Drag one by its handle to put it earlier or later.',
                   key: ValueKey('printer-fallbacks-order:${row.id}'),
@@ -116,48 +125,68 @@ mixin _PrintersCard
               onReorderItem: (from, to) => setState(() => row.fallbacks.insert(to, row.fallbacks.removeAt(from))),
               itemBuilder: (context, j) => _fallbackRow(context, row, j),
             ),
-            Row(
-              children: [
-                // As wide as the card allows, so the list under it has room to say why a printer cannot be picked.
-                if (others.isNotEmpty)
-                  Expanded(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        key: ValueKey('fallback-add:${row.id}'),
-                        isExpanded: true,
-                        hint: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.add, size: 18),
-                            SizedBox(width: 4),
-                            // (beside Test print on a narrow phone with large type, the words give way)
-                            Flexible(child: Text('Add fallback', overflow: TextOverflow.ellipsis)),
-                          ],
+            LayoutBuilder(
+              builder: (context, box) {
+                final add = others.isEmpty
+                    ? null
+                    : DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          key: ValueKey('fallback-add:${row.id}'),
+                          isExpanded: true,
+                          hint: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.add, size: 18),
+                              SizedBox(width: 4),
+                              Flexible(child: Text(_addWords, overflow: TextOverflow.ellipsis)),
+                            ],
+                          ),
+                          items: [for (final other in others) _fallbackChoice(context, row, other)],
+                          onChanged: (picked) => setState(() {
+                            if (picked != null) row.fallbacks.add(picked);
+                          }),
                         ),
-                        items: [for (final other in others) _fallbackChoice(context, row, other)],
-                        onChanged: (picked) => setState(() {
-                          if (picked != null) row.fallbacks.add(picked);
-                        }),
-                      ),
-                    ),
-                  )
-                else
-                  const Spacer(),
+                      );
                 // what this printer printed; a printer not saved yet has printed nothing
-                if (_settings!.printers.any((p) => p.id == row.id))
-                  IconButton(
-                    key: ValueKey('printer-log:${row.id}'),
-                    tooltip: 'Print log of this printer',
-                    icon: const Icon(Icons.receipt_long_outlined),
-                    onPressed: () => _log(row),
+                final logged = _settings!.printers.any((p) => p.id == row.id);
+                final buttons = [
+                  if (logged)
+                    IconButton(
+                      key: ValueKey('printer-log:${row.id}'),
+                      tooltip: 'Print log of this printer',
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      onPressed: () => _log(row),
+                    ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 170), // on two lines in very large type
+                    child: TextButton.icon(
+                      key: ValueKey('printer-test:${row.id}'),
+                      onPressed: () => _test(row),
+                      icon: const Icon(Icons.print_outlined, size: 18),
+                      label: const Text(_testWords),
+                    ),
                   ),
-                TextButton.icon(
-                  key: ValueKey('printer-test:${row.id}'),
-                  onPressed: () => _test(row),
-                  icon: const Icon(Icons.print_outlined, size: 18),
-                  label: const Text('Test print'),
-                ),
-              ],
+                ];
+                // The buttons go under the pick where its words would be cut beside them: a phone with large type.
+                final pick = 18 + 4 + wordsWide(context, _addWords, theme.textTheme.titleMedium) + 24;
+                final press =
+                    (logged ? 48 : 0) + 12 + 18 + 8 + wordsWide(context, _testWords, theme.textTheme.labelLarge) + 16;
+                return add != null && pick + press > box.maxWidth
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          add,
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons),
+                        ],
+                      )
+                    // as wide as the card allows, so the list under it has room to say why a printer cannot be picked
+                    : Row(
+                        children: [
+                          if (add != null) Expanded(child: add) else const Spacer(),
+                          ...buttons,
+                        ],
+                      );
+              },
             ),
           ],
         ),
@@ -189,7 +218,7 @@ mixin _PrintersCard
               for (final code in row.stations)
                 InputChip(
                   key: ValueKey('printer-station:${row.id}:$code'),
-                  label: Text(_nameOf(code)),
+                  label: OnAChip(_nameOf(code)),
                   deleteButtonTooltipMessage: 'Take ${_nameOf(code)} off this printer',
                   onDeleted: () => setState(() {
                     row.stations.remove(code);
@@ -203,7 +232,6 @@ mixin _PrintersCard
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       key: ValueKey('printer-station-add:${row.id}'),
-                      isDense: true,
                       isExpanded: true,
                       hint: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -346,7 +374,7 @@ mixin _PrintersCard
                   for (final group in groups)
                     InputChip(
                       key: ValueKey('printer-group:${row.id}:${group.first}'),
-                      label: Text(group.map(_nameOf).join(' + ')),
+                      label: OnAChip(group.map(_nameOf).join(' + ')),
                       tooltip: 'Change which stations print together',
                       onPressed: () => _group(row, group),
                       deleteButtonTooltipMessage: 'Print ${group.map(_nameOf).join(' and ')} apart',

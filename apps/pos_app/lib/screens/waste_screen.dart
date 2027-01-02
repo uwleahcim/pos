@@ -1,15 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../waste.dart';
+import 'bar_note.dart';
 import 'expressive.dart';
 import 'not_read.dart';
+import 'reading_column.dart';
 import 'report_cards.dart';
 import 'say.dart';
 import 'span_report.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 import 'waste_dialog.dart';
 
 /// The waste log (docs/waste-log.md): what the kitchen made or bought and did not sell. Anybody signed in
@@ -46,8 +50,7 @@ class WasteScreen extends StatefulWidget {
 
 class _WasteScreenState extends State<WasteScreen> {
   WasteDay? _day;
-  String? _error;
-  bool _older = false; // the hub does not know the waste log
+  Unread? _error;
 
   /// The day whose entries a manager reads ("2026-11-15"); null is the day that is running. Everybody
   /// else reads that one only.
@@ -59,7 +62,7 @@ class _WasteScreenState extends State<WasteScreen> {
   SalesChoice _choice = SalesChoice.week;
   DateTimeRange? _other;
   WasteReport? _report;
-  String? _reportError;
+  Unread? _reportError;
   int _asked = 0;
   int _maxDays = 92;
 
@@ -82,14 +85,13 @@ class _WasteScreenState extends State<WasteScreen> {
       });
     } on ApiException catch (err) {
       if (!mounted || ask != _askedDay) return;
-      setState(() {
-        _older = err.status == 404;
-        _error = switch (err.status) {
-          404 => 'This hub is older than the waste log. Update the hub to use it.',
-          null => 'The hub is not answering. The waste log is kept on the hub.',
-          _ => err.detail?['message'] as String? ?? err.message,
-        };
-      });
+      setState(
+        () => _error = unread(
+          err,
+          'The waste log',
+          older: 'This hub is older than the waste log. Update the hub to use it.',
+        ),
+      );
     }
   }
 
@@ -152,7 +154,7 @@ class _WasteScreenState extends State<WasteScreen> {
     if (written == null || !mounted) return;
     ScaffoldMessenger.of(context).say(SnackBar(content: Text('Written down: ${written.qty} × ${written.name}')));
     await _load();
-    if (widget.token != null) await _loadReport();
+    if (mounted && widget.token != null) await _loadReport();
   }
 
   /// Whether the person at this screen may strike this entry out: a manager any, the others their own of
@@ -165,6 +167,7 @@ class _WasteScreenState extends State<WasteScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Strike this out?'),
+        scrollable: true,
         content: Text(
           '${entry.qty} × ${entry.name}, ${entry.reason}.\n\n'
           'It stays in the log, struck out, and is counted in no total.',
@@ -185,23 +188,13 @@ class _WasteScreenState extends State<WasteScreen> {
       await widget.api.strikeWaste(entry.id, staffId: widget.staffId, token: widget.token);
     } on ApiException catch (err) {
       messenger.say(
-        SnackBar(
-          key: const ValueKey('waste-strike-problem'),
-          content: Text(
-            err.status == null
-                ? 'The hub is not answering, so it was not struck out.'
-                : err.detail?['message'] as String? ?? err.message,
-          ),
-        ),
+        SnackBar(key: const ValueKey('waste-strike-problem'), content: Text(notDone(err, 'it was not struck out'))),
       );
     }
     if (!mounted) return;
     await _load();
-    if (widget.token != null) await _loadReport();
+    if (mounted && widget.token != null) await _loadReport();
   }
-
-  static String _time(BuildContext context, int atMs) =>
-      TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(atMs)).format(context);
 
   Widget _entry(BuildContext context, WasteEntry entry, WasteDay day) {
     final theme = Theme.of(context);
@@ -243,11 +236,11 @@ class _WasteScreenState extends State<WasteScreen> {
                     decoration: struck ? TextDecoration.lineThrough : null,
                   ),
                 ),
-                Text('${entry.reason} · ${entry.by} · ${_time(context, entry.atMs)}', style: small),
+                UnbrokenText('${entry.reason} · ${entry.by} · ${clockTime(entry.atMs)}', style: small),
                 if (entry.note.isNotEmpty) Text(entry.note, style: theme.textTheme.bodySmall?.copyWith(color: faded)),
                 if (struck)
-                  Text(
-                    'Struck out by ${entry.struckBy}, ${_time(context, entry.struckMs!)}. Not counted.',
+                  UnbrokenText(
+                    'Struck out by ${entry.struckBy}, ${clockTime(entry.struckMs!)}. Not counted.',
                     key: ValueKey('waste-struck:${entry.id}'),
                     style: small,
                   ),
@@ -288,12 +281,7 @@ class _WasteScreenState extends State<WasteScreen> {
     if (day == null) {
       final error = _error;
       if (error == null) return const Center(child: ExpressiveLoadingIndicator());
-      return NotRead(
-        words: error,
-        wordsKey: const ValueKey('waste-error'),
-        older: _older,
-        onAgain: _older ? null : _load,
-      );
+      return NotRead.because(error, wordsKey: const ValueKey('waste-error'), onAgain: _load);
     }
     return RefreshIndicator(
       onRefresh: _load,
@@ -406,15 +394,19 @@ class _WasteScreenState extends State<WasteScreen> {
     final error = _reportError;
     final (first, last) = spanOf(_choice, widget.now(), first: _other?.start, last: _other?.end);
     final Widget body;
-    if (error != null) {
-      body = SpanError(prefix: 'waste', message: error, onRetry: _loadReport);
+    if (report == null && error != null) {
+      body = SpanError(prefix: 'waste', why: error, onRetry: _loadReport);
     } else if (report == null) {
       body = SpanReading(prefix: 'waste', many: first != last);
     } else {
       final total = report.total;
       final priced = total.count - total.unpriced;
       // The page (docs/reports-look.md): the days and the two figures across the top, why and which dish in
-      // the first column, each day in the second.
+      // the first column, each day in the second. A single day is no list, and the dishes stand there.
+      final byDish = [
+        if (total.count > 0) ReportCard(children: [_rows(context, 'dish', 'By dish', report.dishes)]),
+      ];
+      final manyDays = report.days.length > 1;
       body = KeyedSubtree(
         key: ValueKey('${report.from}..${report.to}'),
         child: ReportPage(
@@ -425,7 +417,7 @@ class _WasteScreenState extends State<WasteScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  UnbrokenText(
                     spanDays(context, DateTime.parse(report.from), DateTime.parse(report.to)),
                     key: const ValueKey('waste-days'),
                     style: theme.textTheme.titleMedium,
@@ -446,7 +438,7 @@ class _WasteScreenState extends State<WasteScreen> {
                     children: [
                       // the green of good news (as "up" is in a report): the lighter green of a fired
                       // dish's edge is 2.9 to 1 on a card in the light, and a sign needs 3 to 1
-                      Icon(Icons.check_circle, size: 20, color: movedInk(context, up: true)),
+                      Icon(Icons.check_circle, size: 20, color: goodInk(context)),
                       const SizedBox(width: 8),
                       // (the words of the summary, as on the day's entries)
                       Expanded(child: Text(wasteSummary(total), key: const ValueKey('waste-total'))),
@@ -474,15 +466,15 @@ class _WasteScreenState extends State<WasteScreen> {
               ),
           ],
           first: [
-            if (total.count > 0) ...[
-              ReportCard(children: [_rows(context, 'reason', 'By reason', report.reasons)]),
-              ReportCard(children: [_rows(context, 'dish', 'By dish', report.dishes)]),
-            ],
+            if (total.count > 0) ReportCard(children: [_rows(context, 'reason', 'By reason', report.reasons)]),
+            if (manyDays) ...byDish,
           ],
           second: [
-            if (total.count > 0 && report.days.length > 1)
+            if (!manyDays) ...byDish,
+            if (total.count > 0 && manyDays)
               ReportCard(children: [_rows(context, 'day', 'By day', report.days, days: true)]),
           ],
+          columns: true,
         ),
       );
     }
@@ -499,9 +491,17 @@ class _WasteScreenState extends State<WasteScreen> {
   @override
   Widget build(BuildContext context) {
     final manager = widget.token != null;
+    // What was read before stays up where the read after an entry, or the pull at the list, came to nothing: the
+    // bar says why, and it is read by itself once a hub gives it (docs/one-look.md).
+    final failed = _totals ? (_report == null ? null : _reportError) : (_day == null ? null : _error);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Waste'),
+        backgroundColor: awayBarColor(context, away: failed != null),
+        title: AsksAgain(
+          onAgain: failed == null ? null : (_totals ? _loadReport : _load),
+          lost: failed?.lost ?? false,
+          child: failedTitle('Waste', failed?.why, noteKey: const ValueKey('waste-behind')),
+        ),
         bottom: manager
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(52),
@@ -534,15 +534,8 @@ class _WasteScreenState extends State<WasteScreen> {
               icon: const Icon(Icons.add),
               label: const Text('Log waste'),
             ),
-      // a tablet keeps the rows of the entries as wide as they read well; the totals are a report's page
-      body: SafeArea(
-        child: manager && _totals
-            ? _totalsView(context)
-            : Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: _log(context)),
-              ),
-      ),
+      // the entries are a list to read, in the column of one; the totals are a report's page
+      body: SafeArea(child: manager && _totals ? _totalsView(context) : ReadingColumn(child: _log(context))),
     );
   }
 }

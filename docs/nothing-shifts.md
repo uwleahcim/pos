@@ -27,13 +27,13 @@ getting the address boxes) may make room for it: that is the person's own doing,
   (`lib/screens/bar_note.dart`: `awayBarColor`, `BarTitle`, `awayWords`). The title stays where it is; the
   line is drawn in the room the bar has under it, in fewer words where the bar is narrow, and nothing under
   the bar moves. A strip between the bar and the screen is what this replaced; do not add one.
-- **While no backend answers and orders are only taken down** (ADR 6), the home screen and a check do the
+- **While no hub answers and orders are only taken down** (ADR 6), the home screen and a check do the
   same through `WhileCapturing`, which rebuilds the bar alone, and only when that state changes. A check
   says "Nothing prints, cash only, prices are estimates" under its title. The home screen says it beside
   the Floor and Checks switch where a wide bar has room, under the name on a phone, and by its colour alone
   where neither fits. The red cloud in the same bar opens the whole card, as before.
 - **A check that no hub can be asked about says how old it is in the same line of the bar:** "As read at
-  17:02", ahead of what the outage means for taking orders, and "Only what you added shows" for a check this
+  5:02 PM", ahead of what the outage means for taking orders, and "Only what you added shows" for a check this
   device never read (`through-an-outage.md`). The line comes when the hub goes and goes when it is back, and
   the check and the menu under the bar stay where they are. When the hub is back, a check that was shown
   from this device's copy is drawn anew together with what hangs on it (the customer's line, the calls, who
@@ -105,7 +105,8 @@ getting the address boxes) may make room for it: that is the person's own doing,
   time now, with its count on it. And the bar is the same from the moment somebody signs in: the home
   screen starts from the answers the last person at the screen had (`PosApi.quotesHeld`, `waitlistHeld`
   and their like) while it asks the hub again, so no button pops in beside the one a finger is on its
-  way to. Only the first sign-in after the app was started has nothing to start from.
+  way to. The first sign-in after the app was started has nothing to start from, and waits for its answers
+  ("How a screen opens" below).
 - **A check opens with what the screen has, and asks meanwhile** (since 2026-12-14). A tap on a table waited
   for the hub three times before the check stood there: for the courses and the seats before the screen
   came up at all, then for the order, then for its check. It opens at the tap now, with the courses and
@@ -113,9 +114,9 @@ getting the address boxes) may make room for it: that is the person's own doing,
   order and its check are asked for together, and the menu panel shows the menu as last read from its
   first frame (`menusHeld`), where it was empty until the hub answered. A dish's sizes and choices, once
   read, are kept across checks until the hub's feed says the menu changed (`lib/items_seen.dart`), so a
-  dish tapped before opens with nothing asked. Only the first check after the app was started has nothing
-  to start from. A menu saved since the last check is drawn a moment after the one the screen had: the
-  same step a save makes on an open check.
+  dish tapped before opens with nothing asked. A menu saved since the last check is drawn a moment after the
+  one the screen had: the same step a save makes on an open check. What else is on the check comes in one step:
+  see "How a screen opens" below.
 
 - **A check says food is ready in its top bar** (since December 2026; it was a green strip under the
   bar, which came when a cook ticked a dish and went when it was carried). The bar turns the green of a
@@ -137,18 +138,6 @@ getting the address boxes) may make room for it: that is the person's own doing,
   then the button beside Seat says it alone. That button turns from **Table ready** into **Texts** when
   another screen sent the text, so it is as wide for the one as for the other, and for a moment after it
   turned a tap on it does nothing (`PartyTextButton`).
-- **What a check reads as it opens comes up with the check, in one step**: the customer's note, tags and
-  points, the calls and the texts with their number, and who the host seated at the table. They are asked
-  for once the check is read and before it is drawn (`_linesWait` in `_fetch`: four tenths of a second at
-  most, a hub slower than that is not waited for and its lines come when they do). What this screen sent
-  meanwhile stays laid over the check: the outbox is told what the read shows only when it is drawn.
-- **A check opened from the list is told what kind of check it is** (`OrderScreen.ofTable`): a bar tab
-  and a to-go order have no courses and no seats (`location-settings.md`, "Only a table's check is
-  coursed" and "Only a table's check has seats"), so the bar over the menu offers neither from its first
-  frame. Without that word it would offer the seats and the courses until the check was read and take them
-  away a moment later. Until the read comes the bar keeps the room of its one line with nothing in it
-  (`_SeatCourseBar.waiting`: a chip nobody sees, reads or can press), so what the check has there comes
-  into room that was kept (`coursed_test.dart`).
 - **Words that may grow to a second line have two lines' room from the start**: a delivery's line under
   the bar, which a driver taking the order and Shipday's word make longer (`linesTall` beside `wordsWide`
   in `bar_note.dart`). Room is kept by measuring, not by drawing words nobody sees: a hidden copy would be
@@ -199,6 +188,162 @@ getting the address boxes) may make room for it: that is the person's own doing,
   letter and grew with the rest, and pushed the conversation up under the eye. The edge of that box is lit
   inside the box's own room, so the keyboard coming to it moves nothing either.
 
+## How a screen opens
+
+A screen that has asked the hub for something stands there for a moment without it: a hundredth of a second on
+the restaurant's own wires, a tenth on good Wi-Fi. What it said in that moment was rarely so, and when the
+answers came it stepped into place, under a finger that was already on its way. On 28 December 2026 every
+screen and box was opened on a hub that takes a moment to answer, and every frame looked at. Location said in 26
+rows that the hub was old, and moved 17 times. A check called itself "Order", and as its customer's note came the
+menu went down by up to 97 points. The buttons of the home screen moved by 226 at the first sign-in of the day.
+"Not enrolled", "0 tickets" and "wok1 + wok2 printer" stood there before anybody had been asked. So:
+
+**A screen is drawn once, with its answers. Until then it says nothing about the restaurant, and what stands on
+it already stays where it is.**
+
+- **What this terminal holds stands from the first frame**, and is asked for again behind it: the home screen as
+  the last person had it, a check's name, buttons and seats as the list of checks knows them, the menu, a
+  conversation read before.
+- **Everything else is asked for at once**, not one thing after the other (six calls at a time at the most), and
+  drawn together when the last of it is there. Location took 43 trips to the hub in a row; it takes the time of
+  about eight. A check took two and takes one.
+- **It waits for a while and no longer**: 0.4 seconds for the home screen, a check and the list of reports, which
+  are needed in a hurry, a second for Location and this device's Settings. Then it stands there with what has come.
+  What has not says in its own place that it is being asked for, or comes into room that was kept.
+- **Where no hub answers nothing is waited for.** The screen says so in its middle (`one-look.md`, "A place the
+  hub could not fill"). This device's Settings, where the hub's address is put right, are there at once.
+- **While it reads, the moving mark stands alone in the middle**, or a word that is so whatever the answer is. A
+  count that is not known is not 0, and a list that was not read is not empty. The mark comes up once the wait has
+  lasted 0.2 seconds, and fades in (`OnceItLasts` in `lib/screens/expressive.dart`): a page is there before that
+  on the restaurant's network, and the mark was a blink at every page that was opened.
+- **A button that needs the answer stands in its place from the start and takes no tap until it is there**, as
+  those of a check's bar do.
+- **What was lost on its way is not "there is none".** It is asked for again two seconds later
+  (`which-backend.md`), and where its place would say something else meanwhile, that place says why.
+
+How each of them does it:
+
+- **The home screen** (`lib/screens/orders/opening.dart`). At the first sign-in after the app was started, and
+  for the first manager, whom alone the hub tells of the online orders, nothing is drawn until the waitlist, the
+  reservations, Shipday, the staff, the quote times, the online orders and the checks have answered.
+- **A check** (`lib/screens/order/opening.dart` and `reading.dart`). The list of checks hands it what it knows
+  (`OrderScreen.known`): a tab and a to-go order have no courses and no seats, so the bar over the menu is right
+  from the first frame. What is under the bar comes in one step where something hangs on the check that only the
+  hub can say: the note, tags and points of the customer at its number, their texts and calls, the party that the
+  host seated. They are asked for together with the check (`_readLines`). On every other check the menu is there
+  at once. What this screen sent meanwhile stays laid over the check: the outbox is told what the read shows only
+  when it is drawn.
+- **A new check** has all its buttons from its first dish on. What a hub does for a check (split it, move a dish,
+  hold one back, mark it tax exempt, put it in bags) it says with each check it gives, and a new one has none until
+  the hub has answered the first dish: **Split** came in then and pushed **Bill** and **Labels** aside, and **Bags**
+  pushed the chips after it. So a check that no hub gave yet is laid out by what the last one was given with
+  (`PosApi.checksDo`, `CheckDoes` in `lib/menu.dart`), which is kept on the device for the first check after a start
+  of the app. The line for a phone order's recorded calls goes by the same (`PosApi.recordsCalls`).
+- **Location** (`location-settings.md`, "How the page opens") and **this device's Settings**
+  (`lib/screens/settings/opening.dart`). Settings is there at once where no hub answers, and a row that would ask
+  the hub says from its first frame what will come of it (`_until` in `lib/screens/settings/state.dart`): a line
+  that grew as its call failed pushed the rows under it down.
+- **Printers** asks for the printers and the stations together: a printer is called by its stations' names.
+- **The list of reports** (`lib/screens/reports_hub_screen.dart`) comes up once the hub has said what is sold out, how
+  the website's orders stand and how the contests do. What **Online orders** says of itself takes one line or two, so
+  every report under it moved by a line as that answer came, and the finger was on the next one.
+- **The menu editor** has its revision in the line under its name, on every size of screen; it stood beside the
+  name on a wide one, and moved the bar's words as it came. **Guests** brings each of its four lists with its
+  number. **Runs** says no day before the hub has said which it is. **The pickup board** puts what is being made
+  under what is ready once it has both.
+
+### For whoever adds a screen
+
+`test/opens_test.dart` opens every screen of `test/every_look.dart`, on a phone and on a tablet on its side, on a
+hub that takes 10 milliseconds for each answer (`Near` in `test/hub.dart`), and looks at every frame until the
+last answer is there. It fails for whatever stands elsewhere a moment later, and for words that were said for a
+moment only, each by its name. A new screen on that list is opened with the rest. Words that may give way are on
+two short lists at the top of the file, each with the reason.
+
+A list or a report that reads one thing needs nothing for this: the mark, and then the page. A screen that asks
+for several asks for them with one `Future.wait` and draws when it is through. One that may not be held up by a
+slow answer says how long it waits (`_patience`), and has a test on a hub where one answer is slow and one where
+none comes: `home_opens_test.dart`, `check_opens_test.dart`, `settings_opens_test.dart`,
+`location_opens_test.dart`, and `reports_hub_test.dart` for the list of reports.
+
+## What a tap opens
+
+A tap may make room: a row unfolds, a sheet comes up from the foot of the screen, a box stands over it. What it may
+not do is come up small, with a mark in it, and grow a moment later around what the hub said, with its buttons going
+from under the finger. On 28 December 2026 every box, sheet and row that a tap opens was opened on a hub a tenth of
+a second away. The box of a dish's options grew so: its name went up by 273 points, and Add down by as many. On the
+board of what is sold out Done went down by 240, and the row of a guest pushed the rows under it down twice.
+
+- **A box comes up whole.** The screen behind it darkens at the tap, so the tap is seen to be taken. The box is
+  drawn once it has what it shows, or after 0.2 seconds with its mark where it has not, and takes no tap before
+  that (`ComesUpWhole` in `lib/screens/comes_up_whole.dart`).
+- **A row opens with what it opens to**, or after the same 0.2 seconds without. Tapped again meanwhile it stays
+  closed. A guest who is open stays open as they were read when the list is read again.
+- **A page** is a screen: "How a screen opens" above.
+- **The tray that asks a dish's size and choices** comes up under the menu with every question in it, and the menu makes
+  room for it once. The dish that was tapped stays in view over it.
+- **What is missing stands where the answer will.** The sheet of a dish that waits for its rice said "Choose rice" on
+  a line of its own under the total, and the line went as the rice was picked: the sheet was that much shorter, and
+  everything on it moved under the finger, at every lunch special. It stands in the total's own place now, which is as
+  tall for the one as for the other and for "estimated" (`_Total` in `lib/screens/menu/item_sheet.dart`). The sheet
+  of a dish that comes with another (the roll in a combination) said nothing at all, and its Done was grey: it says
+  the same words now, in room that is there from the start wherever something can be missing.
+- **A picture has its room before it is there.** The page of a PDF from a customer's text was read, decoded and only
+  then as tall as it is, so the pages under it went down one by one. Each has the room of a sheet of letter paper from
+  the start, and a page that cannot be shown says so in that room.
+- **Words that become other words by themselves keep the room of the longest** (`tallestOf`,
+  `lib/screens/words_room.dart`). While a face is enrolled the box says "Hold still", "Turn the head a little: to a
+  side, up, down" or whom it takes the person for, several times in a few seconds, and each time it grew or shrank by
+  a line around the picture somebody was looking at. Its button is as wide as "Stop here" while it says "Cancel": it is
+  the hub's answer that changes it, with a finger perhaps on its way.
+
+`test/boxes_open_test.dart` opens every box, sheet and row on the lists of `every_look.dart` and `every_box.dart`
+that a tap opens, on a phone and on a tablet on its side, with a hub 100 milliseconds away, and fails for whatever
+stands elsewhere once the last answer is there. A new box that reads something first puts itself into
+`ComesUpWhole(ready: …)` and is on `every_box.dart` already.
+
+## Something else looked for
+
+Flutter keeps a list where it was scrolled to, whatever stands in it by then. A server who typed "ch" on the menu,
+scrolled down what it found and typed on looked at the end of what "chi" found, with the best of it out of sight
+above; a tap on "Ready" over the checks did the same. It was slow as well: every row between the top and that place
+was built first, and in the menu editor, with the restaurant's own 539 dishes, that took up to six frames of the
+screen a letter. On 28 December 2026 a letter was typed into every search box of the app, and every chip over a list
+was tapped, with the list scrolled down: fourteen lists stood somewhere in the middle afterwards. So:
+
+- **Something else looked for starts at the top of its list**: other words, another chip, other days.
+- **What was found stands first in its list.** What a page is for, and what can be done with all of it, stands over
+  the whole list. Over what was found it took the few lines that a phone shows with its keyboard up: a search in all
+  prices showed one. There the buttons come after what was found, and the words not at all.
+- **The whole list comes back where it was** once nothing is looked for any more, with what was typed in its rows,
+  and after a search that found nothing too. Four lists came back at their top after one of those: the menu's
+  categories, the checks, the texts and the reports.
+- **It is back at once.** The hub finds a word in the texts, so the page kept only what the hub had said last: with
+  the box emptied after a search that found nothing it said "No texts yet" until the hub had answered, and for good
+  where none did. A list whose search the hub does keeps every row it had beside what was found.
+- **What was opened from a list leaves it where it was**: the page of a dish, a conversation.
+
+A list that shows only what is looked for stands in `FromTheTop(of: …, child: …)`
+(`lib/screens/from_the_top.dart`): `of` is what is looked for, the words and the chip together, and null where the
+list is whole. It goes around the whole of what stands there, the words "Nothing found" too. The whole list is kept
+behind what was found, neither drawn nor built, and has by the time it is back whatever was changed meanwhile.
+Nothing else is needed: no controller, no key that remembers a place (the boxes to type in on its rows would come up
+scrolled too), no jump to the top (a list whose rows are not all as tall ends a little under it).
+
+A page whose rows come from the hub starts again with a key of its own for each reading (`_picked` in the reports).
+The grid of the menu's own Search and the print log have a controller already, and send that to the top; the menu's
+categories are taken down for a search, and their controller remembers where they stood (`keepPlace`).
+
+What is kept behind something else stands in `KeptBehind` (`lib/screens/kept_behind.dart`): a whole list behind what
+was found in it, the page of Location and of Settings behind what their search found, and a phone's list behind the
+page that came up over it (`ComesOver`). What is done to the page in its place does not reach it. A tap at the top of an iPhone's or iPad's screen brings a page back to its top, and did
+so with the list behind it, which had lost its place by the time it was back. And the keyboard that was up for the
+Search of a list stayed up over the conversation or the dish opened from it, with what was typed going into the box
+behind.
+
+`test/from_the_top_test.dart` holds each of those lists to it, and every whole list to the place it had, after a
+search that found nothing; `test/kept_behind_test.dart` holds what is behind.
+
 ## Under a box
 
 Typing is the person's own act, but the line it brings under the box is not what they asked for, and it
@@ -208,7 +353,7 @@ one of four ways (`lib/screens/under_a_box.dart`), by how dear the room is where
 - **A line that is always there**: `helperText: words ?? ' '` in the box's decoration. An empty line stands
   under the box until there are words for it, and a mistake (`errorText`) takes that same line. For a
   dialog, where one line costs little: every PIN box (`PinPrompt`), the pay dialog, a comp or discount, a
-  new text's number, points given by hand or spent, the guest display's "Dollar amounts on a check under".
+  new text's number, points given by hand or spent, the guest display's "Dollars on a check under".
 - **The box's own label says it, and there is no line**: `InputDecoration(...).saying(wrong)`. The label on
   the box's edge becomes "Not a price", in the colour of a mistake, with the box's outline; when the figure
   is right again the label is back. For places with no line to spare: a price or a cost in a row of the
@@ -236,7 +381,7 @@ one of four ways (`lib/screens/under_a_box.dart`), by how dear the room is where
   before. The line takes the lines its words need, is never cut with dots, and from the start is as tall
   as the tallest of them at the width it has. The two boxes of a terminal's **Settings** (since
   2026-12-25): the help under **Device name** gives way to "The hub already has a screen named ..." while
-  a terminal is set up, and the help under **Backend addresses** to "Line 2 is not an address". Each was
+  a terminal is set up, and the help under **Hub addresses** to "Line 2 is not an address". Each was
   one line until then, and on a phone the help was cut with dots ("Hub first, then the standby hub, then
   the cloud…"), since a second line would have come and gone with the note. What the name of the second
   box said after its first two words ("one per line, in failover order") is said in the help under it: a
@@ -281,7 +426,8 @@ every PIN, number and note. Nobody types on that screen. So **the check and the 
 behind a box** (since 2026-12-27, on every device): they give way to the keyboard only while something on the
 screen itself is typed in (`RoomToType`, `lib/screens/room_to_type.dart`, which tells the screen's `Scaffold`
 when). What a phone held sideways does with the room is in `how-much-fits.md`, "Typing on a phone held
-sideways".
+sideways". A screen with nothing of its own to type in never gives way to it
+(`resizeToAvoidBottomInset: false`): the split screen, behind the box that takes one guest's money.
 
 ## Motion
 
@@ -338,7 +484,8 @@ home screen, the floor map, a check, a list and the kitchen screen as the hub go
 home screen as the kitchen gets busy and online orders want a look, and in the first frame after the next
 person signs in; a check as food gets ready and goes out, as a call is recorded and a text arrives, in the
 first frame that shows it (on a hub that takes a moment, and on one too slow to wait for), and as a driver
-takes its delivery; and the bar's own line at every size of type. `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
+takes its delivery; and the bar's own line at every size of type. How a screen opens is held by the tests named
+in "How a screen opens". `today_test.dart`, `catering_test.dart` and `texts_test.dart` hold it
 for their screens, and `kitchen_stations_test.dart` for the window under a kitchen screen's name (the
 tickets as it opens, its buttons as a station is picked, and an answer of the hub's that comes while it is
 open). `kitchen_screen_test.dart` ("the look, and what moves for a tap") measures every ticket as one
@@ -389,7 +536,7 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
   it gives up its word then. Over the floor map, the count of tables that need a look stands at the end of
   the rooms' row only while there is one (the rooms' names scroll under it; none of them moves).
 - **On a check**, what is left after December 2026:
-  - **The kitchen's word under a dish** ("ready 18:50", "went out 18:52") is a line of its own under that
+  - **The kitchen's word under a dish** ("ready 6:50 PM", "went out 6:52 PM") is a line of its own under that
     dish, and the dishes below it move down by it when a cook ticks. It wants a place on the dish's own
     row; which one is the owner's to pick.
   - **A line that somebody else's work adds while the check is open**: an allergy another terminal noted,
@@ -397,10 +544,8 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
     a tab. Each is there from the first frame when it was already so as the check opened.
   - **An order that is only being opened** (To go, before anything is rung in) asks about its customer as
     the number is typed: their note, their card and the Text line come then, as a side effect of typing.
-  - **A hub slower than four tenths of a second** to say what it knows of the customer: the check is
-    drawn without those lines, and they come when it answers.
-  - **The check's first frame itself**: the menu is drawn while the check is still being read, and the
-    lines that stand over both come with the check a moment later, once.
+  - **A hub slower than four tenths of a second** to say what it knows of the customer, or an answer of it
+    that was lost: the check is drawn without those lines, and they come when it answers.
 - **Deliveries**: the line that says Shipday is in trouble. **Texts**: the lines that say Twilio is.
 - **The waitlist**: the row of booked tables still to come stands over the first party. It is there from
   the first frame when a table is booked, but the first table somebody else books for today, and the last
@@ -427,7 +572,7 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
   - **The first guest with points, a bonus or tags** a terminal shows in the Guest's number box since the
     app was started: those lines make their room then, once (`KeptRoom` cannot know before the hub says).
     The first wait the hub suggests for a new party is the same.
-  - **A terminal's Settings**: "Not used: ..." under **Backend addresses** names what was typed, so it is
+  - **A terminal's Settings**: "Not used: ..." under **Hub addresses** names what was typed, so it is
     as long as that, and no room can be kept for it. With one address it stands in the help's room on a
     phone; on a small phone with large type it is a line longer than the help, and the cards under the box
     move down by that line while it stands.

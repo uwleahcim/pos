@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../bag.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The to-go question a manager sets for the location (docs/to-go-question.md): whether a to-go order is
@@ -79,12 +81,12 @@ class _BagQuestionDialogState extends State<BagQuestionDialog> {
           choices: [for (final (i, choice) in _choices.indexed) BagChoice(id: choice.id, name: names[i])],
         ),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -96,11 +98,10 @@ class _BagQuestionDialogState extends State<BagQuestionDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('To-go question'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

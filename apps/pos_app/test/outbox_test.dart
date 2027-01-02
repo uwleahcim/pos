@@ -286,6 +286,7 @@ void main() {
               'L2': {'item': 'Rolls', 'qty': 1, 'status': 'void', 'void_reason': 'oops'},
             },
             'fired': {'*': '0000000001000-0000-t1'},
+            'payments': <String, dynamic>{},
           }),
           200,
         );

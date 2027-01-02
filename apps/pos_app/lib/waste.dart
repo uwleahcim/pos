@@ -3,6 +3,8 @@
 /// sales and is never part of them: nothing here is a check, a void or a comp.
 library;
 
+import 'money.dart' show dollars;
+
 /// What a set of entries comes to: how many things, what they would have sold for at the menu's prices,
 /// and how many of them have no price to add (something typed, a dish priced when it is rung).
 class WasteTotal {
@@ -91,9 +93,9 @@ class WasteDay {
     return WasteDay(
       day: json['day'] as String? ?? '',
       today: json['today'] as bool? ?? true,
-      entries: [for (final e in json['entries'] as List? ?? const []) WasteEntry.fromJson(e as Map<String, dynamic>)],
-      total: WasteTotal.fromJson(json['total'] as Map<String, dynamic>?),
-      reasons: List<String>.from(json['reasons'] as List? ?? const []),
+      entries: [for (final e in json['entries'] as List) WasteEntry.fromJson(e as Map<String, dynamic>)],
+      total: WasteTotal.fromJson(json['total'] as Map<String, dynamic>),
+      reasons: List<String>.from(json['reasons'] as List),
       nameMax: limits['name'] as int? ?? 60,
       noteMax: limits['note'] as int? ?? 120,
       qtyMax: limits['qty'] as int? ?? 999,
@@ -146,12 +148,12 @@ class WasteReport {
 
   factory WasteReport.fromJson(Map<String, dynamic> json) {
     List<WasteRow> rows(String part, {String key = 'name'}) => [
-      for (final row in json[part] as List? ?? const []) WasteRow.fromJson(row as Map<String, dynamic>, key: key),
+      for (final row in json[part] as List) WasteRow.fromJson(row as Map<String, dynamic>, key: key),
     ];
     return WasteReport(
       from: json['from'] as String? ?? '',
       to: json['to'] as String? ?? '',
-      total: WasteTotal.fromJson(json['total'] as Map<String, dynamic>?),
+      total: WasteTotal.fromJson(json['total'] as Map<String, dynamic>),
       struck: json['struck'] as int? ?? 0,
       days: rows('days', key: 'day'),
       reasons: rows('reasons'),
@@ -181,7 +183,7 @@ class WasteReasons {
   factory WasteReasons.fromJson(Map<String, dynamic> json) {
     final limits = json['limits'] as Map<String, dynamic>? ?? const {};
     return WasteReasons(
-      List<String>.from(json['reasons'] as List? ?? const []),
+      List<String>.from(json['reasons'] as List),
       most: limits['reasons'] as int? ?? 12,
       reasonMax: limits['reason'] as int? ?? 24,
     );
@@ -197,7 +199,7 @@ String wasteSummary(WasteTotal total) {
   if (total.count == 0) return 'Nothing wasted';
   final priced = total.count - total.unpriced;
   final parts = ['${total.count} wasted'];
-  if (priced > 0) parts.add('\$${total.value} at menu prices');
+  if (priced > 0) parts.add('${dollars(total.value)} at menu prices');
   if (total.unpriced > 0) parts.add(priced > 0 ? '${total.unpriced} with no price' : 'no price');
   return parts.join(' · ');
 }

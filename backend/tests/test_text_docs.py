@@ -60,7 +60,7 @@ def test_a_date_and_a_time_in_a_workbook_are_shown_as_one():
     from datetime import date, datetime, time
 
     book = workbook({"When": [[date(2027, 6, 12), datetime(2027, 6, 12, 18, 30), time(18, 30), 45123]]})
-    assert rows(read_sheet(book)) == [["2027-06-12", "2027-06-12 18:30", "18:30", "45123"]]
+    assert rows(read_sheet(book)) == [["Jun 12, 2027", "Jun 12, 2027, 6:30 PM", "6:30 PM", "45123"]]
 
 
 def test_only_the_first_sheets_rows_and_columns_are_shown_and_the_rest_is_counted():

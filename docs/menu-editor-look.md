@@ -73,7 +73,8 @@ Each of its parts is on a card with its name at the top, the card and the headin
 - **What is picked comes up over the list**, as a conversation does over the list of texts, and goes back
   down to it with "Back to the list". The list under it is kept as it was, scrolled where it was. While
   the editor is up the button that adds a dish is away.
-- **The bar says the revision under the name**, small. Four buttons leave one line no room for both.
+- **The bar says the revision under the name**, small, as on every size of screen: it stood beside the name on a
+  wide one, where the name moved as the menu was read.
 - **An option's two name boxes are as wide as their card at most.** They ran 10 points off a phone's edge.
   With large type the Default button and On sale go to the next line instead of off the edge.
 
@@ -90,6 +91,61 @@ Each of its parts is on a card with its name at the top, the card and the headin
 - **The line at the foot says "Saved 1 change."** for one, where it said "1 changes".
 - On a device set to reduce motion the mark is simply there.
 
+## The history says what was changed
+
+**History**, in the editor's bar, lists every save of the menu, the newest first. Until 2026-12-28 it showed the
+hub's own log row by row: "update item_variant quart", "base_price: 14.95 → 15.95", at the time of London, the
+same dish a row for each of its sizes. Now it reads as a person would tell it:
+
+> **Today at 9:05 AM**
+> Saved by Mike
+> **General Tso's Chicken**: Quart: $24.95 to $25.95. Prints at: Wok 2, as its category before.
+> **New dish: Crab Rangoon**: 8 pieces: $8.95.
+
+- **A save says when it was and whose**, in the words of the page of the prices that changed
+  (`price-changes.md`): prices that started by themselves on their day say who kept them, and what they were
+  called ("Winter menu · Kept for this day by Mike on Dec 1").
+- **Everything of one dish is under its name**: its prices, its places on the menus, what it asks for, where it
+  prints. So it is with a category, an option group and a menu. A sign before the name tells what was put on the
+  menu, what was taken off it and what was changed.
+- **Things are called what the menu calls them now**, and what has left the menu what it was called last.
+- **What was there before is said with what is there now**: "Pick at most: any number, 1 before".
+- **Dragging rows is one line**: "Its dishes stand in another order", not a line a dish.
+- **A save says forty things at the most**, and how many more there were ("and 211 more"): the menu's files read
+  in may touch every dish.
+- **Thirty saves at a time.** "Older saves" at the end of the list goes on. Where they do not come the reason
+  stands in its place, with Try again.
+- **A hub from before this says so**: "This hub is older than the menu's history: update it (sudo hubctl update)".
+
+Nothing is changed or put back from here: old prices go back from the page of the prices that changed.
+
+## As a letter is typed
+
+The editor is one screen, and a letter typed in any of its boxes is a change of the menu: the screen is built
+again with it. Until 2026-12-28 that was all of it, and with the restaurant's own menu (539 dishes in 564 sizes) a
+letter took the time of three pictures of the screen, so that what was typed ran behind the fingers.
+
+- **A letter builds what says something else by it and nothing more**: the box it is typed in, its dish's row in the
+  list, and the number on the Save button.
+- **The list keeps its rows** (`SameAgain`, `lib/screens/same_again.dart`). Flutter passes over a widget that it was
+  handed before, and only over the very same one: one that looks the same is built again, with everything in it. So
+  a row is made anew when its words, its pencil or its light change, and is handed over as it was otherwise.
+- **A box keeps its field** (`_WordsBox`, `_PickBox`, `_MoneyBox`). A field is more than thirty widgets, and an
+  option group's page has up to a hundred fields. What is done with a letter is asked as the letter comes, of the page
+  as it is then: a kept box never writes into what was open before.
+- **A letter in Search builds the list, and nothing of the page beside it.**
+- **The pages of all the costs and of all the prices keep their lines** the same way (`SizesPageState`): a figure
+  typed builds its own line and its category's heading. A line says everything that it shows in `says`.
+- **The menu is gone through once for a page, never once for each dish.** Every dish looking through all the sizes for
+  its own was the largest part of a letter. `itemsByCategory`, `variantsByItem` and `optionsByGroup` give the whole
+  menu's in one pass; `variantsOf`, `entriesOf` and `optionsOf` read lists that are kept until one of their kind comes
+  or goes.
+- **It is put in order once.** The dishes, the sizes and the options keep the order they were put in, and each letter
+  only looks over them, two neighbours at a time, for one that was moved in its place.
+- **It is compared with what was read once for each letter** (`changes()`): what wants to know of many dishes whether
+  they are changed asks that answer (`keysOf`), and never compares them again. Every row is a copy that holds the very
+  words of the one that was read (`copyRow`), so most of the comparing is a glance at each field.
+
 ## Good to know
 
 - **Nothing moves by itself.** What moves is the editor coming up on a phone (a tap asked for it), a card
@@ -102,7 +158,7 @@ Each of its parts is on a card with its name at the top, the card and the headin
 
 - **All the costs on one page** keeps the look it had, and **All the prices on one page** has the same.
   Each is a table to type down, with rules of its own (`cost-per-dish.md`, `prices-page.md`).
-- **History**, the box of what a check found, and the boxes that pick a station or a dish are as they were.
+- The box of what a check found, and the boxes that pick a station or a dish, are as they were.
 - Dragging a dish to another place in its category. The editor did not have it.
 - Three columns on a very wide screen.
 
@@ -126,6 +182,15 @@ Each of its parts is on a card with its name at the top, the card and the headin
   `editor-under`, `editor-over`, `menu-revision`, `menu-save-words` (the Save button with words;
   `menu-save` is the phone's round one), `menu-saved`.
 - A finder does not see a row the list has not laid out: scroll to a far row before tapping it.
+- A new row of the list is made in `_listed`, through `row` or `page`, which keep it: all that it says goes into the
+  record it is kept by, or it stands still as that changes. What it does when tapped is asked as it is tapped.
+- The history: `backend/src/pos/menu/history.py` puts the rows of a save together under what they are of and says
+  each change (`told`); a new column of the menu's tables goes into its lists `_ITEM`, `_PART`, `_CATEGORY`,
+  `_GROUP` or `_OPTION`, or it is said as "Other details". `history_rows.py` reads the log (`audit_log`), where one
+  save is the rows with one `at`. `GET /admin/menu/history?saves=&before=` is the call, `before` the number of the
+  last save listed; `GET /admin/menu/audit`, the rows as they are, stays for apps from before.
+  `price_changes.headed` heads a save on both pages. In the app: `lib/menu_history.dart` and
+  `lib/screens/menu_editor/history.dart`, which decide nothing about the words.
 
 ## What is tested
 
@@ -140,6 +205,17 @@ the list frame by frame, the list where it was on the way back, a device set to 
 revision under the name. A menu just saved: the green button and its mark until the next change, the bar's
 buttons measured still through a change typed and a save, the phone's button, a device set to reduce
 motion, and a save the hub refuses. The lit row and the cards in the dark.
+
+As a letter is typed: `apps/pos_app/test/menu_editor_frames_test.dart` counts what is built. A letter of a name
+and of a price builds its own box and its own row and nothing else, one in Search nothing of the page beside the
+list, a tap on another dish the two rows whose light changes, a figure on the page of all the costs or all the prices
+its line and one heading; the menu is gone through once however many dishes it has, and again once a size came or
+went, and put in order once. What counts as a change is there too, one case after the other: a name typed back is
+none, a field in the place of another is one.
+
+The history: `backend/tests/menu/test_history.py` changes every field the menu's editor has, one after the other,
+and reads what is said of it, and reads a real log on a database; `apps/pos_app/test/menu_history_test.dart` holds
+the box: its order and its words, older saves at a press, and what it says where a hub gives it none.
 
 `one_look_test.dart` reads the code of the editor's pages: each is an `EditorParts` of `ReportCard`s, and
 none has a card, a heading, a rule or a tick box of its own. What each box of the editor does is tested

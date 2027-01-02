@@ -3,7 +3,6 @@ part of '../order_screen.dart';
 /// The dishes on the check: one rung in, how many of it, its choices opened again, one taken off or moved,
 /// the operator's word for voiding one the kitchen has, and the seats they sit on.
 mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
-  String? _lastAdded; // the check scrolls to it
   Arrival? _landing; // the tap that rang it: the count on the phone's Check tab gives a small jump ([Landed])
 
   /// The `add_line` for a dish, priced on this screen until the hub answers. [replaces] names the line an
@@ -88,15 +87,19 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
     required String title,
     required String body,
     bool confirm = true,
-  }) async {
+  }) => _oneTap('void', () async {
     final VoidRules? rules;
     try {
-      rules = await widget.api.voidRules();
-    } on ApiException {
-      _say('Voiding a sent dish needs a hub or the cloud, and none answers now.');
+      rules = await widget.api.voidRules(soon: true);
+    } on ApiException catch (err) {
+      _say(
+        err.away
+            ? 'Voiding a sent dish needs a hub or the cloud, and none answers now.'
+            : notDone(err, 'nothing was voided'),
+      );
       return null;
     }
-    if (!mounted) return null;
+    if (!mounted || !inFront(context)) return null;
     if (rules == null) {
       if (confirm && !await _confirmVoid(title: title, body: body, action: 'Void')) return null;
       return const VoidWord.none();
@@ -116,7 +119,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       if (approval == null) return null;
     }
     return VoidWord(reason: reason.id, by: _staffName, byId: _staffId, approval: approval);
-  }
+  });
 
   /// Delete or Backspace on a dish of the menu: one of it comes off the check, the opposite of the Enter that
   /// adds one. A line the kitchen has not seen goes first, the one added last (one fewer of it, off the check
@@ -159,6 +162,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        scrollable: true,
         content: Text(body),
         actions: [
           // with a keyboard, Enter keeps the dish: voiding it takes a deliberate step over to Void
@@ -192,7 +196,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
   /// fired one is voided and the new one fired with it, so the kitchen gets both on one ticket. The new
   /// line says which line it replaces, so a comp on the old one follows it (nobody approves it again).
   /// Fewer of a sent dish on the way is a void of the difference, with the operator's word like any void.
-  Future<void> _edit(Line line) async {
+  Future<void> _edit(Line line) => _oneTap('line', () async {
     final itemId = line.itemId ?? _local[line.lineId]?.itemId;
     final entryId = line.entryId ?? _local[line.lineId]?.entryId;
     if (!line.isActive || line.request == null || itemId == null) {
@@ -201,26 +205,38 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
     }
     final ItemDetail detail;
     try {
-      detail = await widget.api.item(itemId, entryId: entryId);
+      detail = await widget.api.orOnceMore(() => widget.api.item(itemId, entryId: entryId));
     } on ApiException catch (err) {
       _say(notRead(err, 'This dish'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     final chosen = await showDialog<ChosenLine>(
       context: context,
       builder: (_) => ItemSheet(
         api: widget.api,
         entry: MenuEntry.fromDetail(detail, entryId: entryId),
+        detail: detail,
         initial: ChosenLine(name: line.item, request: line.request!, qty: line.qty, note: line.note),
         warning: line.fired ? 'Already sent to the kitchen: updating voids it and fires the new one.' : null,
       ),
     );
     if (chosen == null || !mounted) return;
+    final was = _localFor(line).unitPrice, now = chosen.unitPrice;
+    if (isAsItWas(
+      line,
+      chosen.request,
+      qty: chosen.qty,
+      note: chosen.note,
+      groups: detail.groups,
+      was: was,
+      now: now,
+    )) {
+      return;
+    }
     var word = const VoidWord.none();
     // Fewer of a sent dish is a void of the difference, and so is the same number of a dish that comes to
     // less: the hub asks the reason and the PIN for both (docs/voids.md, "What counts as a void").
-    final was = line.unitPrice, now = chosen.unitPrice;
     final less = was != null && now != null && cents(now) * chosen.qty < cents(was) * line.qty;
     if (line.fired && chosen.qty < line.qty) {
       final said = await _voidWord(
@@ -250,7 +266,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       _addOp(chosen, seat: line.seat, course: course, replaces: line.lineId),
       if (line.fired) fireOp(course ?? '*'),
     ]);
-  }
+  });
 
   bool _lineMatchesEntry(Line line, MenuEntry entry) {
     final local = _local[line.lineId];

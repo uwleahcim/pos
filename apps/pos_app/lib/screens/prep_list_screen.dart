@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../live.dart';
 import '../prep_list.dart';
-import '../takeout.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
@@ -23,7 +23,7 @@ class PrepListScreen extends StatefulWidget {
 
   final PosApi api;
 
-  /// The day of service, `2026-11-21`, and what Orders ahead calls it ("Tomorrow", "Sat 21 Nov").
+  /// The day of service, `2026-11-21`, and what Orders ahead calls it ("Tomorrow", "Sat, Nov 21").
   final String day;
   final String heading;
 
@@ -35,7 +35,7 @@ class _PrepListScreenState extends State<PrepListScreen> {
   PrepList? _list;
   bool _read = false; // the hub answered once
   bool _old = false; // a hub from before the prep list
-  bool _away = false; // the last read got no answer
+  Unread? _wrong; // why the last read failed; null once one is read
   bool _printing = false;
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _load);
@@ -68,15 +68,18 @@ class _PrepListScreenState extends State<PrepListScreen> {
       final list = await widget.api.prepList(widget.day);
       if (!mounted) return;
       // the same answer as last time comes back as the same object: nothing to draw again
-      if (_read && !_away && identical(list, _list)) return;
+      if (_read && _wrong == null && identical(list, _list)) return;
       setState(() {
         _list = list;
         _old = list == null;
         _read = true;
-        _away = false;
+        _wrong = null;
       });
-    } on ApiException {
-      if (mounted && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      _poll.missed();
+      if (!mounted) return;
+      final wrong = unread(err, 'The prep list');
+      if (wrong.words != _wrong?.words) setState(() => _wrong = wrong);
     }
   }
 
@@ -90,10 +93,9 @@ class _PrepListScreenState extends State<PrepListScreen> {
       said = at.isEmpty ? 'The prep list is printing' : 'The prep list is printing at $at';
     } on ApiException catch (err) {
       said = switch (err.status) {
-        null when err.unsure => tookTooLong(err, may: 'The prep list may still have printed', again: 'printing')!,
-        null => 'The hub is not answering: nothing was printed',
+        _ when err.unsure => tookTooLong(err, may: 'The prep list may still have printed', again: 'printing')!,
         404 || 405 => 'This hub does not print prep lists yet: update it',
-        _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',
+        _ => notDone(err, 'nothing was printed'),
       };
     }
     if (!mounted) return;
@@ -108,17 +110,17 @@ class _PrepListScreenState extends State<PrepListScreen> {
     final list = _list;
     final Widget body;
     if (_old) {
-      body = const NotRead(older: true, words: 'This hub does not make prep lists yet. Update the hub.');
+      body = const NotRead.because(Unread('This hub does not make prep lists yet. Update the hub.', older: true));
     } else if (list == null) {
-      body = _away
-          ? NotRead(
-              words: 'The hub is not answering.',
+      body = _wrong == null
+          ? const Center(child: ExpressiveLoadingIndicator())
+          : NotRead.because(
+              _wrong!,
               onAgain: () {
-                setState(() => _away = false); // reading again, and it shows
+                setState(() => _wrong = null); // reading again, and it shows
                 unawaited(_reader.now());
               },
-            )
-          : const Center(child: ExpressiveLoadingIndicator());
+            );
     } else if (list.dishes == 0) {
       body = const MiddleWords(
         key: ValueKey('prep-none'),
@@ -127,6 +129,9 @@ class _PrepListScreenState extends State<PrepListScreen> {
       );
     } else {
       final faint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontFeatures: PosTheme.tabular);
+      // the orders stand under each other, whatever hour each is for
+      final hour = faint?.copyWith(fontWeight: FontWeight.w700);
+      final hours = columnWide(context, [for (final order in list.orders) clockTime(order.promisedMs)], hour);
       body = ListView(
         key: const ValueKey('prep-list'),
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
@@ -141,9 +146,19 @@ class _PrepListScreenState extends State<PrepListScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(clockTime(order.promisedMs), style: faint?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(order.words, style: faint)),
+                  Expanded(
+                    // (what the order is goes under its time where the two do not fit on one line)
+                    child: Wrap(
+                      spacing: 10,
+                      children: [
+                        SizedBox(
+                          width: hours,
+                          child: Text(clockTime(order.promisedMs), style: hour),
+                        ),
+                        Text(order.words, style: faint),
+                      ],
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Text(order.dishes == 1 ? '1 dish' : '${order.dishes} dishes', style: faint),
                 ],
@@ -164,27 +179,22 @@ class _PrepListScreenState extends State<PrepListScreen> {
         ],
       );
     }
-    final behind = _away && list != null;
+    final behind = list == null ? null : _wrong?.why;
     return Scaffold(
-      // While the hub is not answering the bar says so, in its colour and under its title: the list under
+      // While it cannot be read again the bar says so, in its colour and under its title: the list under
       // it stays where it is (bar_note.dart).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: behind),
+        backgroundColor: awayBarColor(context, away: behind != null),
         // the day first: it is what a narrow bar must not cut off
-        title: BarTitle(
-          title: Text('${widget.heading} · Prep list'),
-          note: behind ? awayWords : null,
-          briefer: awayBriefer,
-          noteKey: const ValueKey('prep-away'),
-        ),
+        title: failedTitle('${widget.heading} · Prep list', behind, noteKey: const ValueKey('prep-away')),
         actions: [
-          if (list != null && list.dishes > 0)
-            IconButton(
-              key: const ValueKey('prep-print'),
-              tooltip: 'Print the prep list',
-              onPressed: _printing ? null : _print,
-              icon: const Icon(Icons.print_outlined),
-            ),
+          // (there from the start, grey until there is something to print: the day beside it stands still)
+          IconButton(
+            key: const ValueKey('prep-print'),
+            tooltip: 'Print the prep list',
+            onPressed: list == null || list.dishes == 0 || _printing ? null : _print,
+            icon: const Icon(Icons.print_outlined),
+          ),
         ],
       ),
       body: body,

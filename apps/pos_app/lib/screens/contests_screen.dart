@@ -21,6 +21,7 @@ import 'not_read.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show reportError;
+import 'unbroken_text.dart';
 
 /// Contests for the staff (docs/contests.md).
 ///
@@ -56,7 +57,7 @@ class ContestsScreen extends StatefulWidget {
   /// Whether that session's holder may set contests up (a manager or an owner), not only read the boards.
   final bool edits;
 
-  /// The clock "set up today 21:00" is worded against; the terminal's own when left out.
+  /// The clock "set up today 9:00 PM" is worded against; the terminal's own when left out.
   final DateTime Function()? now;
 
   @override
@@ -64,15 +65,14 @@ class ContestsScreen extends StatefulWidget {
 }
 
 class _ContestsScreenState extends State<ContestsScreen> {
-  static const double _wide = 760; // as the waste log
-
   late String? _token = widget.token;
   late bool _edits = widget.token != null && widget.edits;
   MyContests? _mine;
   ContestList? _list;
   final _boards = <String, Contest>{}; // the whole board of each contest read so far, by its id
   final _reading = <String>{}; // the boards being read because somebody asked for them
-  String? _error;
+  Unread? _error;
+  bool _boardLost = false; // a board of the last reading was lost on its way: its card shows what it had
   bool _old = false; // the hub is older than contests
   int _asked = 0;
   late final _reader = Paced(const Duration(seconds: 10), _load);
@@ -107,6 +107,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
     // With nothing read yet the middle of the screen says what failed, and the reading mark takes its place
     // while the hub is asked again. With the boards on the screen the bar says it until a read goes through.
     if (mounted && !_shown) setState(() => _error = null);
+    _boardLost = false;
     try {
       final token = _token;
       if (token == null) {
@@ -116,6 +117,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
         setState(() {
           _mine = mine;
           _error = null;
+          _old = false;
         });
         return;
       }
@@ -134,9 +136,12 @@ class _ContestsScreenState extends State<ContestsScreen> {
       ];
       final read = await Future.wait([for (final id in wanted) _board(token, id)]);
       if (!mounted || ask != _asked) return;
+      // (with no hub answering, the api hands back the list as this device last read it: the bar says so)
+      final copied = widget.api.whyCopied('contests');
       setState(() {
         _list = list;
-        _error = null;
+        _error = copied == null ? null : reportError(copied, 'the contests');
+        _old = false;
         _boards.removeWhere((id, _) => !list.contests.any((c) => c.id == id));
         for (final board in read) {
           if (board?.id != null) _boards[board!.id!] = board;
@@ -149,16 +154,17 @@ class _ContestsScreenState extends State<ContestsScreen> {
         setState(() => _old = true);
         return;
       }
-      setState(() => _error = reportError(err, 'contests'));
+      setState(() => _error = reportError(err, 'the contests'));
     }
   }
 
-  /// One whole board, or null when the hub would not give it: the card then offers to try again.
+  /// One whole board, or null when the hub did not give it: the card then offers to try again.
   Future<Contest?> _board(String token, String id) async {
     try {
       return await widget.api.contestBoard(token, id);
     } on ApiException catch (err) {
       if (err.status == 401 || err.status == 403) rethrow;
+      if (err.away) _boardLost = true;
       return null;
     }
   }
@@ -208,18 +214,14 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final token = _token, id = contest.id;
     if (token == null || id == null || _reading.contains(id)) return;
     setState(() => _reading.add(id));
-    Contest? board;
     try {
-      board = await _board(token, id);
+      final board = await widget.api.contestBoard(token, id);
+      if (mounted) setState(() => _boards[id] = board);
     } on ApiException catch (err) {
-      if (!mounted || _expired(err)) return;
+      if (mounted && !_expired(err)) _say(notRead(err, 'That board'), key: 'contest-board-failed');
+    } finally {
+      if (mounted) setState(() => _reading.remove(id));
     }
-    if (!mounted) return;
-    setState(() {
-      _reading.remove(id);
-      if (board != null) _boards[id] = board;
-    });
-    if (board == null) _say('The hub did not give that board. Try again.', key: 'contest-board-failed');
   }
 
   Future<void> _save(List<Contest> contests, String said, String key) async {
@@ -231,7 +233,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
       _say(said, key: key);
     } on ApiException catch (err) {
       if (!mounted || _expired(err)) return;
-      _say(reportError(err, 'contests'), key: 'contest-refused');
+      _say(reportError(err, 'the contests').why, key: 'contest-refused');
     }
     if (mounted) await _reader.now();
   }
@@ -267,8 +269,8 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: boxInset(context),
         title: Text('Take "${contest.name}" away?'),
+        scrollable: true,
         content: const Text('It is gone from every screen, with its board. No sale is touched.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it')),
@@ -343,7 +345,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
           ],
         ),
         const SizedBox(height: 4),
-        Text(
+        UnbrokenText(
           [countsWords(contest), daysWords(contest, today), rolesWords(contest.roles)].join(' · '),
           key: ValueKey('contest-about:${contest.id}'),
           style: small,
@@ -522,7 +524,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
             if (contest.setBy.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(
+                child: UnbrokenText(
                   'Set up by ${contest.setBy}${contest.setMs > 0 ? ', ${whenWords(contest.setMs, _now)}' : ''}'
                   '${contest.shown ? '' : ' · off the staff\'s screens'}',
                   style: small,
@@ -559,16 +561,16 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final theme = Theme.of(context);
     final list = _token == null ? null : _list;
     final mine = _token == null ? _mine : null;
-    final failed = _old || !_shown ? null : _error; // what the bar says: the contests are still up
+    final failed = _old || !_shown ? null : _error?.why; // what the bar says: the contests are still up
     final Widget body;
     if (_old) {
-      body = const NotRead(
-        older: true,
-        words: 'This hub is older than contests. Update the hub to use them.',
-        wordsKey: ValueKey('contests-old'),
+      body = NotRead.because(
+        const Unread('This hub is older than contests. Update the hub to use them.', older: true),
+        wordsKey: const ValueKey('contests-old'),
+        onAgain: () => _reader.now(),
       );
     } else if (_error != null && list == null && mine == null) {
-      body = NotRead(words: _error!, wordsKey: const ValueKey('contests-error'), onAgain: () => _reader.now());
+      body = NotRead.because(_error!, wordsKey: const ValueKey('contests-error'), onAgain: () => _reader.now());
     } else if (list == null && mine == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -610,16 +612,17 @@ class _ContestsScreenState extends State<ContestsScreen> {
       // over them came and went with the hub's feed and moved every board (docs/nothing-shifts.md).
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: failed != null),
-        title: failedTitle('Contests', failed, noteKey: const ValueKey('contests-error')),
+        title: AsksAgain(
+          onAgain: failed == null && !_boardLost ? null : () => _reader.now(),
+          lost: _boardLost || (_error?.lost ?? false),
+          child: failedTitle('Contests', failed, noteKey: const ValueKey('contests-error')),
+        ),
       ),
       // a tablet keeps a board as wide as it reads well: a name stays beside its number
-      body: SafeArea(
-        child: ReadingColumn(width: _wide, child: body),
-      ),
+      body: SafeArea(child: ReadingColumn(child: body)),
       bottomNavigationBar: !_mayManage || _old || (list == null && mine == null)
           ? null
           : ReadingColumn.foot(
-              width: _wide,
               button: list != null
                   ? FilledButton.icon(
                       key: const ValueKey('contest-new'),
@@ -766,7 +769,7 @@ class _ContestFormDialogState extends State<ContestFormDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final label = theme.textTheme.labelLarge?.copyWith(color: scheme.primary);
+    final label = theme.textTheme.labelLarge;
     final changing = widget.contest != null;
     final missing = _missing;
     final today = _today;
@@ -793,7 +796,6 @@ class _ContestFormDialogState extends State<ContestFormDialog> {
       ),
     );
     return AlertDialog(
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text(changing ? 'Change the contest' : 'Set up a contest'),
@@ -805,6 +807,7 @@ class _ContestFormDialogState extends State<ContestFormDialog> {
           children: [
             Flexible(
               child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -862,7 +865,10 @@ class _ContestFormDialogState extends State<ContestFormDialog> {
                           ),
                           items: [
                             if (!known && (_category ?? '').isNotEmpty)
-                              DropdownMenuItem(value: _category, child: Text('$_what (off the menu)')),
+                              DropdownMenuItem(
+                                value: _category,
+                                child: Text('$_what (off the menu)', overflow: TextOverflow.ellipsis),
+                              ),
                             for (final category in widget.list.categories)
                               DropdownMenuItem(
                                 value: category.code,
@@ -950,7 +956,7 @@ class _ContestFormDialogState extends State<ContestFormDialog> {
                 child: Text(
                   missing,
                   key: const ValueKey('contest-missing'),
-                  style: small?.copyWith(color: theme.colorScheme.error),
+                  style: small, // it says what is still to do: nothing is wrong yet
                 ),
               ),
           ],

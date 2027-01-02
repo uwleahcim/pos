@@ -18,7 +18,7 @@ staff: the name as Shipday has it, under an id that starts `shipday:`.
 when somebody taps Delivered. One that never went Out on the POS goes Out first, so its history and the
 day's runs say who took it. A check with **money still due stays open**, out with its driver: whoever takes
 the money taps Delivered. What Shipday said is written on it (`shipday`), so a screen can say "Shipday:
-delivered 18:55" beside what is still to pay.
+delivered 6:55 PM" beside what is still to pay.
 
 **Failed, Incomplete**: nothing is moved. A person decides what becomes of the bag and the check; what
 Shipday said is written on it for them to see.

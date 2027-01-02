@@ -3,9 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/check_search.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 
 import 'counter_test.dart';
-import 'hub.dart' show table;
+import 'hub.dart' show readOrder, table;
 import 'quote_times_test.dart' show inMinutes, quoted;
 
 /// Finding any check (the Toast comparison, 2026-11-15): a search box on the list of checks finds a check
@@ -60,7 +61,7 @@ List<Map<String, dynamic>> closed() => [
 void main() {
   test('a check is found by its name, phone, table, order number or server, whatever the order of the words', () {
     final orders = {
-      for (final json in [...open(), ...closed()]) json['order_id'] as String: Order.fromJson(json),
+      for (final json in [...open(), ...closed()]) json['order_id'] as String: readOrder(json),
     };
     Set<String> found(String words) => {
       for (final order in orders.values)
@@ -88,8 +89,8 @@ void main() {
     expect(found('5551234'), {'o1'});
     expect(found('zebra'), <String>{});
     expect(found('linda zebra'), <String>{});
-    expect(Order.fromJson(open().first).openedMs, isNotNull);
-    expect(Order.fromJson(quoted('o9')).openedMs, isNull); // a hub from before the search says no time
+    expect(readOrder(open().first).openedMs, isNotNull);
+    expect(readOrder(quoted('o9')).openedMs, isNull); // a hub from before the search says no time
   });
 
   testWidgets('the search box finds open and closed checks as the words are typed, and Escape closes it', (
@@ -175,7 +176,7 @@ void main() {
     expect(t.hub.listsAsked.last['day'], isoDay(day));
     expect(find.text('Rosa · phone'), findsOneWidget);
     expect(find.text('Wei · counter'), findsNothing); // today's are not that day's
-    expect(find.textContaining('19:42 · 2 items · closed'), findsOneWidget); // the day it was, then the time
+    expect(find.textContaining('7:42 PM · 2 items · closed'), findsOneWidget); // the day it was, then the time
     expect(find.textContaining('· paid · Holly'), findsOneWidget);
 
     // The cross on the day comes back to now: the open checks and the last day's.
@@ -210,6 +211,51 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('another day is read from the top of its list, however far today\'s was looked down', (tester) async {
+    final today = DateTime.now(), first = DateTime(today.year, today.month, 1);
+    final day = first.day == today.day ? DateTime(today.year, today.month - 1, 1) : first;
+    List<Map<String, dynamic>> many(String of) => [
+      for (var n = 1; n <= 30; n++)
+        check(
+          quoted('$of$n', no: n, name: '$of $n', channel: 'phone', fired: true, payments: cash),
+          status: 'closed',
+          openedMs: DateTime(day.year, day.month, day.day, 19, n).millisecondsSinceEpoch,
+        ),
+    ];
+    await pumpOrders(
+      tester,
+      open(),
+      before: (hub) async {
+        hub.past.addAll(many('today'));
+        hub.byDay[isoDay(day)] = many('then');
+      },
+    );
+    await tester.tap(find.byKey(const ValueKey('find-open')));
+    await tester.pumpAndSettle();
+    ScrollPosition list() => tester
+        .state<ScrollableState>(
+          find.descendant(of: find.byKey(const ValueKey('orders-list')), matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    list().jumpTo(list().maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(list().pixels, greaterThan(500));
+
+    await tester.tap(find.byKey(const ValueKey('find-day')));
+    await tester.pumpAndSettle();
+    if (day.month != today.month) {
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('1').first);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('then '), findsWidgets);
+    expect(list().maxScrollExtent, greaterThan(500));
+    expect(list().pixels, 0);
+    await stop(tester);
+  });
+
   testWidgets('with no to-go order the row is the way into the search, saying what it does', (tester) async {
     await pumpOrders(tester, [check(table('t1', const {}), tableName: 'A1')]);
     expect(find.byKey(const ValueKey('to-go-chips')), findsNothing);
@@ -226,8 +272,5 @@ void main() {
   });
 }
 
-/// "19:42" for when a test check was opened.
-String clockTimeOf(Map<String, dynamic> order) {
-  final at = DateTime.fromMillisecondsSinceEpoch(order['opened_ms'] as int);
-  return '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-}
+/// "7:42 PM" for when a test check was opened.
+String clockTimeOf(Map<String, dynamic> order) => clockTime(order['opened_ms'] as int);

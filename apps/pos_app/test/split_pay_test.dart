@@ -13,6 +13,7 @@ import 'package:pos_app/split.dart';
 import 'close_check_test.dart' show enabled, kinds, rules, tapClose;
 import 'hub.dart';
 import 'split_test.dart' show bySeat, hubCheck, seatChecks, threeSeats;
+import 'under_the_keyboard_test.dart' show keyboardUp;
 
 /// The checks of a split table paid one by one (docs/split.md, "Paying"). Three guests pay each their own:
 /// one in cash, one at the card machine, one in cash again. Until December 2026 Close asked about the table
@@ -467,6 +468,26 @@ void main() {
       await stop(tester);
     });
 
+    // An iPhone held sideways has 181 of its 390 left over its keyboard: the ways to split at the top and the total
+    // at the foot did not fit in that, and on every other device the foot came up behind the box.
+    testWidgets('stands as it was behind the box while an amount is typed', (tester) async {
+      for (final size in const [Size(844, 390), Size(390, 844), Size(1180, 820)]) {
+        await pumpTable(tester, size: size);
+        if (key('split').evaluate().isEmpty) await tap(tester, find.byType(Tab).first); // a phone: the check
+        await openSplit(tester);
+        List<Rect> places() => [tester.getRect(key('split-evenly')), tester.getRect(key('split-bill-all'))];
+        final before = places();
+        await tap(tester, payOf(1));
+        await tap(tester, key('pay:cash'));
+        await tap(tester, key('pay-amount'));
+        await keyboardUp(tester);
+        expect(tester.takeException(), isNull, reason: '$size');
+        expect(places(), before, reason: '$size');
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await stop(tester);
+      }
+    });
+
     testWidgets('the last one closes the table, and there is nothing left to split', (tester) async {
       final t = await pumpTable(tester, paid: {1: '19.63', 2: '30.31'});
       t.hub.keepsStages = true; // a check that was closed is closed when it is read again
@@ -598,7 +619,7 @@ void main() {
         ]) {
           tester.platformDispatcher.textScaleFactorTestValue = scale;
           await pumpTable(tester, size: size, split: split);
-          if (size.width < 720) await tap(tester, find.textContaining('Check ').first);
+          if (size.width < 720) await tap(tester, theCheckTab);
           await openSplit(tester);
           for (final n in [1, 2, 3]) {
             await tester.ensureVisible(payOf(n));

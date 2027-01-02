@@ -1,17 +1,17 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/dishes_report.dart' show together;
 import 'package:pos_app/screens/dishes_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/today_screen.dart';
 import 'package:pos_app/today.dart';
+import 'package:pos_app/words.dart' show together;
 
 import 'category_food_cost_test.dart' show appsFrom, namedWeek;
 import 'day_report_test.dart' show row;
 import 'dishes_report_test.dart' as sold;
 import 'hub.dart';
-import 'today_test.dart' show card, pumpToday, said, tonight;
+import 'today_test.dart' show card, empty, pumpToday, said, tonight;
 
 /// The food cost on Today (docs/today.md, docs/food-cost-aim.md "On Today"): the food cost of the seven whole
 /// days before today against the number aimed for, how many categories are over theirs and which, and the
@@ -84,7 +84,7 @@ void main() {
 
     test('an answer that says nothing of it, or nothing that can be read, has none', () {
       expect(TodayReport.fromJson(tonight()).foodCost, isNull);
-      expect(TodayReport.fromJson(const {}).foodCost, isNull);
+      expect(TodayReport.fromJson(const {'day': empty}).foodCost, isNull);
       for (final said in <Object?>[
         null,
         'nonsense',

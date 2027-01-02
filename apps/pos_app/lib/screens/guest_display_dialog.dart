@@ -6,13 +6,16 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../guest_display.dart';
 import '../money.dart';
+import 'close_box.dart';
+import 'comes_up_whole.dart';
 import 'compact.dart';
+import 'not_read.dart';
 import 'under_a_box.dart';
 
 /// The tip rules of the guest displays, as a manager sets them (docs/guest-display.md): whether a tip is
 /// suggested under the total, up to six percentages and what they are percentages of, round-ups of the total
-/// to the next $1, $5 or $10, the dollar amounts a small check suggests instead, and whether the guest taps one (with a "No tip" button or without). Saved on
-/// the hub; every guest display follows at once.
+/// to the next $1, $5 or $10, the dollar amounts a small check suggests instead, and whether the guest taps one
+/// (with a "No tip" button or without). Saved on the hub; every guest display follows at once.
 ///
 /// "Every display" is the location's own set. Each display the hub knows of stands beside it: one may be
 /// given a set of its own (the tablet at the counter taps, the screen over the bar only suggests), and
@@ -179,6 +182,8 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
   late Map<String, ({String device, String of})> _displays = {
     for (final name in widget.rules.devices.keys) name: (device: name, of: ''),
   };
+  bool _told = false; // a hub said which displays it knows of
+  Unread? _untold; // or why it did not
   String? _message;
   bool _busy = false;
 
@@ -188,21 +193,22 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
     unawaited(_load());
   }
 
-  /// The displays the hub knows of. A hub that does not answer leaves the ones with a set of their own.
+  /// The displays the hub knows of. Until it told of them there are the ones with a set of their own.
   Future<void> _load() async {
-    final List<GuestDisplaySeen> seen;
     try {
-      seen = await widget.api.guestDisplays();
-    } on ApiException {
-      return;
+      final seen = await widget.api.guestDisplays();
+      if (!mounted) return;
+      setState(() {
+        _told = true;
+        _untold = null;
+        _displays = {
+          ..._displays,
+          for (final display in seen) display.device.toLowerCase(): (device: display.device, of: display.of),
+        };
+      });
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _untold = unread(err, 'The displays'));
     }
-    if (!mounted || seen.isEmpty) return;
-    setState(() {
-      _displays = {
-        ..._displays,
-        for (final display in seen) display.device.toLowerCase(): (device: display.device, of: display.of),
-      };
-    });
   }
 
   @override
@@ -256,14 +262,12 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
     });
     try {
       final saved = await widget.api.saveGuestDisplayRules(widget.token, typed);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = err.status == null
-            ? 'The hub is not answering: nothing was saved.'
-            : err.detail?['message'] as String? ?? err.message;
+        _message = notDone(err, 'nothing was saved');
       });
     }
   }
@@ -337,7 +341,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
     final scheme = theme.colorScheme;
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final wrong = quiet?.copyWith(color: scheme.error);
-    final heading = theme.textTheme.labelLarge?.copyWith(color: scheme.primary);
+    final heading = theme.textTheme.labelLarge;
     final percents = form.percentList;
     // $50.00 of food, so the figures mean something before they are saved
     final sample = percents == null
@@ -445,16 +449,16 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
       ),
       const SizedBox(height: 14),
       Text('Small checks', style: heading),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       TextField(
         key: const ValueKey('guest-small-under'),
         controller: form.under,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))],
         decoration: InputDecoration(
-          labelText: 'Dollar amounts on a check under',
-          prefixText: '\$',
-          hintText: 'never',
+          labelText: 'Dollars on a check under',
+          prefixText: '\$', // (empty it is this alone, as the boxes under it: what that means stands under them)
+          floatingLabelBehavior: FloatingLabelBehavior.always,
           border: const OutlineInputBorder(),
           errorText: under == null ? 'An amount' : null,
           helperText: ' ', // the line is there from the start: the boxes under it stay where they are
@@ -517,11 +521,11 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
     final elsewhere = _wrongElsewhere;
     final linked = _displays[_scope]?.of ?? '';
 
-    return AlertDialog(
+    final box = AlertDialog(
+      constraints: roomyBox,
       title: const Text('Guest display'),
-      insetPadding: boxInset(context), // a phone keeps its width
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 540, expandedWidth: 640),
+        width: roomyWidth(context),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -534,7 +538,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 10),
-              if (names.isEmpty)
+              if (names.isEmpty && _told)
                 Text(
                   'These go for every guest display. Once the hub has heard from one, it is listed here and '
                   'can be given suggestions of its own.',
@@ -565,6 +569,8 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
                       ),
                   ],
                 ),
+              if (_untold case final why?)
+                NotRead.line(why, wordsKey: const ValueKey('guest-scope-unread'), onAgain: _load),
               if (_scope.isNotEmpty)
                 SwitchListTile(
                   key: const ValueKey('guest-own'),
@@ -624,5 +630,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
         ),
       ],
     );
+    // (its form stands under the displays, so the box is seen once it has them)
+    return ComesUpWhole(ready: _told || _untold != null, child: box);
   }
 }

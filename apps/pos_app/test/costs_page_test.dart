@@ -11,7 +11,7 @@ import 'package:pos_app/screens/menu_costs.dart';
 import 'package:pos_app/screens/menu_editor.dart';
 import 'package:pos_app/settings.dart';
 
-import 'menu_editor_test.dart' show catalogJson, row;
+import 'menu_editor_test.dart' show barSays, catalogJson, row;
 
 /// All the costs on one page (docs/cost-per-dish.md): the menu editor lists every dish and size with a box
 /// for its cost, so the whole menu is costed in one sitting. The hub keeps and checks the costs as it did;
@@ -380,14 +380,14 @@ void main() {
       expect(said(tester, 'costs-tile-count'), 'Cost typed for 3 of 11 sizes');
       expect(find.text('All the costs on one page'), findsOneWidget);
       expect(find.text('New dish'), findsOneWidget);
-      expect(find.text('Menu editor · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('Menu editor', 'revision 7'));
       // it stands above the first category
       expect(tester.getTopLeft(key('costs-tile')).dy, lessThan(tester.getTopLeft(find.text('APPETIZERS')).dy));
 
       await tester.tap(key('costs-tile'));
       await tester.pumpAndSettle();
       expect(said(tester, 'costs-count'), 'Cost typed for 3 of 11 sizes');
-      expect(find.text('All the costs · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('All the costs', 'revision 7'));
       expect(key('costs-page-note'), findsOneWidget);
       // the page has the whole width: the lists, the editors and New dish make room
       expect(find.text('Option groups'), findsNothing);
@@ -598,7 +598,7 @@ void main() {
       ); // the rest of a size goes as it is
 
       // read back from the hub: the page is still open, on the categories that were open, where it was
-      expect(find.text('All the costs · revision 8'), findsOneWidget);
+      expect(barSays(tester), ('All the costs', 'revision 8'));
       expect(find.text('Saved'), findsOneWidget);
       expect(stand(tester, ['costs/WINGS:6pc', 'costs/GTC:lunch', 'costs-category:drinks']), where);
       expect(boxOf(tester, 'WINGS:6pc'), '2.50'); // as the hub keeps it
@@ -834,6 +834,20 @@ void main() {
       expect(find.text('Save 1'), findsOneWidget);
     });
 
+    testWidgets('what was found stands at the top, with no words over it', (tester) async {
+      await pumpCosts(tester, CostsHub(), size: const Size(390, 844));
+      expect(key('costs-page-note'), findsOneWidget);
+      await tester.enterText(key('costs-search'), 'wing');
+      await tester.pumpAndSettle();
+      expect(key('costs-page-note'), findsNothing);
+      expect(tester.getRect(key('costs-category:apps')).top, tester.getRect(key('costs-list')).top);
+      // (the sizes with no cost are what those words are about)
+      await tester.enterText(key('costs-search'), '');
+      await tester.tap(key('costs-missing'));
+      await tester.pumpAndSettle();
+      expect(key('costs-page-note'), findsOneWidget);
+    });
+
     testWidgets('"No cost yet" lists the sizes with none, and a size stays while its cost is typed', (tester) async {
       await pumpCosts(tester, CostsHub(costs: {...costsAtFirst, 'TSINGTAO:pitcher': '3.00', 'MAITAI:regular': '2.10'}));
       await tester.tap(key('costs-missing'));
@@ -953,6 +967,9 @@ void main() {
       expect(find.text('Save 1'), findsOneWidget);
       await tester.tap(find.byTooltip('Reload'));
       await tester.pumpAndSettle();
+      expect((boxOf(tester, 'GTC:quart'), boxOf(tester, 'GTC:lunch')), ('9', '1.2.3'), reason: 'it asks first');
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
       expect((boxOf(tester, 'GTC:quart'), boxOf(tester, 'GTC:lunch')), ('4.10', ''));
       expect(said(tester, 'costs-leaves/GTC:quart'), r'Leaves $20.85 · food cost 16.4%');
       expect(said(tester, 'costs-leaves/GTC:lunch'), '');
@@ -972,7 +989,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(boxOf(tester, 'GTC:lunch'), '3.2');
       expect(find.text('Save 1'), findsOneWidget);
-      expect(find.text('All the costs · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('All the costs', 'revision 7'));
       // and it goes once the hub takes it
       hub.refuse = null;
       await tester.tap(find.text('Save 1'));

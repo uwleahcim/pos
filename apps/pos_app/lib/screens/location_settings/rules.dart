@@ -248,9 +248,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
   }
 
   /// One line on the void rules: who stands behind a void, and how many reasons there are to pick from.
-  String get _voidsSummary {
-    final voids = _voids;
-    if (voids == null) return _noWord('voids');
+  String _voidsSummary(VoidRules voids) {
     final reasons = '${voids.reasons.length} ${voids.reasons.length == 1 ? 'reason' : 'reasons'}';
     return voids.needsManager
         ? "A sent dish is voided with a reason and a manager's PIN · $reasons"
@@ -258,24 +256,17 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
   }
 
   /// One line on the one-tap notes: what a dish's sheet offers, or that a note is typed.
-  String get _kitchenNotesSummary {
-    final notes = _kitchenNotes;
-    if (notes == null) return _noWord('the kitchen notes');
+  String _kitchenNotesSummary(KitchenNotes notes) {
     if (notes.notes.isEmpty) return 'None listed: a note to the kitchen is typed';
     return 'One tap on a dish: ${notes.notes.join(', ')}';
   }
 
   /// One line on the waste log's reasons.
-  String get _wasteReasonsSummary {
-    final reasons = _wasteReasons;
-    if (reasons == null) return _noWord('the waste log');
-    return 'Why food is written into the waste log: ${reasons.reasons.join(', ')}';
-  }
+  String _wasteReasonsSummary(WasteReasons reasons) =>
+      'Why food is written into the waste log: ${reasons.reasons.join(', ')}';
 
   /// One line on the timers: each stage's minutes to amber and to red, a dash for never.
-  String get _timersSummary {
-    final timers = _timers;
-    if (timers == null) return _noWord('table timers');
+  String _timersSummary(TableTimers timers) {
     if (!timers.enabled) return 'Off: the tables show no countdown';
     String minutes(int n) => n == 0 ? '–' : '$n';
     const short = {'sat': 'Seated', 'unsent': 'Not sent', 'held': 'Held', 'fired': 'All sent'};

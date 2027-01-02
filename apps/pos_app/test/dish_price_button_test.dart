@@ -88,7 +88,7 @@ bool canSave(WidgetTester tester) => tester.widget<FilledButton>(key('dish-price
 /// What the bar at the foot of the screen says once a price is kept; null where there is none.
 String? saved(WidgetTester tester) => key('dish-price-saved').evaluate().isEmpty
     ? null
-    : tester.widget<Text>(find.descendant(of: key('dish-price-saved'), matching: find.byType(Text))).data;
+    : tester.widget<Text>(find.descendant(of: key('dish-price-saved'), matching: find.bySubtype<Text>())).data;
 
 /// Where the box of a size and the buttons stand, and how big the whole box is: what must not move while
 /// somebody types, whatever the lines beside the boxes and under them come to say.
@@ -185,7 +185,7 @@ void main() {
         // (beside it where there is room, under it where there is not)
         expect(price.top == before.top ? price.left >= before.right - 0.01 : price.top >= before.bottom, isTrue);
         expect(
-          tester.widget<Text>(find.descendant(of: key('dish-price:$id'), matching: find.byType(Text))).data,
+          tester.widget<Text>(find.descendant(of: key('dish-price:$id'), matching: find.bySubtype<Text>())).data,
           'Price',
           reason: id,
         );
@@ -240,6 +240,23 @@ void main() {
       expect(canSave(tester), isTrue);
       // none of the cost's own box is here
       expect(key('dish-cost-name'), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('tapped twice while the hub says which prices wait, it opens one box', (tester) async {
+      final d = await pumpPrices(tester);
+      await weeks.openDish(tester, 'EGGROLL', weeks: false);
+      final waits = d.t.hub.pricesAheadHeld = Completer<void>();
+      for (var tap = 0; tap < 2; tap++) {
+        await tester.tap(key('dish-price:EGGROLL'));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(DishPriceDialog), findsNothing);
+      waits.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(DishPriceDialog, skipOffstage: false), findsOneWidget);
+      await cancel(tester);
+      expect(find.byType(DishPriceDialog, skipOffstage: false), findsNothing);
       await stop(tester);
     });
 
@@ -514,7 +531,7 @@ void main() {
         ..refuseMenuSave = null
         ..menuSaveDown = true;
       await save(tester);
-      expect(said(tester), ('No hub answered, so it is not saved', true));
+      expect(said(tester), ('The hub is not answering: nothing was saved.', true));
       expect(holds(tester, 'DRAGON:regular'), '17.00');
       expect((saved(tester), d.t.hub.dishesAsks.length), (null, 1));
       d.t.hub.menuSaveDown = false;
@@ -550,6 +567,36 @@ void main() {
       expect(put(d.t.hub.menuSaves.single), [('GTC:pint', '14.50', null)]);
       expect(d.t.hub.menuSaves.single['revision'], 8);
       expect(cost.sizesOf(d.t.hub.adminMenu!).firstWhere((row) => row['id'] == 'GTC:quart')['base_price'], '16.95');
+      expect(saved(tester), "General Tso's Chicken: a new price for 1 of its 2 sizes");
+      await stop(tester);
+    });
+
+    testWidgets('an answer that was lost: Save again finds the price kept, and the box closes as after any save', (
+      tester,
+    ) async {
+      final d = await pumpPrices(tester);
+      await priceOf(tester, 'DRAGON');
+      await type(tester, 'DRAGON:regular', '17.00');
+      d.t.hub.deaf = true;
+      await save(tester);
+      expect(said(tester), (
+        'The hub took too long to answer. It may be done all the same: try again to be sure.',
+        true,
+      ));
+      expect(holds(tester, 'DRAGON:regular'), '17.00');
+      d.t.hub.deaf = false;
+      await save(tester);
+      // (sent from the menu as the box read it, and that is one save older than the menu is now: this one)
+      expect((d.t.hub.menuSaves.length, d.t.hub.menuSaveAuths.length), (1, 2));
+      expect(saved(tester), r'Dragon roll is $17.00 now');
+      // of a dish of two sizes it says how many were changed, though the menu read again has nothing to change
+      await priceOf(tester, 'GTC');
+      await type(tester, 'GTC:quart', '17');
+      d.t.hub.deaf = true;
+      await save(tester);
+      d.t.hub.deaf = false;
+      await save(tester);
+      expect((d.t.hub.menuSaves.length, d.t.hub.menuSaveAuths.length), (2, 4));
       expect(saved(tester), "General Tso's Chicken: a new price for 1 of its 2 sizes");
       await stop(tester);
     });
@@ -599,14 +646,14 @@ void main() {
       });
     }
 
-    testWidgets('a menu that is not read says why, and Read it again reads it', (tester) async {
+    testWidgets('a menu that is not read says why, and Try again reads it', (tester) async {
       final d = await pumpPrices(tester, before: (hub) => hub.adminMenuDown = true);
       await priceOf(tester, 'DRAGON');
-      expect(weeks.said(tester, 'dish-price-trouble'), DishSizesBox.noHub);
+      expect(cost.notReadWords(tester), 'The menu could not be read. The hub is not answering.');
       expect(key('dish-price-box/DRAGON:regular'), findsNothing);
       expect(canSave(tester), isFalse);
       d.t.hub.adminMenuDown = false;
-      await sold.tapKey(tester, 'dish-price-again');
+      await cost.askAgain(tester);
       expect(key('dish-price-trouble'), findsNothing);
       expect(holds(tester, 'DRAGON:regular'), '15.95');
       await stop(tester);
@@ -619,7 +666,7 @@ void main() {
       );
       await priceOf(tester, 'DRAGON');
       expect(weeks.said(tester, 'dish-price-trouble'), DishSizesBox.gone);
-      expect(key('dish-price-again'), findsNothing);
+      expect(find.text('Try again'), findsNothing);
       expect(canSave(tester), isFalse);
       await cancel(tester);
       expect(d.t.hub.menuSaveAuths, isEmpty);
@@ -631,7 +678,7 @@ void main() {
       await priceOf(tester, 'OPEN');
       expect(weeks.said(tester, 'dish-price-trouble'), DishPriceDialog.typedWhenRung);
       expect(key('dish-price-box/OPEN:regular'), findsNothing);
-      expect(key('dish-price-again'), findsNothing);
+      expect(find.text('Try again'), findsNothing);
       expect(canSave(tester), isFalse);
       await cancel(tester);
       expect(d.t.hub.menuSaveAuths, isEmpty);

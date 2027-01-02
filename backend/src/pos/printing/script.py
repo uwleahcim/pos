@@ -13,7 +13,7 @@ A script is a list of pages, since some papers are several (an order's bag label
 a page is a list of steps:
 
     {"k": "line", "text": "WOK 1", "big": true, "bold": true, "center": true}
-    {"k": "cols", "left": "#12  dine in", "right": "18:42"}
+    {"k": "cols", "left": "#12  dine in", "right": "6:42 PM"}
     {"k": "rule"}   {"k": "feed", "n": 2}   {"k": "cut"}   {"k": "beep", "n": 3}   {"k": "drawer", "pin": 0}
 
 A step the reprint added carries `"re": true`, so printing a reprint again does not head it twice.
@@ -370,7 +370,7 @@ def _down(whose: str) -> Step:
 
 def reprinted(script: Sequence[Page], first: str, *, whose: str = "") -> Script:
     """The same paper headed REPRINT, white on black, on every page of it, with `first` under it: when the
-    paper it repeats came out ("first printed Thu Nov 26 18:42"). Whoever holds it must be able to tell it
+    paper it repeats came out ("first printed Thu Nov 26 6:42 PM"). Whoever holds it must be able to tell it
     from the first one: a cook who makes a reprinted ticket makes the dish twice. With `whose`, it is the
     copy a fallback printer gets, which says under that whose printer is down."""
     heading: list[Step] = [{"k": "line", "text": REPRINT, "big": True, "bold": True, "center": True, "invert": True}]

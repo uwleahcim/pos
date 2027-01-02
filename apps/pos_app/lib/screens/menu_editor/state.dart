@@ -21,6 +21,7 @@ abstract class _MenuEditorCore extends State<MenuEditorScreen> {
   _Selection? _selected;
   bool _costs = false; // the page of every cost takes the place of the lists and the editors
   bool _prices = false; // or the page of every price does
+  final _oneTap = OneTap(); // the history is read before its box comes up
 
   void _changed() => setState(() {});
 }

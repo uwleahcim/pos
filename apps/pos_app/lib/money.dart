@@ -220,6 +220,29 @@ String money(int cents) {
   return '$sign${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
 }
 
+/// What stands in the place of a sum that nobody here knows: the dash a report writes for a figure there is none of.
+const notKnown = '–';
+
+/// [amount] as a person reads a sum, a comma after its thousands: "1250.35" is "1,250.35". What stands around
+/// it stays ("(1200.00)" for what came off, "−1250.35" for what was paid), and so does a sum that has its commas.
+/// The hub writes every paper, the guest's display and a printed report this way.
+String grouped(String amount) => amount.replaceFirstMapped(
+  RegExp(r'\d+'),
+  (whole) => whole[0]!.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ','),
+);
+
+/// [grouped] with the dollar's sign and both places of the cents: "58.60" is "$58.60", "12345.5" is "$12,345.50",
+/// "-2.00" is "-$2.00", and nothing at all is "$0.00". Every sum on a screen that has a sign is written with it, and
+/// one that is not known is [notKnown] alone.
+String dollars(String amount) {
+  if (amount == notKnown) return amount;
+  final negative = amount.startsWith('-');
+  final parts = (negative ? amount.substring(1) : amount).split('.');
+  final whole = parts[0].isEmpty ? '0' : parts[0];
+  final cents = (parts.length > 1 ? parts[1] : '').padRight(2, '0').substring(0, 2);
+  return '${negative ? '-' : ''}\$${grouped(whole)}.$cents';
+}
+
 /// An amount somebody typed, in cents, or null when the hub would not take it (its `money`): no number,
 /// finer than cents, more than [most], or below nothing where [signed] does not allow it.
 int? typedCents(String? text, {int most = mostCents, bool signed = false}) {

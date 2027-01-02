@@ -194,7 +194,7 @@ void main() {
 
     testWidgets('rolls to what it is now: the old one goes up and out as the new one comes up', (tester) async {
       await pumpIn(tester, figure(r'$42.80'));
-      expect(find.byType(Text), findsNWidgets(3)); // the figure, and the two lines around it
+      expect(find.bySubtype<Text>(), findsNWidgets(3)); // the figure, and the two lines around it
       final was = tester.getRect(find.byKey(const ValueKey('figure')));
       final under = tester.getTopLeft(find.text('under it'));
       await pumpIn(tester, figure(r'$52.97'));

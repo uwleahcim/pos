@@ -29,7 +29,8 @@ a slot: "a combo is an item whose modifier groups offer other items as choices" 
   named "Kappa Maki · Sauce" in the tray), and a roll that needs nothing is simply chosen. A hold on the
   button or the tray button opens the dish's own sheet: every choice on it, as its tile would show them, and a
   note to the kitchen ("no sesame"), even when the dish has no choices at all; Done chooses the dish as made
-  there, and the button shows a tune mark once the dish differs from how it comes. The line goes on the check
+  there, and the button shows a tune mark once the dish differs from how it comes. While something on it is still to
+  be picked, Done is grey and the sheet says what, over its buttons ("Choose sauce"). The line goes on the check
   only when every question down the levels is answered. Nesting goes as deep as the menu does (the hub stops
   at eight levels, and refuses a menu where a dish offers itself).
 - **Layout.** The item sheet shows a dish's sizes and choices as the menu shows categories and dishes: a
@@ -40,7 +41,8 @@ a slot: "a combo is an item whose modifier groups offer other items as choices" 
   more ("2x Chicken fingers") and the minus on the button takes one off, the last one taking the choice off; in
   the tray a tap on a chosen button adds one more while the group has room. Each one counts toward the
   group's least and most and is charged. "No" still means none of it: tap No, then the choice ("NO Crab
-  rangoon"). The kitchen reads the count in front: "NO RANGOON · 2x CHKN FINGR".
+  rangoon"). The kitchen reads the count in front: "NO RANGOON · 2x CHKN FINGR". A tap on a choice that says "No"
+  brings one of it back where the dish comes with it and there is room, and takes it off the line otherwise.
 - **A dish that comes with several things.** A group can need a number of picks and mark the ones the dish
   comes with as defaults: the appetizer platters' Platter group needs six and comes with spring roll, chicken
   wings, chicken fingers, boneless ribs, beef teriyaki and crab rangoon. The dish goes on the check with all
@@ -48,6 +50,19 @@ a slot: "a combo is an item whose modifier groups offer other items as choices" 
   refuses fewer or more. To swap, mark one "No" or take it off and tap another: a choice marked "No" takes
   no place, so "NO Crab rangoon" leaves room for a second chicken finger. The kitchen and the check read
   only the changes, and a default that was taken off reads as "NO" even when nobody tapped the word.
+- **A question of which nothing is said.** A line may leave a question out: an order from the website names only what
+  the customer picked. The hub makes the dish as it comes then, and the sheet that opens to change it shows the same:
+  the white rice is lit. Until 28 December 2026 it said "Choose rice", for a dish that was on its way with white rice.
+  So whatever is to be different has to stand on the line:
+  - What a dish comes with, and nobody has to pick, stays lit when it is tapped off and reads "No Medium"; another tap
+    brings it back. It just went dark before, the line said nothing of it, and the kitchen made the dish with it.
+  - Where a question takes one answer, the usual one is back as soon as another is tapped off: Mild off, and it is
+    Medium again.
+  - A platter from which all six are taken off asks for six again ("Choose platter"), at once and when the hub has
+    given its price: of an empty one the hub takes it that nothing was said, and would send out the usual six.
+  - What nobody has to pick and has run out keeps no dish from being sold: the dish goes without it, and is not charged
+    for it. The hub refused such a dish until 28 December 2026 ("Duck sauce is sold out"), whoever rang it in. What has
+    to be picked is asked for: another rice, when the white rice is out.
 - **The check.** The dish line is the full price, choices included. Each choice is its own line under the
   dish with what it changes ("+1.00"); a choice that is a dish shows what the slot charges for it; the
   choices on that dish follow one step further in, and so does a note made on it ("no sesame"). A default
@@ -55,7 +70,10 @@ a slot: "a combo is an item whose modifier groups offer other items as choices" 
   "Spicy mayo" reads under the roll it is on.
 - **Prices.** A slot charges by its price mode: the option's own price (`delta`, the usual: the soup adds
   nothing, a roll adds nothing), the dish's menu price (`linked`), or nothing (`free`). The choices made on
-  the dish add what they add. The app's offline estimate follows the same rules.
+  the dish add what they add. A dish that was chosen with nothing said of it, as on an order from the website, comes
+  as it comes: with its defaults, and what they cost. The app's own price follows the same rules. (Until 28 December
+  2026 it left those defaults out: such a line, opened to be changed, was 50 cents short and asked for a sauce that the
+  hub had already given it. `backend/tests/contract/golden.json` holds both sides to it.)
 - **The kitchen ticket.** A dish cooked at the same station as the dish it comes with is named among that
   dish's choices and prints no line of its own: the maki combination prints one line at the sushi station,
   "Maki Combination · Kappa Maki · Kanikyu · Tekka Maki". A dish cooked elsewhere prints its own line at its
@@ -64,6 +82,16 @@ a slot: "a combo is an item whose modifier groups offer other items as choices" 
   Miso Soup". A note made on the dish travels with it: the wok line reads "Miso Soup (extra hot)" and the
   soup station prints "** extra hot **" under its own line, together with the order line's note when there
   is one. A void prints inverse at both.
+- **A word on a choice that is a dish.** "No" leaves the dish off, as it does any choice: "NO Miso Soup" stands
+  among the lunch special's choices, the soup station prints nothing, nothing on the soup is asked, and it is
+  neither charged nor taken off a number left. Until 28 December 2026 the soup station got its "1 Miso Soup" all
+  the same, and made one. Extra, On the side and Light print at the station that makes the dish too: "1 EXTRA Miso
+  Soup" at the soup station, where they stood on the wok's ticket alone.
+- **What cannot be sold as it was asked for is said in names**, under the total of the sheet and where a line was
+  refused: "General Tso's Chicken (Quart) is sold out", "Choose rice", "Choose sauce for Kappa Maki". It was said
+  in the menu's codes ("GTC:quart is sold_out"). A choice marked "No" may be sold out, or gone from the menu: none
+  is asked for. The sheet says itself what is still to be chosen the moment something is picked, in the hub's very
+  words, so the line does not change once the hub has answered.
 
 ## A choice that sends the dish elsewhere
 
@@ -118,3 +146,7 @@ groups; either is refused with the reason.
   stations on a group nobody has set (`hidden_at` still empty of any answer); once a manager has touched
   the buttons in the editor, even to tick every station back on, the import leaves that group alone.
 - The database gained one column, `modifier_group.source_category_id`; the hub adds it on start.
+- The hub's words for a dish it will not sell are in `pos/menu/why_not.py`; a problem's code and ids (`Problem`)
+  are what a program goes by. `choose` there and `chooseWords` in the app's `lib/local_order.dart` say what is
+  still to be chosen, and `tests/contract/golden.json` ("dishes", "asked") holds the two to the same words, the same
+  order and the same price.

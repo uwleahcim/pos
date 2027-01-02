@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../setting_search.dart';
+import 'from_the_top.dart';
 
 /// The search box of Location settings, in the place of the screen's title: what is typed lists the
 /// settings it finds under it, as it is typed. Enter goes to the first one found; Escape closes the search.
@@ -118,22 +119,25 @@ class SettingResults extends StatelessWidget {
         ),
       );
     }
-    return ListView(
-      key: const ValueKey('location-search-results'),
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final (index, entry) in found.indexed) ...[
-                if (index > 0) const Divider(height: 1),
-                _result(context, entry),
+    return FromTheTop(
+      of: typed,
+      child: ListView(
+        key: const ValueKey('location-search-results'),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (index, entry) in found.indexed) ...[
+                  if (index > 0) const Divider(height: 1),
+                  _result(context, entry),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

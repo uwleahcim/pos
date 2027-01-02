@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../roster.dart';
 import '../timeclock.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'from_the_top.dart';
 import 'not_read.dart';
+import 'one_tap.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'say.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// Asks for a day, or a time of day, starting from the one given: the pickers of the device, or a test's.
 typedef PickDay = Future<DateTime?> Function(BuildContext context, DateTime from);
@@ -66,8 +72,9 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
   DateTimeRange? _other;
   String _weekStarts = 'mon';
   ClockReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
+  final _oneTap = OneTap(); // the staff list is read before a shift can be written in
 
   @override
   void initState() {
@@ -115,11 +122,12 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
       setState(
-        () => _error = switch (err.status) {
-          401 || 403 => "The manager's hour here is over: go back and open Location again.",
-          404 => 'This hub is older than the time clock. Update the hub to see hours here.',
-          _ => err.message,
-        },
+        () => _error = unread(
+          err,
+          'The hours',
+          hour: 'Location',
+          older: 'This hub is older than the time clock. Update the hub to see hours here.',
+        ),
       );
     }
   }
@@ -140,13 +148,12 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
       lastDate: now,
       initialDateRange: _other,
       helpText: 'Shifts that began between',
+      builder: wholeWindow,
     );
     if (range == null || !mounted) return;
     _other = range;
     _pick(_Span.other);
   }
-
-  String _time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
 
   String _day(int ms) => MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(ms));
 
@@ -154,8 +161,8 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
 
   /// "4:02 PM – 10:31 PM", or "4:02 PM, still on the clock".
   String _fromTo(ClockShift shift) => shift.outMs == null
-      ? '${_time(shift.inMs)}, still on the clock'
-      : '${_time(shift.inMs)} – ${_time(shift.outMs!)}';
+      ? '${clockTime(shift.inMs)}, still on the clock'
+      : '${clockTime(shift.inMs)} – ${clockTime(shift.outMs!)}';
 
   Future<void> _openShift(ClockShift shift) async {
     final changed = await showDialog<bool>(
@@ -173,19 +180,17 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     if (changed == true && mounted) await _load();
   }
 
-  Future<void> _addShift() async {
-    Roster roster;
+  Future<void> _addShift() => _oneTap('shift', () async {
+    void say(String words) => ScaffoldMessenger.of(context).say(SnackBar(content: Text(words)));
+    final Roster roster;
     try {
-      roster = await widget.api.staff();
-    } on ApiException {
-      roster = Roster.none;
-    }
-    if (!mounted) return;
-    if (roster.staff.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .say(const SnackBar(content: Text('The hub did not answer with the staff list. Try again.')));
+      roster = await widget.api.staff(soon: true);
+    } on ApiException catch (err) {
+      if (mounted) say(notRead(err, 'The staff list'));
       return;
     }
+    if (!mounted || !inFront(context)) return;
+    if (roster.staff.isEmpty) return say('Nobody is on the staff list yet.');
     final saved = await showDialog<ClockShift>(
       context: context,
       builder: (_) => ShiftEditDialog(
@@ -199,7 +204,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
       ),
     );
     if (saved != null && mounted) await _load();
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -207,12 +212,8 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     final scheme = theme.colorScheme;
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = NotRead(
-        words: 'Could not read the hours: $_error',
-        wordsKey: const ValueKey('hours-error'),
-        onAgain: _load,
-      );
+    if (report == null && _error != null) {
+      body = NotRead.because(_error!, wordsKey: const ValueKey('hours-error'), onAgain: _load);
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -244,10 +245,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(shift.state == 'break' ? Icons.free_breakfast_outlined : Icons.schedule),
               title: Text(shift.role.isEmpty ? shift.name : '${shift.name} · ${shift.role}'),
-              subtitle: Text(
+              subtitle: UnbrokenText(
                 shift.state == 'break' && shift.breaks.isNotEmpty
-                    ? 'In at ${_time(shift.inMs)} · on a break since ${_time(shift.breaks.last.startMs)}'
-                    : 'In at ${_time(shift.inMs)}',
+                    ? 'In at ${clockTime(shift.inMs)} · on a break since ${clockTime(shift.breaks.last.startMs)}'
+                    : 'In at ${clockTime(shift.inMs)}',
               ),
               trailing: Text(hoursMinutes(shift.workedMs), style: const TextStyle(fontFeatures: PosTheme.tabular)),
               onTap: () => _openShift(shift),
@@ -292,7 +293,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(person.role.isEmpty ? person.name : '${person.name} · ${person.role}'),
-                        Text(
+                        UnbrokenText(
                           [
                             '${person.shifts} ${person.shifts == 1 ? 'shift' : 'shifts'}',
                             if (person.breakMs >= 60000) '${hoursMinutes(person.breakMs)} on breaks',
@@ -343,11 +344,11 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
               key: ValueKey('shift:${shift.shiftId}'),
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(
+              title: UnbrokenText(
                 '${shift.name} · ${_day(shift.inMs)}',
                 style: shift.removed ? TextStyle(color: scheme.onSurfaceVariant) : null,
               ),
-              subtitle: Text(
+              subtitle: UnbrokenText(
                 [
                   _fromTo(shift),
                   if (shift.breakMs >= 60000) '${hoursMinutes(shift.breakMs)} on breaks',
@@ -371,23 +372,23 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
       ];
       // Who is on the clock and each person's hours in the first column, every shift in the second
       // (docs/reports-look.md); on a phone in that order, one under the other.
-      body = ReportPage(
-        lead: lead,
-        first: [
-          ReportCard(children: onNow),
-          ReportCard(children: hours),
-        ],
-        // its heading is as tall as its button, with the words in the middle: 10 less over it puts them
-        // level with "On the clock now" beside them.
-        second: [ReportCard(head: 2, children: each)],
+      body = FromTheTop(
+        of: (_span, _other),
+        child: ReportPage(
+          lead: lead,
+          first: [
+            ReportCard(children: onNow),
+            ReportCard(children: hours),
+          ],
+          // its heading is as tall as its button, with the words in the middle: 10 less over it puts them
+          // level with "On the clock now" beside them.
+          second: [ReportCard(head: 2, children: each)],
+        ),
       );
     }
     final other = _other;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Time clock'),
-        actions: [IconButton(tooltip: 'Read again', icon: const Icon(Icons.refresh), onPressed: _load)],
-      ),
+      appBar: readBar(context, 'Time clock', prefix: 'clock', failed: report == null ? null : _error, onRead: _load),
       body: Column(
         children: [
           ReportTop(
@@ -459,8 +460,7 @@ class _ShiftDialog extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final local = MaterialLocalizations.of(context);
-    String time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
-    String moment(int ms) => '${local.formatShortMonthDay(DateTime.fromMillisecondsSinceEpoch(ms))} ${time(ms)}';
+    String moment(int ms) => onDay(monthDay(DateTime.fromMillisecondsSinceEpoch(ms)), clockTime(ms));
 
     /// The times of a shift as the log kept them: "4:02 PM – 10:31 PM, 1 break".
     String times(Map<String, dynamic>? kept) {
@@ -469,7 +469,8 @@ class _ShiftDialog extends StatelessWidget {
       final outMs = (kept['out_ms'] as num?)?.toInt();
       final breaks = (kept['breaks'] as List?)?.length ?? 0;
       return [
-        if (inMs != null) outMs == null ? '${time(inMs)}, no clock-out' : '${time(inMs)} – ${time(outMs)}',
+        if (inMs != null)
+          outMs == null ? '${clockTime(inMs)}, no clock-out' : '${clockTime(inMs)} – ${clockTime(outMs)}',
         if (breaks > 0) '$breaks ${breaks == 1 ? 'break' : 'breaks'}',
       ].join(', ');
     }
@@ -480,7 +481,7 @@ class _ShiftDialog extends StatelessWidget {
         builder: (_) =>
             ShiftEditDialog(api: api, token: token, device: device, shift: shift, pickDay: pickDay, pickTime: pickTime),
       );
-      if (saved != null && context.mounted) Navigator.of(context).pop(true);
+      if (saved != null && context.mounted) closeBox(context, true);
     }
 
     Future<void> takeOff() async {
@@ -488,7 +489,7 @@ class _ShiftDialog extends StatelessWidget {
         context: context,
         builder: (_) => _TakeOffDialog(api: api, token: token, device: device, shift: shift),
       );
-      if (gone == true && context.mounted) Navigator.of(context).pop(true);
+      if (gone == true && context.mounted) closeBox(context, true);
     }
 
     return AlertDialog(
@@ -502,19 +503,19 @@ class _ShiftDialog extends StatelessWidget {
             children: [
               Text(local.formatFullDate(DateTime.fromMillisecondsSinceEpoch(shift.inMs))),
               const SizedBox(height: 8),
-              Text('Clocked in  ${time(shift.inMs)}'),
+              UnbrokenText('Clocked in  ${clockTime(shift.inMs)}'),
               for (final b in shift.breaks)
-                Text(
+                UnbrokenText(
                   b.endMs == null
-                      ? 'Break  ${time(b.startMs)}, still on it'
-                      : 'Break  ${time(b.startMs)} – ${time(b.endMs!)}',
+                      ? 'Break  ${clockTime(b.startMs)}, still on it'
+                      : 'Break  ${clockTime(b.startMs)} – ${clockTime(b.endMs!)}',
                 ),
-              Text(shift.outMs == null ? 'Still on the clock' : 'Clocked out  ${time(shift.outMs!)}'),
+              UnbrokenText(shift.outMs == null ? 'Still on the clock' : 'Clocked out  ${clockTime(shift.outMs!)}'),
               const SizedBox(height: 8),
               if (shift.removed)
                 Text('Taken off: it counts for nothing.', style: TextStyle(color: scheme.error))
               else
-                Text(
+                UnbrokenText(
                   [
                     '${hoursMinutes(shift.workedMs)} worked (${decimalHours(shift.workedMs)} hours)',
                     if (shift.breakMs >= 60000)
@@ -526,8 +527,8 @@ class _ShiftDialog extends StatelessWidget {
               if (shift.unended)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Nobody clocked out of this shift. The hub closed it at ${time(shift.outMs ?? shift.inMs)}, '
+                  child: UnbrokenText(
+                    'Nobody clocked out of this shift. The hub closed it at ${clockTime(shift.outMs ?? shift.inMs)}, '
                     'when the night ended. Correct it with the time they really left.',
                     key: const ValueKey('shift-unended'),
                     style: TextStyle(color: scheme.error),
@@ -535,12 +536,12 @@ class _ShiftDialog extends StatelessWidget {
                 ),
               if (shift.log.isNotEmpty) ...[
                 const Divider(height: 24),
-                Text('What happened to it', style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary)),
+                Text('What happened to it', style: theme.textTheme.labelLarge),
                 for (final (i, entry) in shift.log.indexed)
                   Padding(
                     key: ValueKey('log:$i'),
                     padding: const EdgeInsets.only(top: 6),
-                    child: Text(
+                    child: UnbrokenText(
                       [
                         moment(entry.atMs),
                         entry.byManager && entry.by.isNotEmpty ? '${entry.what} by ${entry.by}' : entry.what,
@@ -610,7 +611,7 @@ class _TakeOffDialogState extends State<_TakeOffDialog> {
         reason: _reason.text.trim(),
         device: widget.device,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) closeBox(context, true);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -631,13 +632,13 @@ class _TakeOffDialogState extends State<_TakeOffDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('It stays in the list, marked, and counts for no hours.'),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           TextField(
             key: const ValueKey('take-off-reason'),
             controller: _reason,
             autofocus: true,
             maxLength: 200,
-            decoration: InputDecoration(labelText: 'Why', errorText: _message, errorMaxLines: 3),
+            decoration: InputDecoration(labelText: 'Why', errorText: _message),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _takeOff(),
           ),
@@ -724,8 +725,6 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
     _reason.dispose();
     super.dispose();
   }
-
-  String _time(DateTime at) => TimeOfDay.fromDateTime(at).format(context);
 
   static DateTime _plusDays(DateTime at, int days) =>
       DateTime(at.year, at.month, at.day + days, at.hour, at.minute, at.second, at.millisecond);
@@ -826,13 +825,13 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
               reason: _reason.text.trim(),
               device: widget.device,
             );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _message = switch (err.status) {
-          null => 'The hub is not answering. Nothing was changed.',
+          null => notDone(err, 'nothing was changed'),
           401 || 403 => "The manager's hour here is over: go back and open Location again.",
           _ => clockRefusal(err.message, message: err.detail?['message'] as String?),
         };
@@ -858,7 +857,7 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
               width: 92,
               child: Text(label, style: TextStyle(color: scheme.onSurfaceVariant)),
             ),
-            Expanded(child: Text(value, style: theme.textTheme.titleSmall)),
+            Expanded(child: UnbrokenText(value, style: theme.textTheme.titleSmall)),
             trailing ?? Icon(Icons.edit_outlined, size: 18, color: scheme.onSurfaceVariant),
           ],
         ),
@@ -871,6 +870,7 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -885,17 +885,20 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
                     for (final person in widget.roster.staff)
                       DropdownMenuItem(
                         value: person.staffId,
-                        child: Text(person.role.isEmpty ? person.name : '${person.name} · ${person.role}'),
+                        child: Text(
+                          person.role.isEmpty ? person.name : '${person.name} · ${person.role}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                   ],
                   onChanged: (id) => setState(() => _staffId = id),
                 ),
               row('shift-day', 'Day', MaterialLocalizations.of(context).formatMediumDate(_in), _pickDay),
-              row('shift-in', 'Clock in', _time(_in), _pickIn),
+              row('shift-in', 'Clock in', timeWords(_in), _pickIn),
               row(
                 'shift-out',
                 'Clock out',
-                out == null ? 'Still on the clock' : '${_time(out)}${nextDay ? ' (the next day)' : ''}',
+                out == null ? 'Still on the clock' : '${timeWords(out)}${nextDay ? ' (the next day)' : ''}',
                 _pickOut,
                 trailing: out == null
                     ? null
@@ -911,14 +914,18 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
                 row(
                   'shift-break:$i',
                   'Break',
-                  end == null ? '${_time(start)}, still on it' : '${_time(start)} – ${_time(end)}',
+                  end == null ? '${timeWords(start)}, still on it' : '${timeWords(start)} – ${timeWords(end)}',
                   () => _pickBreak(i),
-                  trailing: IconButton(
-                    key: ValueKey('shift-break-delete:$i'),
-                    tooltip: 'No such break',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    onPressed: () => setState(() => _breaks = [..._breaks]..removeAt(i)),
+                  // (the break after it moves up under the finger with a bin of its own: docs/a-second-tap.md)
+                  trailing: KeyedSubtree(
+                    key: ValueKey(_breaks.length),
+                    child: IconButton(
+                      key: ValueKey('shift-break-delete:$i'),
+                      tooltip: 'No such break',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      onPressed: () => setState(() => _breaks = [..._breaks]..removeAt(i)),
+                    ),
                   ),
                 ),
               Align(
@@ -939,9 +946,7 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
                   helperText: widget.shift == null
                       ? 'The log keeps it with the shift'
                       : 'The log keeps it, with the times as they were',
-                  helperMaxLines: 2,
                   errorText: _message,
-                  errorMaxLines: 3,
                 ),
                 onChanged: (_) => setState(() {}),
               ),

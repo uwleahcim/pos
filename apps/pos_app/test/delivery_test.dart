@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/address_parts.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/check_history.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/customers.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/pickup_board.dart';
@@ -196,9 +196,9 @@ Map<String, dynamic> created(Hub hub) => (hub.sent.first.$2['data'] as Map).cast
 void main() {
   group('what a delivery is', () {
     test('a to-go order is one by how it leaves; a table never is', () {
-      expect(Order.fromJson(order(delivery: true)).isDelivery, isTrue);
-      expect(Order.fromJson(order()).isDelivery, isFalse);
-      final table = Order.fromJson({
+      expect(readOrder(order(delivery: true)).isDelivery, isTrue);
+      expect(readOrder(order()).isDelivery, isFalse);
+      final table = readOrder({
         'order_id': 't1',
         'status': 'open',
         'fields': {'table': '12', 'order_type': 'dine_in', 'handover': 'delivery'},
@@ -206,19 +206,19 @@ void main() {
         'fired': <String, dynamic>{},
       });
       expect(table.isDelivery, isFalse);
-      final event = Order.fromJson(order(delivery: true)).event;
+      final event = readOrder(order(delivery: true)).event;
       expect((event.delivered, event.address, event.note, event.guests), (true, elm, bell, null));
       expect(event.words, 'Delivery · $elm · $bell');
     });
 
     test('money still to take is paid at the door, not at pickup', () {
-      expect(moneyWords(Order.fromJson(order(delivery: true))), 'pay at the door');
-      expect(moneyWords(Order.fromJson(order())), 'pay at pickup');
+      expect(moneyWords(readOrder(order(delivery: true))), 'pay at the door');
+      expect(moneyWords(readOrder(order())), 'pay at pickup');
       final paid = order(delivery: true)
         ..['payments'] = {
           'p1': <String, dynamic>{'method': 'cash', 'amount': '3.21'},
         };
-      expect(moneyWords(Order.fromJson(paid)), 'paid');
+      expect(moneyWords(readOrder(paid)), 'paid');
     });
 
     testWidgets('sending one unpaid: "At the door", and no ready text is promised', (tester) async {
@@ -325,10 +325,10 @@ void main() {
     test('nobody waits at the shelf for it: the pickup board leaves it off', () {
       final now = DateTime.now();
       final orders = [
-        Order.fromJson(order(id: 'a', sent: true)),
-        Order.fromJson(order(id: 'b', sent: true, delivery: true)),
-        Order.fromJson(order(id: 'c', sent: true, stage: 'ready')),
-        Order.fromJson(order(id: 'd', sent: true, stage: 'ready', delivery: true)),
+        readOrder(order(id: 'a', sent: true)),
+        readOrder(order(id: 'b', sent: true, delivery: true)),
+        readOrder(order(id: 'c', sent: true, stage: 'ready')),
+        readOrder(order(id: 'd', sent: true, stage: 'ready', delivery: true)),
       ];
       final board = boardOf(orders, now);
       expect([for (final o in board.made) o.orderId], ['a']);
@@ -360,7 +360,7 @@ void main() {
       final t = await pumpForm(tester);
       await tester.enterText(key('takeout-name'), 'Linda');
       await tapKey(tester, 'channel:phone');
-      expect(key('delivery-fields'), findsOneWidget);
+      expect(key('details-leaving'), findsOneWidget);
       expect(key('event-fields'), findsNothing); // no guests to count: it is no catering order
       expect(key('event-address'), findsNothing); // a pickup has no address, and no note for a driver
       expect(key('event-note'), findsNothing);
@@ -472,9 +472,9 @@ void main() {
       await tapKey(tester, 'channel:catering');
       expect(key('delivery-fields'), findsNothing);
       expect(key('event-fields'), findsOneWidget);
-      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
+      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 1 h before its time.');
       await tapKey(tester, 'handover:delivery');
-      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
+      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 1 h before its time.');
       expect(label(tester, 'event-note'), 'Note for the event');
       expect(addressOn(tester), elm); // where their last delivery went
       expect(typed(tester, 'event-note'), ''); // what was said for a driver is not about an event
@@ -520,9 +520,9 @@ void main() {
       expect(find.text('Linda · phone · delivery'), findsNWidgets(2));
       expect(find.text('Linda · phone'), findsOneWidget);
       final at = clockTime(soon.millisecondsSinceEpoch);
-      expect(find.text('1 items · open · fired · there $at · pay at the door · READY · $elm'), findsOneWidget);
-      expect(find.text('1 items · open · fired · ready $at · pay at pickup · READY'), findsOneWidget);
-      expect(find.text('1 items · open · fired · there $at · pay at the door · $elm'), findsOneWidget);
+      expect(find.text('1 item · open · fired · there $at · pay at the door · READY · $elm'), findsOneWidget);
+      expect(find.text('1 item · open · fired · ready $at · pay at pickup · READY'), findsOneWidget);
+      expect(find.text('1 item · open · fired · there $at · pay at the door · $elm'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Delivered'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Picked up'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Ready'), findsOneWidget);
@@ -624,11 +624,11 @@ void main() {
 
     testWidgets('an order for later keeps its time and starts cooking sooner', (tester) async {
       final t = await pumpOrder(tester, order(later: true));
-      expect(find.text('For $eventDay 12:00'), findsOneWidget);
+      expect(find.text('For $eventDay, 12:00 PM'), findsOneWidget);
       await tapKey(tester, 'when-strip');
       expect(key('day:today'), findsOneWidget); // its day and time, on the line under its buttons
       await openDetails(tester); // and how it leaves, under the arrow
-      expect(key('delivery-fields'), findsOneWidget);
+      expect(key('details-leaving'), findsOneWidget);
       await tapKey(tester, 'handover:delivery');
       await enterAddress(tester, elm);
       await tester.pumpAndSettle();
@@ -646,7 +646,7 @@ void main() {
 
     testWidgets('a delivery for later says its time and where it goes on one line', (tester) async {
       await pumpOrder(tester, order(later: true, delivery: true, note: ''));
-      expect(find.text('For $eventDay 12:00 · Delivery · $elm'), findsOneWidget);
+      expect(find.text('For $eventDay, 12:00 PM · Delivery · $elm'), findsOneWidget);
       await stop(tester);
     });
 

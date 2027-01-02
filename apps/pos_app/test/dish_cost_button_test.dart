@@ -10,6 +10,7 @@ import 'package:pos_app/screens/aim_from_sold.dart';
 import 'package:pos_app/screens/dish_cost_dialog.dart';
 import 'package:pos_app/screens/menu_costs.dart' show notAnAmountWords;
 import 'package:pos_app/screens/menu_editor.dart' show leavesOfAPriceTyped;
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/settings.dart';
 
 import 'dish_aim_button_test.dart' as dish;
@@ -159,10 +160,17 @@ Future<void> cancel(WidgetTester tester) async {
 
 bool canSave(WidgetTester tester) => tester.widget<FilledButton>(key('dish-cost-save')).onPressed != null;
 
+/// What the box says of a menu that could not be read, and its Try again.
+String notReadWords(WidgetTester tester) => tester.widget<NotRead>(find.byType(NotRead)).words;
+Future<void> askAgain(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(OutlinedButton, 'Try again'));
+  await tester.pumpAndSettle();
+}
+
 /// What the bar at the foot of the screen says once a cost is kept; null where there is none.
 String? saved(WidgetTester tester) => key('dish-cost-saved').evaluate().isEmpty
     ? null
-    : tester.widget<Text>(find.descendant(of: key('dish-cost-saved'), matching: find.byType(Text))).data;
+    : tester.widget<Text>(find.descendant(of: key('dish-cost-saved'), matching: find.bySubtype<Text>())).data;
 
 /// Where the box of a size and the buttons stand, and how big the whole box is: what must not move while
 /// somebody types, whatever the lines beside the boxes and under them come to say.
@@ -212,7 +220,7 @@ void main() {
         // (beside it where there is room, under it where there is not)
         expect(cost.top == own.top ? cost.left >= own.right - 0.01 : cost.top >= own.bottom, isTrue, reason: id);
         expect(
-          tester.widget<Text>(find.descendant(of: key('dish-cost:$id'), matching: find.byType(Text))).data,
+          tester.widget<Text>(find.descendant(of: key('dish-cost:$id'), matching: find.bySubtype<Text>())).data,
           'Cost to make',
           reason: id,
         );
@@ -336,6 +344,23 @@ void main() {
       }
       await stop(tester);
     });
+
+    // The room of all that may come to be said under a size is there from the start: six lines of a small phone with
+    // large type. The box stood in the middle of them, by itself, and whose it was could not be told.
+    for (final (screen, size, scale) in const [
+      ('a phone', Size(390, 3600), 1.0),
+      ('a small phone with large type', Size(320, 3600), 1.3),
+    ]) {
+      testWidgets('the box of an amount begins where the line of its size begins, on $screen', (tester) async {
+        await pumpCosts(tester, size: size, scale: scale);
+        await costOf(tester, 'GTC');
+        for (final (id, words) in [('GTC:pint', r'Pint · $13.95'), ('GTC:quart', r'Quart · $15.95')]) {
+          final box = tester.getRect(key('dish-cost-box/$id'));
+          expect(box.top, closeTo(tester.getRect(find.text(words)).top, 1), reason: id);
+        }
+        await stop(tester);
+      });
+    }
 
     testWidgets('a cost over what the dish is held to says the price that would meet it', (tester) async {
       await pumpCosts(tester);
@@ -534,7 +559,7 @@ void main() {
       d.t.hub.menuSaveDown = true;
       await type(tester, 'DRAGON:regular', '4.00');
       await save(tester);
-      expect(said(tester), ('No hub answered, so it is not saved', true));
+      expect(said(tester), ('The hub is not answering: nothing was saved.', true));
       expect(holds(tester, 'DRAGON:regular'), '4.00');
       expect((saved(tester), d.t.hub.dishesAsks.length), (null, 1));
       d.t.hub.menuSaveDown = false;
@@ -612,15 +637,74 @@ void main() {
       waits.complete();
       await tester.pumpAndSettle();
       expect(d.t.hub.menuSaves, isEmpty);
-      expect(weeks.said(tester, 'dish-cost-trouble'), DishCostDialog.noHub);
+      expect(notReadWords(tester), 'The menu could not be read. The hub is not answering.');
+      expect(said(tester), ('', false), reason: '"It is read again" stood under it');
       expect(key('dish-cost-box/GTC:pint'), findsNothing);
       expect(canSave(tester), isFalse);
       d.t.hub.adminMenuDown = false;
-      await sold.tapKey(tester, 'dish-cost-again');
+      await askAgain(tester);
       expect((holds(tester, 'GTC:pint'), holds(tester, 'GTC:quart')), ('4.10', '5.00'));
+      // nobody would know else that what was typed is not saved: Save was pressed, and the box looks as it did
+      expect(said(tester), (DishCostDialog.stale, true));
       await save(tester);
       expect(put(d.t.hub.menuSaves.single), [('GTC:pint', '4.10')]);
       expect(d.t.hub.menuSaves.single['revision'], 8);
+      await stop(tester);
+    });
+
+    testWidgets('the same where it was that very save, whose answer was lost: once the menu is read the box is done', (
+      tester,
+    ) async {
+      final d = await pumpCosts(tester);
+      await costOf(tester, 'GTC');
+      await type(tester, 'GTC:pint', '4.10');
+      // the hub took it, and the hub is gone by the time the box asks for the menu again
+      final waits = d.t.hub.menuSaveHeld = Completer<void>();
+      final taken = menu(revision: 8);
+      sizesOf(taken).firstWhere((row) => row['id'] == 'GTC:pint')['cost'] = '4.10';
+      d.t.hub.adminMenu = taken;
+      await tester.tap(key('dish-cost-save'));
+      await tester.pump();
+      d.t.hub
+        ..menuSaveHeld = null
+        ..adminMenuDown = true;
+      waits.complete();
+      await tester.pumpAndSettle();
+      expect(notReadWords(tester), 'The menu could not be read. The hub is not answering.');
+      d.t.hub.adminMenuDown = false;
+      await askAgain(tester);
+      expect(key('dish-cost-name'), findsNothing);
+      expect(saved(tester), "General Tso's Chicken: a cost for each of its 2 sizes now");
+      await stop(tester);
+    });
+
+    testWidgets('and where the dish left the menu with it, the box says that and nothing else', (tester) async {
+      final d = await pumpCosts(tester);
+      await costOf(tester, 'GTC');
+      await type(tester, 'GTC:pint', '4.10');
+      final theirs = menu(revision: 8);
+      sizesOf(theirs).removeWhere((row) => row['item'] == 'GTC');
+      d.t.hub.adminMenu = theirs;
+      await save(tester);
+      expect(tester.widget<Text>(key('dish-cost-trouble')).data, DishCostDialog.gone);
+      expect(said(tester), ('', false), reason: '"look, then save once more" stood under it');
+      expect(canSave(tester), isFalse);
+      await stop(tester);
+    });
+
+    testWidgets('a box whose menu came at the second try says it too when the menu was saved meanwhile', (
+      tester,
+    ) async {
+      final d = await pumpCosts(tester, before: (hub) => hub.adminMenuDown = true);
+      await costOf(tester, 'GTC');
+      d.t.hub.adminMenuDown = false;
+      await askAgain(tester);
+      await type(tester, 'GTC:pint', '4.10');
+      d.t.hub.adminMenu = menu(revision: 8);
+      await save(tester);
+      expect(d.t.hub.menuSaves, isEmpty);
+      expect(said(tester), (DishCostDialog.stale, true));
+      expect(holds(tester, 'GTC:pint'), '4.10');
       await stop(tester);
     });
 
@@ -708,21 +792,21 @@ void main() {
       });
     }
 
-    testWidgets('a menu that is not read says why, and Read it again reads it', (tester) async {
+    testWidgets('a menu that is not read says why, and Try again reads it', (tester) async {
       final d = await pumpCosts(tester, before: (hub) => hub.adminMenuDown = true);
       await costOf(tester, 'DRAGON');
-      expect(weeks.said(tester, 'dish-cost-trouble'), DishCostDialog.noHub);
+      expect(notReadWords(tester), 'The menu could not be read. The hub is not answering.');
       expect(key('dish-cost-box/DRAGON:regular'), findsNothing);
       expect(canSave(tester), isFalse);
-      // a hub in trouble is no hub that answered either
+      // a hub that is there and fails on it is not said to be away
       d.t.hub
         ..adminMenuDown = false
         ..adminMenu = null;
-      await sold.tapKey(tester, 'dish-cost-again');
-      expect(weeks.said(tester, 'dish-cost-trouble'), DishCostDialog.noHub);
+      await askAgain(tester);
+      expect(notReadWords(tester), 'The menu could not be read. Something went wrong on the hub.');
       expect(d.t.hub.adminMenuAsks, greaterThan(0));
       d.t.hub.adminMenu = menu();
-      await sold.tapKey(tester, 'dish-cost-again');
+      await askAgain(tester);
       expect(key('dish-cost-trouble'), findsNothing);
       expect(holds(tester, 'DRAGON:regular'), '');
       await type(tester, 'DRAGON:regular', '4.00');
@@ -742,7 +826,7 @@ void main() {
       );
       await costOf(tester, 'DRAGON');
       expect(weeks.said(tester, 'dish-cost-trouble'), DishCostDialog.gone);
-      expect(key('dish-cost-again'), findsNothing);
+      expect(find.text('Try again'), findsNothing);
       expect(canSave(tester), isFalse);
       await cancel(tester);
       expect(d.t.hub.menuSaveAuths, isEmpty);
@@ -1051,8 +1135,8 @@ void main() {
 
     testWidgets('a hub that says something else than the menu: its words, and a way to ask again', (tester) async {
       await pumpBox(tester, () => said({'detail': 'Not Found'}, 404));
-      expect(weeks.said(tester, 'dish-cost-trouble'), 'The hub did not say the menu: Not Found');
-      expect(key('dish-cost-again'), findsOneWidget);
+      expect(notReadWords(tester), 'The menu could not be read. The hub and this app may be of different versions.');
+      expect(find.text('Try again'), findsOneWidget);
       expect(canSave(tester), isFalse);
     });
 

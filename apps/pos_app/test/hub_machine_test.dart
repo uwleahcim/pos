@@ -12,6 +12,7 @@ import 'package:pos_app/outbox.dart';
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/screens/status_bar.dart';
+import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,7 +37,7 @@ void main() {
   group('what is said', () {
     test('of a hub that is well: one row, with the last backup and the disk', () {
       final machine = Hub.aMachine(backupMs: at(27, 3, 41));
-      expect(rows(machine), [('machine', 'The hub itself', 'Last backup today 03:41, disk 34% full', false)]);
+      expect(rows(machine), [('machine', 'The hub itself', 'Last backup today 3:41 AM, disk 34% full', false)]);
       expect(HubMachine.fromJson(machine).wantsALook, isFalse);
     });
 
@@ -45,10 +46,10 @@ void main() {
           rows(Hub.aMachine(backupMs: at(27, 3, 41), copies: copies, copyMs: copyMs)).single.$3;
       expect(
         said(copies: 1, copyMs: at(27, 11, 17)),
-        'Last backup today 03:41, copied to another computer today 11:17, disk 34% full',
+        'Last backup today 3:41 AM, copied to another computer today 11:17 AM, disk 34% full',
       );
-      expect(said(copies: 2, copyMs: at(26, 18, 15)), contains(', copied to another computer yesterday 18:15, '));
-      const well = 'Last backup today 03:41, disk 34% full';
+      expect(said(copies: 2, copyMs: at(26, 18, 15)), contains(', copied to another computer yesterday 6:15 PM, '));
+      const well = 'Last backup today 3:41 AM, disk 34% full';
       expect(said(copies: 1), well, reason: 'the first one is on its way');
       expect(said(), well, reason: 'a hub older than its copies cannot say');
       // nobody asked for any: that is said, once and quietly, for a disk that dies takes the backups with it
@@ -69,12 +70,12 @@ void main() {
       expect(rows(old), [
         (
           'copy_old',
-          'No copy of the hub since Thu Dec 24, 11:17',
+          'No copy of the hub since Thu, Dec 24, 11:17 AM',
           'One is to go to another computer every hour. Is that computer on and awake? On the hub, sudo hubctl '
               'copies says what is wrong.',
           true,
         ),
-        ('machine', 'The hub itself', 'Last backup today 03:41, disk 34% full', false),
+        ('machine', 'The hub itself', 'Last backup today 3:41 AM, disk 34% full', false),
       ]);
       expect(HubMachine.fromJson(old).wantsALook, isTrue);
       final never = rows(Hub.aMachine(trouble: ['copy_old'], backupMs: at(27, 3, 41)));
@@ -86,11 +87,11 @@ void main() {
           rows(Hub.aMachine(backupMs: at(27, 3, 41), again: [last, start(at(24, 9, 0))])).single.$3.split('\n').last;
       expect(
         said(start(at(26, 21, 14))),
-        'Started again by itself yesterday 21:14, after 4 minutes: the hub had stopped.',
+        'Started again by itself yesterday 9:14 PM, after 4 minutes: the hub had stopped.',
       );
       expect(
         said(start(at(27, 6, 5), away: 95, why: 'machine')),
-        'Started again by itself today 06:05, after 95 minutes: its machine was started again.',
+        'Started again by itself today 6:05 AM, after 95 minutes: its machine was started again.',
       );
       expect(said(start(at(27, 6, 5), away: 300, why: 'machine')), contains('after 5 hours:'));
       expect(
@@ -112,7 +113,7 @@ void main() {
       expect(
         [for (final row in said) (row.$2, row.$4)],
         [
-          ('No backup since Fri Dec 25, 03:41', true),
+          ('No backup since Fri, Dec 25, 3:41 AM', true),
           ('The last backup tried could not be read back', true),
           ("The hub's disk is 91% full", true),
           ('The hub was started again 4 times in a week', true),
@@ -137,12 +138,12 @@ void main() {
         (
           'asleep',
           'The computer the hub runs on was asleep',
-          'The hub was away with it for 5 hours, until today 06:05. That computer must never sleep. On a Mac, turn '
+          'The hub was away with it for 5 hours, until today 6:05 AM. That computer must never sleep. On a Mac, turn '
               'this on in System Settings, Energy: "Prevent automatic sleeping when the display is off". The mark '
               'goes after two days awake.',
           true,
         ),
-        ('machine', 'The hub itself', 'Last backup yesterday 03:41, disk 34% full', false),
+        ('machine', 'The hub itself', 'Last backup yesterday 3:41 AM, disk 34% full', false),
       ], reason: 'the last row does not say it again');
       // two days on it is no trouble any more, and still what happened last
       final since = rows(
@@ -153,7 +154,7 @@ void main() {
       );
       expect(
         since.single.$3.split('\n').last,
-        'Away for 5 hours until Thu Dec 24, 06:05: the computer it runs on was asleep.',
+        'Away for 5 hours until Thu, Dec 24, 6:05 AM: the computer it runs on was asleep.',
       );
     });
 
@@ -178,7 +179,7 @@ void main() {
       );
       expect(
         both.last.$3,
-        contains('Started again by itself Fri Dec 25, 09:00, after 4 minutes: the hub had stopped.'),
+        contains('Started again by itself Fri, Dec 25, 9:00 AM, after 4 minutes: the hub had stopped.'),
       );
     });
 
@@ -201,7 +202,7 @@ void main() {
 
     test('nothing, where there is nothing to say: no hub under it, an older hub, an answer with odd things', () {
       expect(machineRows(null, now), isEmpty);
-      expect(rows({'known': false, 'watched': false}), isEmpty);
+      expect(rows({'known': false, 'watched': false, 'trouble': <Object>[]}), isEmpty);
       final odd = HubMachine.fromJson({
         'known': true,
         'watched': true,
@@ -237,7 +238,7 @@ void main() {
   Future<Terminal> home(WidgetTester tester, Map<String, dynamic>? machine, {String role = 'manager'}) async {
     final t = await terminal(tester);
     t.hub.machine = machine;
-    t.session.applySignIn(signIn('Mike', role));
+    t.session.applySignIn(SignedIn.fromJson(signIn('Mike', role)));
     await tester.pumpWidget(
       MaterialApp(
         home: OrdersScreen(
@@ -299,16 +300,18 @@ void main() {
   testWidgets('the mark goes with the manager, and comes with the next one', (tester) async {
     final t = await home(tester, Hub.aMachine(trouble: ['disk_full']));
     expect(mark(tester).$1, isTrue);
-    t.session.applySignIn(signIn('Amy', 'server')); // a switch without hands, straight from one to the other
+    t.session.applySignIn(
+      SignedIn.fromJson(signIn('Amy', 'server')),
+    ); // a switch without hands, straight from one to the other
     await tester.pumpAndSettle();
     expect(mark(tester).$1, isFalse);
     t.session.lock();
-    t.session.applySignIn(signIn('Mike', 'owner'));
+    t.session.applySignIn(SignedIn.fromJson(signIn('Mike', 'owner')));
     await tester.pumpAndSettle();
     expect(mark(tester).$1, isTrue);
     t.session.lock();
     expect(t.api.hubMachine.value, isNull);
-    t.session.applySignIn(signIn('Mike', 'owner'));
+    t.session.applySignIn(SignedIn.fromJson(signIn('Mike', 'owner')));
     await tester.pumpAndSettle();
     expect(t.api.hubMachine.value, isNotNull);
     t.session.signOut();
@@ -477,10 +480,22 @@ void main() {
       expect(api.hubMachine.value, isNull);
     });
 
-    test('nobody signed in: nothing is asked', () async {
-      await api.readHubMachine();
+    test('nobody signed in: nothing is asked, so nothing was lost', () async {
+      expect(await api.readHubMachine(), isTrue);
       expect(answer.isCompleted, isFalse);
       expect(api.hubMachine.value, isNull);
+    });
+
+    test('says whether its answer was lost on the way: it is worth asking for once more', () async {
+      api.signedInToken = 'mike';
+      final reading = api.readHubMachine();
+      answer.future.ignore(); // (it is lost before the stand-in was asked for it)
+      answer.completeError(http.ClientException('Connection closed before full header was received'));
+      expect(await reading, isFalse);
+      for (final status in [403, 404, 409]) {
+        answer = Completer()..complete(said(status));
+        expect(await api.readHubMachine(), isTrue, reason: 'a hub that said $status would say it again');
+      }
     });
 
     test('a manager who is none any more is told nothing; a hub in trouble leaves it as it was', () async {

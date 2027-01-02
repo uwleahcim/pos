@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import 'bar_note.dart' show wordsWide;
 import 'expressive.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'print_layouts_screen.dart';
 import 'print_log_screen.dart';
 import 'save_bar.dart';

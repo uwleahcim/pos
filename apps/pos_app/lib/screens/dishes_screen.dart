@@ -10,9 +10,13 @@ import 'dish_cost_dialog.dart';
 import 'dish_price_dialog.dart';
 import 'fold_away.dart';
 import 'grow_in.dart';
+import 'not_read.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
+import 'sheet.dart';
 import 'span_report.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// Dishes sold over any days, best to worst, for a manager (docs/dishes-sold.md): every dish with how many
 /// were sold and for how much, beside the same days whole weeks earlier, by how many or by the money, best
@@ -75,7 +79,7 @@ class _DishesScreenState extends State<DishesScreen> {
   late SalesChoice _choice = widget.choice;
   late DateTimeRange? _other = widget.other;
   DishesReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
   int _maxDays = 92;
 
@@ -342,15 +346,12 @@ class _DishesScreenState extends State<DishesScreen> {
       if (!menus.contains(category.menu)) menus.add(category.menu);
     }
     final high = MediaQuery.sizeOf(context).height * 0.8;
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final picked = await showSheet<String>(
+      context,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheet) {
           final theme = Theme.of(context);
-          final label = theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary);
+          final label = theme.textTheme.labelLarge;
           final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
           final byCost = _wantsByCost && report.holdsWholes;
           Widget row(String id, ReportLine line) => InkWell(
@@ -539,11 +540,8 @@ class _DishesScreenState extends State<DishesScreen> {
 
   /// The food cost week after week, of the category the list is showing or of all the dishes
   /// ([_WeeksSheet]); [whose] is what the sheet calls them.
-  Future<void> _showWeeks(DishCategory? category, String whose, {String? dish}) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  Future<void> _showWeeks(DishCategory? category, String whose, {String? dish}) => showSheet<void>(
+    context,
     builder: (_) => _WeeksSheet(api: widget.api, token: widget.token, category: category?.id, dish: dish, whose: whose),
   );
 
@@ -1073,8 +1071,8 @@ class _DishesScreenState extends State<DishesScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = SpanError(prefix: 'dishes', message: _error!, onRetry: _load);
+    if (report == null && _error != null) {
+      body = SpanError(prefix: 'dishes', why: _error!, onRetry: _load);
     } else if (report == null) {
       body = SpanReading(prefix: 'dishes', many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
@@ -1146,7 +1144,7 @@ class _DishesScreenState extends State<DishesScreen> {
               }
               return Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(
+                child: UnbrokenText(
                   'What a dish was sold for has its options in it and is before comps and discounts: together the '
                   'dishes are the "Dishes sold" of Sales. Under a dish, an option counts what the dish comes with '
                   'as well as what was picked, and its money is part of the dish\'s, not on top. A dish chosen '
@@ -1173,17 +1171,7 @@ class _DishesScreenState extends State<DishesScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dishes sold'),
-        actions: [
-          IconButton(
-            key: const ValueKey('dishes-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: readBar(context, 'Dishes sold', prefix: 'dishes', failed: report == null ? null : _error, onRead: _load),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: ReportPage.columnAtMost),
@@ -1229,7 +1217,7 @@ class _WeeksSheet extends StatefulWidget {
 
 class _WeeksSheetState extends State<_WeeksSheet> {
   FoodCostWeeks? _weeks;
-  String? _error;
+  Unread? _error;
 
   /// The size of the dish whose weeks are shown, by its code ([SoldRow.variant]), where the dish has sizes
   /// and one was picked; null for all of them together, which is how the sheet opens.
@@ -1251,12 +1239,18 @@ class _WeeksSheetState extends State<_WeeksSheet> {
       // A hub that reads the weeks but not yet a dish's own answers without the dish: its weeks say nothing
       // of this dish, and are not shown as if nothing of it had sold.
       if (widget.dish != null && weeks.dish != widget.dish) {
-        setState(() => _error = 'This hub is older than a dish week after week. Update the hub to see it here.');
+        setState(
+          () => _error = const Unread(
+            'This hub is older than a dish week after week. Update the hub to see it here.',
+            older: true,
+          ),
+        );
       } else {
         setState(() => _weeks = weeks);
       }
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = reportError(err, 'the food cost week after week'));
+      const older = 'This hub is older than the food cost week after week. Update the hub to see it here.';
+      if (mounted) setState(() => _error = unread(err, 'The weeks', hour: 'Location', older: older));
     }
   }
 
@@ -1403,7 +1397,7 @@ class _WeeksSheetState extends State<_WeeksSheet> {
     final weeks = _weeks;
     final Widget body;
     if (_error != null) {
-      body = SpanError(prefix: 'weeks', message: _error!, onRetry: _load);
+      body = SpanError(prefix: 'weeks', why: _error!, onRetry: _load);
     } else if (weeks == null) {
       body = const SpanReading(prefix: 'weeks', many: true);
     } else {

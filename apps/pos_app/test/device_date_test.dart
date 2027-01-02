@@ -164,15 +164,15 @@ void main() {
     });
 
     test('the date and time a device has, as somebody reads it off its clock: with the year', () {
-      expect(deviceClockWords(believed), 'Jan 1, 2001 09:05');
-      expect(deviceClockWords(DateTime(2026, 12, 24, 18, 53)), 'Dec 24, 2026 18:53');
+      expect(deviceClockWords(believed), 'Jan 1, 2001, 9:05 AM');
+      expect(deviceClockWords(DateTime(2026, 12, 24, 18, 53)), 'Dec 24, 2026, 6:53 PM');
     });
 
     test('the words of a call that was not sent for it name the date, and what to do', () {
       final url = Uri.parse('https://10.27.1.224:8443/health');
       final dated = NotTrustedException(url, 'certificate is not yet valid', deviceSays: believed);
       expect(dated.byDate, isTrue);
-      expect(dated.message, contains('not good at the date and time this device has, Jan 1, 2001 09:05'));
+      expect(dated.message, contains('not good at the date and time this device has, Jan 1, 2001, 9:05 AM'));
       expect(dated.message, contains('certificate is not yet valid'));
       expect(dated.message, contains('set the date and time on this device'));
       expect(dated.message, isNot(contains('forget')), reason: 'forgetting the authority cures nothing here');
@@ -223,7 +223,7 @@ void main() {
         final connection = hub.connection.value;
         expect(connection.error, clockLooksWrong);
         expect('${connection.cause}', contains(words));
-        expect('${connection.cause}', contains('Jan 1, 2001 09:05'));
+        expect('${connection.cause}', contains('Jan 1, 2001, 9:05 AM'));
       });
     }
 
@@ -311,7 +311,7 @@ void main() {
       expect(hub.clockDoubted.value, believed);
       expect(hub.notTrusted.value, '10.27.1.224');
       final cause = '${hub.connection.value.cause}';
-      expect(cause, contains('is not good at the date and time this device has, Jan 1, 2001 09:05'));
+      expect(cause, contains('is not good at the date and time this device has, Jan 1, 2001, 9:05 AM'));
       expect(cause, contains('application verification failure'), reason: 'what the system did say');
       hub.dispose();
     });

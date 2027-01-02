@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/day_report.dart';
 import 'package:pos_app/local_order.dart';
@@ -131,7 +130,7 @@ List<(String, Map<String, dynamic>)> sent(Hub hub) => [
 /// The texts of the row where the check's tax stands.
 List<String> taxRow(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     text.data ?? '',
 ];
@@ -140,8 +139,8 @@ void main() {
   group('what the app reads', () {
     test('a check says whether it is tax exempt, for whom, and whether the hub can mark one', () {
       final plain = Check.fromJson(supper());
-      expect((plain.exempt, plain.exempts, plain.tax), (null, true, '1.12'));
-      expect(Check.fromJson(supper(exempts: false)).exempts, isFalse); // a hub older than this
+      expect((plain.exempt, plain.does.exempts, plain.tax), (null, true, '1.12'));
+      expect(Check.fromJson(supper(exempts: false)).does.exempts, isFalse); // a hub older than this
 
       final exempt = Check.fromJson(marked());
       expect((exempt.tax, exempt.total), ('0.00', '15.95'));
@@ -161,7 +160,7 @@ void main() {
     });
 
     test('a dish added to a tax-exempt check is not taxed while the hub has yet to price it', () {
-      final order = Order.fromJson({
+      final order = readOrder({
         ...table('o1', {
           'L1': line('Chicken wings', fired: true),
           'L2': line('Egg roll', fired: true)..['qty'] = 2,
@@ -178,8 +177,9 @@ void main() {
     });
 
     test('the reports say how many checks, what they came to and the tax not charged', () {
+      const said = <String, dynamic>{'day': '2026-11-16', 'sales': <String, dynamic>{}, 'money': <String, dynamic>{}};
       final day = DayReport.fromJson({
-        'day': '2026-11-16',
+        ...said,
         'tax_exempt': {
           'count': 2,
           'sales': '115.95',
@@ -209,7 +209,7 @@ void main() {
       expect(const TaxExempts(count: 1, tax: '1.12').words, r'Not charged on 1 tax-exempt check: $1.12');
 
       // a hub older than this says nothing, and the reports read as none
-      expect(DayReport.fromJson({'day': '2026-11-16'}).exempt.count, 0);
+      expect(DayReport.fromJson(said).exempt.count, 0);
       final span = SalesSpan.fromJson({
         'first': '2026-11-16',
         'last': '2026-11-16',

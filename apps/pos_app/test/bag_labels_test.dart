@@ -7,6 +7,7 @@ import 'package:pos_app/screens/bag_labels_dialog.dart';
 import 'bill_test.dart' as table_check show pumpOrder;
 import 'catering_test.dart' show chen, platters, pumpOrder, tapKey;
 import 'hub.dart';
+import 'pin_no_hub_test.dart' show deviceLetters;
 
 /// Labels for the bags of a to-go order (docs/bag-labels.md): a Labels button beside the total asks how many
 /// bags the order went into, and a label prints for each. The hub makes and prints the labels
@@ -34,7 +35,7 @@ Future<Terminal> pumpToGo(
     await tester.pumpAndSettle();
   }
   if (size.width < 720) {
-    await tester.tap(find.textContaining('Check'));
+    await tester.tap(theCheckTab);
     await tester.pumpAndSettle();
   }
   return t;
@@ -47,6 +48,8 @@ Future<void> said(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(deviceLetters); // what stands beside what depends on how wide the words are
+
   group('the button', () {
     testWidgets('a to-go order has Labels beside its total, before Bill', (tester) async {
       await pumpToGo(tester);
@@ -219,7 +222,7 @@ void main() {
       await tester.tap(bags(2));
       await tester.pump(const Duration(seconds: 7));
       await tester.pumpAndSettle();
-      expect(find.text('The labels did not print: nothing answered'), findsOneWidget);
+      expect(find.text('The hub is not answering: the labels did not print.'), findsOneWidget);
       expect(t.hub.bagLabels, isEmpty);
       // and the button is there to try again
       expect(tester.widget<OutlinedButton>(labels).onPressed, isNotNull);

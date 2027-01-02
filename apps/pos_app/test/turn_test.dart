@@ -173,7 +173,7 @@ void main() {
       ..down = true;
     await tester.tap(inTurn('s2'));
     await tester.pumpAndSettle(const Duration(seconds: 3));
-    expect(find.text('The hub cannot be reached, and the turn is kept there. Try again in a moment.'), findsOneWidget);
+    expect(find.text('The hub is not answering: the turn is as it was.'), findsOneWidget);
     expect(says('s2', 'Not in it'), isTrue);
     expect(t.hub.turnSaid, isEmpty);
 

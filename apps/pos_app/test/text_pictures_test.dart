@@ -80,6 +80,7 @@ void main() {
       expect((said.known, said.pictures, said.most, said.bytes), (true, true, 3, 1000));
       final page = TextPage.fromJson({
         'thread': {'phone': pat},
+        'texts': <dynamic>[],
         'send': {'pictures': true, 'most': 5, 'bytes': 4500000},
       });
       expect(page.sends.pictures, isTrue);

@@ -137,14 +137,14 @@ void main() {
       expect(BagQuestion.fromJson({...Hub.standardBag, 'enabled': false}).asks, isFalse);
       expect(BagQuestion.fromJson({'enabled': true, 'choices': <Object>[]}).asks, isFalse);
       // a hub that sent no words is asked in the standard ones; a new choice has no id until the hub names it
-      expect(BagQuestion.fromJson({'question': ' '}).question, BagQuestion.standardWords);
+      expect(BagQuestion.fromJson({'question': ' ', 'choices': <Object>[]}).question, BagQuestion.standardWords);
       expect(const BagChoice(name: 'Duck sauce').toJson(), {'name': 'Duck sauce'});
     });
 
     test('an order carries its answer: what was picked, nothing, or no answer at all', () {
-      expect(Order.fromJson(toGo()).bag, isNull);
-      expect(Order.fromJson(toGo(bag: answered(const []))).bag, isEmpty);
-      final order = Order.fromJson(toGo(bag: answered(const [chopsticks2, forks])));
+      expect(readOrder(toGo()).bag, isNull);
+      expect(readOrder(toGo(bag: answered(const []))).bag, isEmpty);
+      final order = readOrder(toGo(bag: answered(const [chopsticks2, forks])));
       expect(order.bag, [chopsticks2, forks]);
       expect(bagWords(order.bag!), '2x Chopsticks, Forks');
       expect(bagWords(const []), 'Nothing');
@@ -585,7 +585,7 @@ void main() {
 
     testWidgets('a hub older than the question says so on the row', (tester) async {
       await pumpLocation(tester);
-      expect(rowWords(tester), 'The hub has not answered about the to-go question (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than the to-go question: update it (sudo hubctl update)');
       expect(tester.widget<ListTile>(find.byKey(const ValueKey('to-go-question'))).onTap, isNull);
       await stop(tester);
     });

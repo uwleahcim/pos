@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +21,7 @@ Future<bool> confirmLeave(BuildContext context, String unsaved) async {
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Leave without saving?'),
+      scrollable: true,
       content: Text(unsaved),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep editing')),
@@ -113,8 +116,14 @@ class _SaveBarScaffoldState extends State<SaveBarScaffold> with SingleTickerProv
   final ValueNotifier<bool> _atEnd = ValueNotifier(true);
   ScrollPosition? _position;
 
-  /// The list was at its end when the bar came up: it is kept there while the bar takes its room.
-  bool _keepEnd = false;
+  /// The list was at its end when the bar came up: what stood at the bottom of the screen goes up with the
+  /// bar while it takes its room, and is not covered by it.
+  bool _makeRoom = false;
+
+  /// How tall the list's part of the screen was when it was last looked at, and how far the list still has to
+  /// go up for what the bar took of it since.
+  double _room = 0;
+  double _owed = 0;
 
   /// What the bar said while it was wanted: it goes down saying that, not "0 changes".
   late String _waiting = widget.waiting;
@@ -130,15 +139,9 @@ class _SaveBarScaffoldState extends State<SaveBarScaffold> with SingleTickerProv
   }
 
   void _statusChanged(AnimationStatus status) {
-    if (status == AnimationStatus.completed && _keepEnd) {
-      // the bar has all its room once this frame is laid out: the list is put at its end one last time
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        final position = _position;
-        if (mounted && _keepEnd && position != null && position.hasContentDimensions) {
-          position.jumpTo(position.maxScrollExtent);
-        }
-        _keepEnd = false;
-      });
+    // the bar has all its room once this frame is laid out: the list goes up one last time
+    if (status == AnimationStatus.completed && _makeRoom) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _follow());
     }
     // the bar leaves the tree once it is down, and comes back as it starts up
     if (mounted) setState(() {});
@@ -151,10 +154,12 @@ class _SaveBarScaffoldState extends State<SaveBarScaffold> with SingleTickerProv
     if (_wanted == was) return;
     if (_wanted) {
       final position = _position;
-      _keepEnd = position != null && position.pixels > 0 && position.extentAfter < 1;
+      _makeRoom = position != null && position.pixels > 0 && position.extentAfter < 1;
+      if (_makeRoom) _room = position!.viewportDimension;
+      _owed = 0;
       _up.forward();
     } else {
-      _keepEnd = false;
+      _makeRoom = false;
       _up.reverse();
     }
   }
@@ -180,16 +185,28 @@ class _SaveBarScaffoldState extends State<SaveBarScaffold> with SingleTickerProv
     }
   }
 
-  /// Takes the list as it stands now: kept at its end while the bar comes up over it, and the bar at rest
-  /// or not.
+  /// Takes the list as it stands now: up by what the bar took of its room, and the bar at rest or not.
   void _follow() {
     final position = _position;
     if (!mounted || position == null || !position.hasContentDimensions) return;
-    if (_keepEnd && position.extentAfter > 0) {
-      position.jumpTo(position.maxScrollExtent);
-      return;
+    if (_makeRoom) {
+      _owed += _room - position.viewportDimension;
+      _room = position.viewportDimension;
+      // A list that something else is moving (a finger, a box that wants its caret seen) is left alone until it
+      // stops. Moved from here it would say that it stopped, and be moved again for that, without end.
+      if (!position.isScrollingNotifier.value) {
+        final to = (position.pixels + _owed).clamp(position.minScrollExtent, position.maxScrollExtent);
+        _owed = 0;
+        _makeRoom = !_up.isCompleted;
+        if (to != position.pixels) return position.jumpTo(to); // which says so, and is followed again
+      }
     }
     _atEnd.value = position.extentAfter < 1;
+  }
+
+  /// The list came to rest. It says so a moment before it does, so it is looked at right after.
+  void _listStopped() {
+    if (_makeRoom) scheduleMicrotask(_follow);
   }
 
   @override
@@ -216,7 +233,10 @@ class _SaveBarScaffoldState extends State<SaveBarScaffold> with SingleTickerProv
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
+              // where a finger puts the page is where it stays
+              if (n is ScrollUpdateNotification && n.dragDetails != null && n.depth == 0) _makeRoom = false;
               _listMoved(n.metrics, n.context, n.depth);
+              if (n is ScrollEndNotification && n.depth == 0) _listStopped();
               return false;
             },
             child: widget.child,

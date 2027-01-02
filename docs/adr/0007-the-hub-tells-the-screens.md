@@ -15,6 +15,12 @@ Asking stays, as the fallback and the safety net:
   two seconds, exactly as before.
 - While it is up, each screen still asks by itself every thirty seconds (the menu: its revision every
   minute), so a change the feed never told is on the screen within half a minute.
+- As the feed comes up every screen reads what it shows once: nobody told it what changed before. Of the menu it
+  asked only for the revision then, until 2026-12-29, and an 86 does not move that: a tablet whose Wi-Fi had dropped
+  for a minute went on selling a dish that had run out meanwhile.
+- The feed tells of a change once. Where the read it led to comes to nothing (one answer lost on the Wi-Fi) the
+  screen asks again two seconds later, and after four, eight and sixteen where it goes on failing. Until
+  2026-12-27 it waited for those thirty seconds: a ticket was on the kitchen's screen that much late.
 - Three heartbeats missed and the terminal treats the backend as gone: it asks the backends for their
   health at once, which moves it to the standby hub or shows the outage, and opens the feed again on
   whichever backend answers.

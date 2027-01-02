@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../food_cost_aim.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The food cost the location aims for, as a manager types it (docs/food-cost-aim.md): the percent of its
@@ -48,14 +50,12 @@ class _FoodCostAimDialogState extends State<FoodCostAimDialog> {
     });
     try {
       final saved = await widget.api.saveFoodCostAim(widget.token, FoodCostAim(typed as int?));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _wrong = err.status == null
-              ? 'No hub answered, so it is not saved'
-              : err.detail?['message'] as String? ?? err.message;
+          _wrong = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -67,11 +67,10 @@ class _FoodCostAimDialogState extends State<FoodCostAimDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('Food cost to aim for'),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -95,9 +94,7 @@ class _FoodCostAimDialogState extends State<FoodCostAimDialog> {
                   suffixText: '%',
                   border: const OutlineInputBorder(),
                   helperText: _says,
-                  helperMaxLines: 2,
                   errorText: _wrong,
-                  errorMaxLines: 2,
                 ),
                 onChanged: (_) {
                   if (_wrong != null) setState(() => _wrong = null);

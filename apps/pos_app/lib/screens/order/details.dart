@@ -8,7 +8,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
   /// with. While the kitchen has no ticket, an order whose channel changed, or that became one for later or
   /// one for now, is quoted afresh.
   void _setDetails(Changed changed, {Set<Field<Object>> auto = const {}}) {
-    final order = _order;
+    final order = _known;
     if (order == null || changed.isEmpty) return;
     void customer() {
       final now = _order;
@@ -84,7 +84,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
   /// say; and so is a delivery that was said before its address, once it has one. A delivery whose address
   /// is changed keeps the time it was promised.
   void _applyLeaving(Leaving asked) {
-    final order = _order;
+    final order = _known;
     if (order == null) return;
     final opening = _opening;
     if (opening != null) {
@@ -150,7 +150,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
       ScaffoldMessenger.of(context).say(
         SnackBar(
           key: const ValueKey('leaving-said'),
-          content: Text(said, key: const ValueKey('leaving-said-words')),
+          content: UnbrokenText(said, key: const ValueKey('leaving-said-words')),
         ),
       );
     }
@@ -190,8 +190,8 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
       }
       said = again.said;
       long = again.needsTelling || again.lines.isEmpty;
-    } on ApiException {
-      said = 'The past order could not be read. Nothing was added.';
+    } on ApiException catch (err) {
+      said = '${notRead(err, 'The past order')} Nothing was added.';
     }
     if (!mounted) return;
     if (lines.isNotEmpty) await _appendAll(lines);

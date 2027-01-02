@@ -37,6 +37,7 @@ mixin _HubKeysAccounts on _HubKeysCore, _HubKeysSaying {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Remove this account?'),
+        scrollable: true,
         content: Text(
           '${account.called}. The hub stops asking GloriaFood for its orders, and its key is forgotten. The orders '
           'already on the POS stay as they are. It can be added again at any time.',

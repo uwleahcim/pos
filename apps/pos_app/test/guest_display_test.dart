@@ -246,7 +246,7 @@ Future<void> nextRead(WidgetTester tester) async {
 
 /// Every word on the screen, top to bottom.
 List<String> words(WidgetTester tester) => [
-  for (final text in find.byType(Text).evaluate())
+  for (final text in find.bySubtype<Text>().evaluate())
     if ((text.widget as Text).data case final said? when said.isNotEmpty) said,
 ];
 
@@ -1603,7 +1603,7 @@ void main() {
       t.session.lock(); // the screen stood idle: the sign-in pad lies over the order
       await tester.pump();
       expect(t.hub.showing, isEmpty);
-      t.session.applySignIn({'staff_id': 's1', 'name': 'Amy', 'role': 'server'});
+      t.session.applySignIn(SignedIn.fromJson({'staff_id': 's1', 'name': 'Amy', 'role': 'server'}));
       await tester.pump();
       expect(t.hub.showing, {'t1': 'o7'}); // the order was still open under the pad
       t.session.signOut();
@@ -1825,7 +1825,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(line).data, contains('could not be read from the hub'));
+      expect(tester.widget<Text>(line).data, contains('The screens could not be read. The hub is not answering.'));
     });
 
     Future<Terminal> pumpDevice(WidgetTester tester, {int lockMinutes = 0}) async {
@@ -2075,6 +2075,7 @@ void main() {
       tester.view.physicalSize = const Size(320, 568);
       await tester.pumpWidget(
         MaterialApp(
+          theme: PosTheme.light(),
           home: MediaQuery(
             data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(1.6)),
             child: GuestDisplayDialog(api: t.api, token: 'tok-admin', rules: const GuestDisplayRules(tips: true)),
@@ -2121,6 +2122,7 @@ void main() {
       tester.view.physicalSize = const Size(320, 568);
       await tester.pumpWidget(
         MaterialApp(
+          theme: PosTheme.light(),
           home: MediaQuery(
             data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(1.6)),
             child: GuestDisplayDialog(
@@ -2355,6 +2357,36 @@ void main() {
       expect(t.hub.guestDisplayRules, rulesKept(tips: true));
     });
 
+    testWidgets('which displays there are is for a hub to say: a box that was not told says so', (tester) async {
+      final t = await pumpLocation(
+        tester,
+        hub: (hub) {
+          twoDisplays(hub);
+          hub.failsOn.add('/guest-display/displays');
+        },
+      );
+      await tester.tap(find.byKey(const ValueKey('guest-display')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // (it waits for the list, and there is none to wait for)
+      expect(find.byKey(const ValueKey('guest-scope:')).hitTestable(), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('guest-scope-none')),
+        findsNothing,
+        reason: 'it said that the hub has heard from none',
+      );
+      expect(says(tester, 'guest-scope-unread'), 'The displays could not be read. Something went wrong on the hub.');
+      // what goes for every display can be set all the same
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('guest-scope:'))).selected, isTrue);
+      t.hub.failsOn.clear();
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('guest-scope-unread')), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'iPad1'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'bar'), findsOneWidget);
+    });
+
     testWidgets('a display that was not looked at keeps its own, and one the hub lost stays listed', (tester) async {
       final t = await pumpLocation(
         tester,
@@ -2425,7 +2457,7 @@ void main() {
 
     testWidgets('a hub older than the option says so and has nothing to open', (tester) async {
       await pumpLocation(tester, older: true);
-      expect(rowWords(tester), startsWith('The hub has not answered about guest displays'));
+      expect(rowWords(tester), 'This hub is older than the guest displays: update it (sudo hubctl update)');
       await open(tester);
       expect(find.byKey(const ValueKey('guest-display-save')), findsNothing);
     });

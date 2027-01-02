@@ -8,7 +8,10 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import '../menu.dart';
+import '../money.dart' show dollars;
 import '../pricing.dart';
+import '../words.dart' show capital;
+import 'close_box.dart';
 import 'comp_menu.dart';
 import 'compact.dart';
 import 'menu_panel.dart' show ChoiceGrid, ChoiceTile;
@@ -96,7 +99,7 @@ class LotCompDialog extends StatelessWidget {
       builder: (_) => HowMuchDialog(rule: rule, dish: 'each of ${dishes(choice.lineIds.length)}'),
     );
     if (howMuch == null || !context.mounted) return;
-    Navigator.of(context).pop(LotComp(rule: rule, kind: howMuch.$1, value: howMuch.$2, lineIds: choice.lineIds));
+    closeBox(context, LotComp(rule: rule, kind: howMuch.$1, value: howMuch.$2, lineIds: choice.lineIds));
   }
 
   @override
@@ -106,7 +109,7 @@ class LotCompDialog extends StatelessWidget {
     return AlertDialog(
       titlePadding: boxTitle(context),
       title: Text('Comp ${dishes(lot.length)}'),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: onItsSide(context) ? 640 : 380, // the reasons side by side, where a phone is wide and low
         child: SingleChildScrollView(
@@ -120,8 +123,8 @@ class LotCompDialog extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Row(
                     children: [
-                      Expanded(child: Text('${dish.qty} × ${dish.name}', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      if (dish.total.isNotEmpty) Text('\$${dish.total}', style: theme.textTheme.bodyMedium),
+                      Expanded(child: Text('${dish.qty} × ${dish.name}', maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      if (dish.total.isNotEmpty) Text(dollars(dish.total), style: theme.textTheme.bodyMedium),
                     ],
                   ),
                 ),
@@ -142,8 +145,8 @@ class LotCompDialog extends StatelessWidget {
                         key: ValueKey('lot-comp:${choice.rule.code}'),
                         // what it gives, and on how many when a dish of the lot cannot take it
                         groupLabel: choice.lineIds.length == lot.length
-                            ? _capital(choice.gives)
-                            : '${_capital(choice.gives)} · ${choice.lineIds.length} of ${lot.length}',
+                            ? capital(choice.gives)
+                            : '${capital(choice.gives)} · ${choice.lineIds.length} of ${lot.length}',
                         name: choice.rule.name,
                         priceLabel: choice.rule.needsManager ? 'PIN' : null,
                         available: true,
@@ -161,5 +164,3 @@ class LotCompDialog extends StatelessWidget {
     );
   }
 }
-
-String _capital(String words) => words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);

@@ -44,6 +44,14 @@ const hubAway = 'The hub is not answering';
 /// somebody can set right; "the hub is not answering" would send them to the hub.
 const clockLooksWrong = 'This device\'s date or time looks wrong';
 
+/// What a call says that a hub which is there read and failed on ([ApiException.faulted]). Whoever reads that
+/// the hub is not answering goes to look at a hub that works.
+const hubFailed = 'Something went wrong on the hub';
+
+/// What a call that does something says when a hub took it and no answer came back ([ApiException.unsure]). It may
+/// have been done all the same: a screen that can say what may have happened says that ([tookTooLong]).
+const hubTookTooLong = 'The hub took too long to answer';
+
 /// What a call says on a device that keeps no address to ask.
 const noHubAddress = 'No hub address is set in Settings';
 
@@ -58,12 +66,14 @@ class ApiException implements Exception {
     this.detail,
     this.said,
     this.unsure = false,
+    this.again = false,
     this.faulted = false,
     this.cause,
   });
 
-  /// What went wrong, in words a screen can show: [hubAway] when nothing answered, [hubUnreadable] for an
-  /// answer the app could not read, the hub's own word for a refusal (which the screens put into theirs).
+  /// What went wrong, in words a screen can show: [hubAway] when nothing answered, [hubFailed] and
+  /// [hubTookTooLong] of a hub that is there, [hubUnreadable] for an answer the app could not read. For a
+  /// refusal it is the program's word, and no screen shows that as it is (`whyNot`, `lib/why_not.dart`).
   final String message;
   final int? status;
 
@@ -72,9 +82,14 @@ class ApiException implements Exception {
   /// details, Settings); never shown to the staff in place of [message].
   final Object? cause;
 
-  /// A call that is sent once (a print, a text) reached a backend and no answer came back: it may have been
-  /// done all the same, so the screen must not say that nothing happened ([tookTooLong]).
+  /// A call that does something (a save, a print, a text) went to a backend that was there, and no answer came
+  /// back: it may have been done all the same, so no screen may say that nothing happened ([tookTooLong],
+  /// `notDone` in `lib/why_not.dart`).
   final bool unsure;
+
+  /// Whether such a call ([unsure]) may simply be sent again: what it does it does once, however often it is
+  /// sent. That is every call but the ones that are sent once (a print, a text), which are done a second time.
+  final bool again;
 
   /// A hub that is there read this call and failed on it by a fault of its own (it answered 500, and
   /// answers its health): the hub is not away, it could not do this one thing. No other backend did it
@@ -98,6 +113,9 @@ class ApiException implements Exception {
     _ => null,
   };
 
+  /// No hub answered the call: it was lost on its way. (One that [faulted] is there, and failed on it.)
+  bool get away => status == null && !faulted;
+
   @override
   String toString() => status == null ? message : '$message ($status)';
 }
@@ -106,7 +124,30 @@ class ApiException implements Exception {
 /// may have happened all the same ("The bill may still have printed"), [again] what not to do blindly
 /// ("printing"). Null for any other failure, which has words of its own.
 String? tookTooLong(ApiException err, {required String may, required String again}) =>
-    err.unsure ? 'The hub took too long to answer. $may: look before $again again.' : null;
+    err.unsure ? '${err.message}. $may: look before $again again.' : null;
+
+/// What a backend answered a call with, before anything is read of it. It is read with [read] and in no other way: an
+/// answer this app can make nothing of is then a failure of the call like any other, whichever call it was
+/// (docs/hub-reliability.md, "An answer this app does not know").
+class _Answer {
+  const _Answer(this._json, this._status, {this.did = false, this.again = false});
+
+  final Map<String, dynamic> _json;
+  final int _status;
+
+  /// The call was one that does something, and the backend said yes: what cannot be read then is said of something
+  /// that was done ([ApiException.unsure]), and [again] whether it may be sent a second time ([ApiException.again]).
+  final bool did, again;
+
+  /// What [parse] makes of it.
+  T read<T>(T Function(Map<String, dynamic> json) parse) =>
+      PosTransport._read(_json, parse, _status, did: did, again: again);
+}
+
+extension _AnswerToCome on Future<_Answer> {
+  /// What [parse] makes of the answer, once it is here ([_Answer.read]).
+  Future<T> read<T>(T Function(Map<String, dynamic> json) parse) async => (await this).read(parse);
+}
 
 /// Sends who is at the screen with every call (docs/security.md, "Who is acting"): the token the hub gave
 /// at sign-in, on each request that carries no token of its own (the back office's calls carry the
@@ -267,7 +308,7 @@ abstract class PosTransport {
     _askedAuthority = now;
     unawaited(() async {
       try {
-        told((await _get('/screens/me'))['tls']);
+        told(await _get('/screens/me').read((json) => json['tls']));
       } catch (_) {
         // an older hub, or none that answers: asked again later
       }
@@ -341,9 +382,17 @@ abstract class PosTransport {
 
   final Duration timeout;
   final ReadCache? cache;
+
+  /// What the hub said it does beside what every hub does, kept on the device by a name of its own ([PosApi.checksDo],
+  /// [PosApi.recordsCalls]).
+  Object? _keptOffer(String what) => cache?.peek('offers')?[what];
+  Future<void> _keepOffer(String what, Object does) async =>
+      await cache?.put('offers', {...?cache?.peek('offers'), what: does});
+
   final ValueNotifier<Connection> connection = ValueNotifier(const Connection());
 
-  Future<Map<String, dynamic>> health() => _get('/health');
+  /// Whether the hub answers. What it says of itself is handed over as it came: whatever that is, it is there.
+  Future<Map<String, dynamic>> health() => _get('/health').read((json) => json);
 
   /// Opens the change feed of the backend at [base] (`GET /live`, server-sent events) and hands back the
   /// answer with its body still arriving; [LiveFeed] reads it. Not a call with failover: the feed follows
@@ -428,50 +477,124 @@ abstract class PosTransport {
   /// 2026-12-24, part 3). The call behind it is how the outage ends: a backend that answers it is the one
   /// the terminal is on again, the screens that follow the connection read anew, and what it said is kept.
   /// Before any call has said anything of the backends (a device just started), they are asked first.
+  ///
+  /// [soon] is for a box that a tap opens: where the backend takes longer than a tap waits ([tapPatience]), the
+  /// box is drawn with what this device read last, and the next one with what the backend says meanwhile
+  /// (docs/taps-do-not-wait.md). Never for a page that keeps what it shows: it would keep what is old.
   Future<T> _repeated<T extends Object>(
     String path,
     T Function(Map<String, dynamic> json) parse, {
     Map<String, String>? query,
     String? remember,
     Future<void> Function(Map<String, dynamic> json)? fresh,
+    bool soon = false,
   }) async {
-    if (remember != null && connection.value.endpoint == null && connection.value.error != null) {
-      final saved = await cache?.get(remember);
-      if (saved != null) {
-        T? value;
-        try {
-          value = parse(saved);
-        } on Object {
-          // A saved copy this app can make nothing of is no copy: the backends are asked, and waited for.
+    if (remember != null && _outage != null) {
+      final saved = await _savedAs(remember, parse);
+      final why = _outage; // (a hub that came back while the copy was read off the disk is there to be asked itself)
+      if (saved != null && why != null) {
+        _copied[remember] = ApiException(why);
+        if (_behind.add(remember)) {
+          unawaited(
+            _asked(path, parse, query: query, remember: remember, fresh: fresh)
+                .then<void>((_) {}, onError: (Object _) {}) // still away, or it refuses: the next read hears it
+                .whenComplete(() => _behind.remove(remember)),
+          );
         }
-        if (value != null) {
-          if (_behind.add(remember)) {
-            unawaited(
-              _asked(path, parse, query: query, remember: remember, fresh: fresh)
-                  .then<void>((_) {}, onError: (Object _) {}) // still away, or it refuses: the next read hears it
-                  .whenComplete(() => _behind.remove(remember)),
-            );
-          }
-          return value;
-        }
+        return saved;
       }
     }
-    return _asked(path, parse, query: query, remember: remember, fresh: fresh);
+    final asked = _asked(path, parse, query: query, remember: remember, fresh: fresh);
+    if (!soon) return asked;
+    return soonest(asked, () async => _held<T>(_named(path, query)) ?? await _savedAs(remember, parse));
   }
+
+  /// Why no backend answers, where that is known already: null while one does, and before any call has told.
+  String? get _outage => connection.value.endpoint == null ? connection.value.error : null;
+
+  /// The answer saved under [remember] as [parse] reads it. Null where there is none, and where this app can make
+  /// nothing of it: a copy like that is no copy.
+  Future<T?> _savedAs<T extends Object>(String? remember, T Function(Map<String, dynamic> json) parse) async {
+    final saved = remember == null ? null : await cache?.get(remember);
+    if (saved == null) return null;
+    try {
+      return parse(saved);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// How long a tap waits for the hub before it is answered with what this device has ([soonest]): too short to be
+  /// seen, and longer than a hub on the restaurant's own network takes.
+  static const tapPatience = Duration(milliseconds: 150);
+
+  /// What the hub says ([asked]), or what this device [had] where that takes longer than [tapPatience]. Where it
+  /// had nothing, the hub is waited for.
+  static Future<T> soonest<T>(Future<T> asked, Future<T?> Function() had) {
+    final first = Completer<T>();
+    final patience = Timer(tapPatience, () async {
+      final value = await had();
+      if (value != null && !first.isCompleted) first.complete(value);
+    });
+    unawaited(
+      asked
+          .then<void>(
+            (value) {
+              if (!first.isCompleted) first.complete(value);
+            },
+            onError: (Object err, StackTrace trace) {
+              if (!first.isCompleted) first.completeError(err, trace);
+            },
+          )
+          .whenComplete(patience.cancel),
+    );
+    return first.future;
+  }
+
+  /// What [ask] gives, asked once more where its answer was lost on its way with the hub there. For what a screen reads
+  /// only once, as it comes up or after a save, and would do without from then on with nobody missing it, and for what
+  /// opens with a tap, which nobody should have to make twice. A page that says itself what could not be read asks
+  /// again itself (`AsksAgain`, docs/one-look.md).
+  Future<T> orOnceMore<T>(Future<T> Function() ask) async {
+    try {
+      return await ask();
+    } on ApiException catch (err) {
+      if (!err.away || !connection.value.isOnline) rethrow;
+    }
+    return ask();
+  }
+
+  /// What the answer to [path], asked with [query], is held under.
+  static String _named(String path, Map<String, String>? query) =>
+      query == null || query.isEmpty ? path : '$path?${Uri(queryParameters: query).query}';
 
   /// The saved reads a backend is being asked for behind an answer from the saved copy: one call each at a
   /// time, however often the read is repeated meanwhile.
   final _behind = <String>{};
 
+  /// Why the last answer to the read saved as [name] was this device's copy, as old as the device's last use: no
+  /// backend has given it since. Null where a backend did.
+  ///
+  /// Whoever asks for something only once looks here as it is answered, and asks again once a backend is there; a
+  /// page that stands on a copy says that it may be behind (docs/through-an-outage.md, "When the hub is back").
+  ApiException? whyCopied(String name) => _copied[name];
+  final _copied = <String, ApiException>{};
+
   /// [_repeated], asking the backends.
+  ///
+  /// What the device keeps a copy of ([remember]) is asked for once more at once where its answer was lost on its way
+  /// with the backend there ([again] is that second time). The copy would pass for what the backend says now, and
+  /// nobody would ask before the screen's next turn, half a minute later: a table booked a moment ago stood on no
+  /// floor. Lost a second time it is an outage, and the copy is what there is.
   Future<T> _asked<T extends Object>(
     String path,
     T Function(Map<String, dynamic> json) parse, {
     Map<String, String>? query,
     String? remember,
     Future<void> Function(Map<String, dynamic> json)? fresh,
+    bool again = false,
   }) async {
-    final key = query == null || query.isEmpty ? path : '$path?${Uri(queryParameters: query).query}';
+    final key = _named(path, query);
     final had = _answers[key];
     final http.Response response;
     try {
@@ -481,16 +604,16 @@ abstract class PosTransport {
           headers: had == null ? null : {'if-none-match': had.$1},
         ),
       );
-    } on ApiException catch (away, trace) {
-      final saved = remember == null ? null : await cache?.get(remember);
+    } on ApiException catch (err) {
+      final saved = await _savedAs(remember, parse);
       if (saved == null) rethrow;
-      try {
-        return parse(saved);
-      } on Object {
-        // A saved copy this app can make nothing of is no copy: the call failed as it did.
-        Error.throwWithStackTrace(away, trace);
+      if (again || !err.away || !connection.value.isOnline) {
+        _copied[remember!] = err; // (nothing is saved under no name)
+        return saved;
       }
+      return _asked(path, parse, query: query, remember: remember, fresh: fresh, again: true);
     }
+    _copied.remove(remember); // a backend answers, whatever it says
     if (response.statusCode == 304 && had != null && had.$2 is T) {
       _answers
         ..remove(key)
@@ -522,15 +645,12 @@ abstract class PosTransport {
     return value;
   }
 
-  Future<Map<String, dynamic>> _get(
-    String path, {
-    Map<String, String>? query,
-    Map<String, String>? headers,
-    Duration? timeout,
-  }) => _withFailover(
-    (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query), headers: headers),
-    timeout: timeout,
-  );
+  Future<_Answer> _get(String path, {Map<String, String>? query, Map<String, String>? headers, Duration? timeout}) =>
+      _withFailover(
+        (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query), headers: headers),
+        timeout: timeout,
+        reading: true,
+      );
 
   /// A read whose body is handed over as it came, undecoded, for an answer too big to decode on the UI
   /// thread (every dish's choices at once, the guests of a year).
@@ -543,6 +663,7 @@ abstract class PosTransport {
     final response = await _send(
       (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query), headers: headers),
       timeout: timeout,
+      reading: true,
     );
     if (response.statusCode >= 400) throw _refused(response);
     return response.body;
@@ -564,8 +685,6 @@ abstract class PosTransport {
   Future<T> _readBig<T>(String body, T Function(String body) read) async {
     try {
       return body.length < bigAnswer ? read(body) : await offThread(read, body);
-    } on ApiException {
-      rethrow;
     } on Object catch (err) {
       throw ApiException(hubUnreadable, status: 200, cause: err);
     }
@@ -573,7 +692,7 @@ abstract class PosTransport {
 
   /// [once]: what the call does cannot be taken back or told apart from a second time (a print, a text):
   /// see [_send].
-  Future<Map<String, dynamic>> _post(
+  Future<_Answer> _post(
     String path,
     Object body, {
     Map<String, String>? headers,
@@ -615,12 +734,12 @@ abstract class PosTransport {
     }
   }
 
-  Future<Map<String, dynamic>> _put(String path, Object body) => _withFailover(
+  Future<_Answer> _put(String path, Object body) => _withFailover(
     (base) =>
         _client.put(Uri.parse('$base$path'), headers: {'content-type': 'application/json'}, body: jsonEncode(body)),
   );
 
-  Future<Map<String, dynamic>> _delete(String path) => _withFailover((base) => _client.delete(Uri.parse('$base$path')));
+  Future<_Answer> _delete(String path) => _withFailover((base) => _client.delete(Uri.parse('$base$path')));
 
   List<String> _candidates() {
     final configured = settings.endpoints;
@@ -629,34 +748,40 @@ abstract class PosTransport {
     return [current, ...configured.where((e) => e != current)];
   }
 
-  Future<Map<String, dynamic>> _withFailover(
+  Future<_Answer> _withFailover(
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
     bool once = false,
     bool follow = false,
+    bool reading = false,
   }) async {
-    final response = await _send(send, timeout: timeout, once: once, follow: follow);
+    final response = await _send(
+      send,
+      timeout: timeout,
+      once: once,
+      follow: follow,
+      reading: reading,
+      changes: !reading,
+    );
     if (response.statusCode >= 400) throw _refused(response);
-    if (response.body.isEmpty) return <String, dynamic>{};
-    return _decoded(response);
+    final did = !reading, again = did && !once;
+    final json = response.body.isEmpty ? <String, dynamic>{} : _decoded(response, did: did, again: again);
+    return _Answer(json, response.statusCode, did: did, again: again);
   }
 
   /// The object a backend answered with. An answer that is not JSON, or is JSON and no object (a list, a
   /// word), is a failure of the call like any other ([hubUnreadable]): never an error of the program's own,
   /// which no screen is written for.
-  static Map<String, dynamic> _decoded(http.Response response) {
-    final Object? decoded;
+  static Map<String, dynamic> _decoded(http.Response response, {bool did = false, bool again = false}) {
+    Object? cause;
     try {
-      decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      cause = 'the answer is ${decoded.runtimeType}, not an object';
     } on FormatException catch (err) {
-      throw ApiException(hubUnreadable, status: response.statusCode, cause: err);
+      cause = err;
     }
-    if (decoded is Map<String, dynamic>) return decoded;
-    throw ApiException(
-      hubUnreadable,
-      status: response.statusCode,
-      cause: 'the answer is ${decoded.runtimeType}, not an object',
-    );
+    throw ApiException(hubUnreadable, status: response.statusCode, unsure: did, again: again, cause: cause);
   }
 
   /// What [parse] makes of an answer that came with [status]. An answer it can make nothing of (a field
@@ -664,13 +789,17 @@ abstract class PosTransport {
   /// different versions) is a failure of the call too ([hubUnreadable]), with what it tripped over as the
   /// [ApiException.cause]. It was an error no screen expects: a kitchen screen went stale without a word,
   /// the outbox stopped sending, a pad stayed busy.
-  static T _read<T>(Map<String, dynamic> json, T Function(Map<String, dynamic> json) parse, int status) {
+  static T _read<T>(
+    Map<String, dynamic> json,
+    T Function(Map<String, dynamic> json) parse,
+    int status, {
+    bool did = false,
+    bool again = false,
+  }) {
     try {
       return parse(json);
-    } on ApiException {
-      rethrow;
     } on Object catch (err) {
-      throw ApiException(hubUnreadable, status: status, cause: err);
+      throw ApiException(hubUnreadable, status: status, unsure: did, again: again, cause: err);
     }
   }
 
@@ -752,16 +881,40 @@ abstract class PosTransport {
   ///
   /// [asking]: whether a backend that failed the call by a fault of its own (500) is asked for its health
   /// before the call is counted as one nothing answered. Not for that asking itself.
+  ///
+  /// What is given longer than the usual wait (a report, which a hub adds up for some seconds; a PIN; a save of the
+  /// menu) goes only where a hub is: a machine that is switched off says nothing at all, and a page would show its
+  /// reading mark, or a button turn, for all of that time while the bar says that no hub answers. So in an outage
+  /// that is known the backends are asked for their health first, and with none there the call is never sent:
+  /// whoever pressed hears it after the usual wait, and hears for certain that nothing was done. Not so the steps of
+  /// a check ([follow]), which nobody waits for.
+  ///
+  /// [reading]: nothing is changed by the call, and a screen waits for what it says. One that is given longer than
+  /// the usual wait and is out when an outage begins is given up on [givenUpAfter] into it.
+  ///
+  /// [changes]: something is changed by the call, however often it is sent. Lost on its way to a backend while
+  /// the terminal was on one, it may have been done, and the caller is told so ([ApiException.unsure], with
+  /// [ApiException.again]). Not so in an outage that is known: there is no backend that could have it.
   Future<http.Response> _send(
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
     bool once = false,
     bool follow = false,
     bool asking = true,
+    bool reading = false,
+    bool changes = false,
   }) async {
+    final wait = timeout ?? this.timeout;
+    final long = wait > this.timeout;
+    final patient = reading && long;
+    if (long && !follow && _on == null && connection.value.error != null && !await _there()) {
+      throw ApiException(connection.value.error ?? hubAway, cause: connection.value.cause);
+    }
     Object? lastError;
     var dated = false; // a backend's certificate was turned away for its dates: this device's clock, most likely
     var faulty = false; // a backend read the call and failed on it (500)
+    final counts = changes && _on != null; // what it changes may be changed though nothing is answered
+    var maybe = false; // a backend may have done it, and nobody here can tell
     http.Response? stuck; // what a backend said that takes nothing down just now, and answers what is read
     // Each backend that said in so many words that no hub serves at its address now: it turned the call
     // away outright, something else answered there, or its door answered for it (502, 503, 504).
@@ -776,15 +929,19 @@ abstract class PosTransport {
       final had = _answered[base] ?? 0;
       final asked = DateTime.now().millisecondsSinceEpoch;
       final began = _clock();
-      final wait = timeout ?? this.timeout;
       final http.Response response;
       try {
-        response = await (following ? _whileOn(base, send(base), wait) : send(base).timeout(wait));
+        response = await (following
+            ? _whileOn(base, send(base), wait)
+            : patient
+            ? _whileThere(base, send(base), wait)
+            : send(base).timeout(wait));
       } catch (err) {
-        if (once && !neverReached(err)) {
+        if (!neverReached(err)) {
           // It has the call (it ran out of time, or the connection was cut after it left): done or not,
           // nobody here can tell, and another backend would do it a second time.
-          throw ApiException('no answer from $base: it may still have gone through', unsure: true);
+          if (once) throw ApiException(hubTookTooLong, unsure: true, cause: 'no answer from $base: $err');
+          maybe = counts;
         }
         lastError = err;
         if (err is NotTrustedException ? err.byDate : err is HandshakeException && datedOut(err)) dated = true;
@@ -816,10 +973,11 @@ abstract class PosTransport {
         continue;
       }
       if (status >= 500) {
-        if (once && (status == 502 || status == 504)) {
+        if (status == 502 || status == 504) {
           // Not the hub's word but its door's: the door passed the call on and the hub behind it said
           // nothing back, in time or at all. The hub may be doing it all the same.
-          throw ApiException('no answer from $base: it may still have gone through', status: status, unsure: true);
+          if (once) throw ApiException(hubTookTooLong, unsure: true, cause: 'no answer from $base ($status)');
+          maybe = counts;
         }
         final word = status == 503 ? _wordOf(response) : null;
         if (word == Refusal.readOnly) standby.add(base);
@@ -867,7 +1025,7 @@ abstract class PosTransport {
     if (faulty && asking) {
       final current = _on;
       if ((current != null && _aliveSince(current, failed)) || await _there()) {
-        throw ApiException(message, faulted: true, cause: lastError);
+        throw ApiException(hubFailed, faulted: true, unsure: maybe, again: maybe, cause: lastError);
       }
     }
     // A call nothing answered is no outage while the backend in use answered another call meanwhile. Nor
@@ -883,7 +1041,7 @@ abstract class PosTransport {
         _become(Connection(error: message, cause: lastError, capturing: cache?.hasMenu ?? false));
       }
     }
-    throw ApiException(message, cause: lastError);
+    throw ApiException(maybe ? hubTookTooLong : message, unsure: maybe, again: maybe, cause: lastError);
   }
 
   /// Whether a backend answers just now: they are asked for their health, in turn, like any call.
@@ -919,6 +1077,42 @@ abstract class PosTransport {
           },
         );
     return done.future.whenComplete(() => connection.removeListener(moved));
+  }
+
+  /// How long into an outage a read that is out is still waited for ([_whileThere]). Not from its first moment:
+  /// a hub that is busy with that very read may miss a call or two, and is there again before this is over.
+  static const givenUpAfter = Duration(seconds: 10);
+
+  /// The answer of [base] to a read that is given more than the usual wait ([_send], `reading`), within [wait]:
+  /// or no answer, once the terminal has had no hub for [givenUpAfter]. A hub that stopped cuts what is out; a
+  /// machine that lost its power does not, and nobody would hear of it before the wait is over.
+  Future<http.Response> _whileThere(String base, Future<http.Response> sent, Duration wait) {
+    final done = Completer<http.Response>();
+    Timer? without;
+    void changed() {
+      without?.cancel();
+      without = connection.value.isOnline
+          ? null
+          : Timer(givenUpAfter, () {
+              if (!done.isCompleted) done.completeError(TimeoutException('no answer from $base, and no hub answers'));
+            });
+    }
+
+    connection.addListener(changed);
+    sent
+        .timeout(wait)
+        .then(
+          (response) {
+            if (!done.isCompleted) done.complete(response);
+          },
+          onError: (Object err, StackTrace trace) {
+            if (!done.isCompleted) done.completeError(err, trace);
+          },
+        );
+    return done.future.whenComplete(() {
+      without?.cancel();
+      connection.removeListener(changed);
+    });
   }
 
   /// Whether a call was turned away outright: the machine at the address is there and nothing listens on

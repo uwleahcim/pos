@@ -22,16 +22,13 @@ mixin _SettingsApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) turns the seats of a table's order on or off for every terminal.
-  Future<bool> saveSeats(String token, {required bool enabled}) async {
-    final kept = await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/seats'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'enabled': enabled}),
-      ),
-    );
-    return kept['enabled'] as bool? ?? enabled;
-  }
+  Future<bool> saveSeats(String token, {required bool enabled}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/seats'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'enabled': enabled}),
+    ),
+  ).read((json) => json['enabled'] as bool? ?? enabled);
 
   /// Whether a PIN is sent the moment its last digit is typed, with nothing more to press (auto-confirm,
   /// docs/location-settings.md), as this app last read it ([readPinAuto]). On until a hub says otherwise: the
@@ -67,16 +64,13 @@ mixin _SettingsApi on PosTransport {
 
   /// A manager (token from [adminSession]) turns auto-confirm on or off for every terminal. [pinAuto]
   /// follows on this one at once.
-  Future<bool> savePinAuto(String token, {required bool on}) async {
-    final kept = await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/pin_entry'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'auto_confirm': on}),
-      ),
-    );
-    return pinAuto.value = kept['auto_confirm'] as bool? ?? on;
-  }
+  Future<bool> savePinAuto(String token, {required bool on}) async => pinAuto.value = await _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/pin_entry'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'auto_confirm': on}),
+    ),
+  ).read((json) => json['auto_confirm'] as bool? ?? on);
 
   /// Minutes each channel promises a takeout order, which channels may pay at pickup, the rush a manager
   /// set for tonight and the minutes a big order adds; the last answer read when nothing answers, so an
@@ -95,56 +89,49 @@ mixin _SettingsApi on PosTransport {
 
   /// A manager (token from [adminSession]) sets the coursing for every terminal. A course without an id is
   /// new; the answer carries the id the hub gave it.
-  Future<Coursing> saveCoursing(String token, Coursing coursing) async => Coursing.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/coursing'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(coursing.toJson()),
-      ),
+  Future<Coursing> saveCoursing(String token, Coursing coursing) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/coursing'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(coursing.toJson()),
     ),
-  );
+  ).read(Coursing.fromJson);
 
   /// A manager (token from [adminSession]) sets the quote times for every terminal.
-  Future<Quotes> saveQuotes(String token, Quotes quotes) async => Quotes.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/quotes'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(quotes.toJson()),
-      ),
+  Future<Quotes> saveQuotes(String token, Quotes quotes) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/quotes'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(quotes.toJson()),
     ),
-  );
+  ).read(Quotes.fromJson);
 
   /// A manager (token from [adminSession]) says the kitchen is behind: [minutes] more on every quote made
   /// from now on, on every terminal, until the night is over; 0 takes it off. Answers with the quotes as
   /// they stand now.
-  Future<Quotes> saveRush(String token, int minutes) async => Quotes.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/rush'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'minutes': minutes}),
-      ),
+  Future<Quotes> saveRush(String token, int minutes) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/rush'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'minutes': minutes}),
     ),
-  );
+  ).read(Quotes.fromJson);
 
   /// The device names of the screens the hub has heard from, by name. A manager picks a desk phone's screen
   /// from them.
-  Future<List<String>> devicesSeen() async {
-    final json = await _get('/devices');
-    return [
+  Future<List<String>> devicesSeen() => _get('/devices').read(
+    (json) => [
       for (final seen in json['devices'] as List? ?? const [])
         if ((seen as Map<String, dynamic>)['device'] case final String name when name.isNotEmpty) name,
-    ];
-  }
+    ],
+  );
 
   /// What voiding a dish the kitchen already has takes at this location: a manager's PIN or not, and the
   /// reasons to pick from. The last answer read when nothing answers, so the reasons still show (ADR 6).
-  /// Null from a hub older than the rule, which asks for nothing.
-  Future<VoidRules?> voidRules() async {
+  /// Null from a hub older than the rule, which asks for nothing. [soon] for a box that a tap opens ([_repeated]).
+  Future<VoidRules?> voidRules({bool soon = false}) async {
     try {
-      final rules = await _repeated('/settings/voids', VoidRules.fromJson, remember: 'voids');
+      final rules = await _repeated('/settings/voids', VoidRules.fromJson, remember: 'voids', soon: soon);
       return rules.reasons.isEmpty ? null : rules;
     } on ApiException catch (err) {
       if (err.status == 404) return null;
@@ -154,15 +141,13 @@ mixin _SettingsApi on PosTransport {
 
   /// A manager (token from [adminSession]) sets the void rules for every terminal. A reason without an id is
   /// new; the answer carries the id the hub gave it.
-  Future<VoidRules> saveVoidRules(String token, VoidRules rules) async => VoidRules.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/voids'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(rules.toJson()),
-      ),
+  Future<VoidRules> saveVoidRules(String token, VoidRules rules) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/voids'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(rules.toJson()),
     ),
-  );
+  ).read(VoidRules.fromJson);
 
   /// The one question asked before a to-go order is sent (docs/to-go-question.md), as the location set it:
   /// whether it is asked, its words and what it offers. The last answer read when nothing answers, so an
@@ -179,15 +164,13 @@ mixin _SettingsApi on PosTransport {
 
   /// A manager (token from [adminSession]) sets the to-go question for every terminal. A choice without an
   /// id is new; the answer carries the id the hub gave it.
-  Future<BagQuestion> saveBagQuestion(String token, BagQuestion question) async => BagQuestion.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/bag'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(question.toJson()),
-      ),
+  Future<BagQuestion> saveBagQuestion(String token, BagQuestion question) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/bag'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(question.toJson()),
     ),
-  );
+  ).read(BagQuestion.fromJson);
 
   /// Who may do what at this location, as this app last read it ([readPowers]); until then, and with a hub
   /// older than the table, the standard one: what the hub did before the table could be changed.
@@ -197,7 +180,7 @@ mixin _SettingsApi on PosTransport {
   /// [powers] follows.
   Future<Powers?> powersTable() async {
     try {
-      return powers.value = Powers.fromJson(await _get('/settings/powers'));
+      return powers.value = await _get('/settings/powers').read(Powers.fromJson);
     } on ApiException catch (err) {
       if (err.status != 404) rethrow;
       powers.value = Powers.standard; // a hub older than the table does what the standard one says
@@ -207,14 +190,14 @@ mixin _SettingsApi on PosTransport {
 
   /// Reads the location's table of who may do what into [powers]. With no backend answering it stays as it
   /// was last read: the hub weighs every step itself, so a table that is behind only shows an entry too
-  /// many or too few.
-  Future<Powers> readPowers() async {
+  /// many or too few. False when its answer was lost on its way: it is worth asking for once more.
+  Future<bool> readPowers() async {
     try {
       await powersTable();
-    } on ApiException {
-      // keeps what it has
+      return true;
+    } on ApiException catch (err) {
+      return !err.away; // (it keeps what it has)
     }
-    return powers.value;
   }
 
   /// How the machine under the hub is (docs/hub-operations.md, "What a manager sees of it in the app"), as it
@@ -225,30 +208,29 @@ mixin _SettingsApi on PosTransport {
 
   /// Reads [hubMachine] with the sign-in of the manager at this screen; for anybody else the hub has no
   /// answer, so nobody else is asked for. With nothing answering it stays as it was. An answer that comes
-  /// when that manager is gone from the screen is dropped.
-  Future<void> readHubMachine() async {
+  /// when that manager is gone from the screen is dropped. False when the answer was lost on its way.
+  Future<bool> readHubMachine() async {
     final manager = signedInToken;
-    if (manager == null) return;
+    if (manager == null) return true;
     HubMachine? machine;
     try {
       machine = await _repeated('/hub/machine', HubMachine.fromJson);
     } on ApiException catch (err) {
-      if (err.status != 403 && err.status != 404) return;
+      if (err.status != 403 && err.status != 404) return !err.away;
     }
     if (!_disposed && manager == signedInToken) hubMachine.value = machine;
+    return true;
   }
 
   /// A manager or an owner (token from [adminSession]) hands powers out, or takes them back.
   Future<Powers> savePowers(String token, Powers next) async {
-    final saved = Powers.fromJson(
-      await _withFailover(
-        (base) => _client.put(
-          Uri.parse('$base/settings/powers'),
-          headers: {'content-type': 'application/json', ..._bearer(token)},
-          body: jsonEncode(next.toJson()),
-        ),
+    final saved = await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/powers'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode(next.toJson()),
       ),
-    );
+    ).read(Powers.fromJson);
     return powers.value = saved;
   }
 
@@ -259,7 +241,7 @@ mixin _SettingsApi on PosTransport {
   /// older than keys typed in the app.
   Future<HubKeys?> hubKeys(String token) async {
     try {
-      return HubKeys.fromJson(await _get('/hub/keys', headers: _bearer(token)));
+      return await _get('/hub/keys', headers: _bearer(token)).read(HubKeys.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -270,144 +252,118 @@ mixin _SettingsApi on PosTransport {
   /// `team_id` and `bundle_id`; for the Twilio account (`texts`) the Auth Token with `account`, `sender` and
   /// `key_sid`. The hub checks it, seals it and uses it at once. Answers how every key
   /// stands after it. 422 with words for the dialog in its detail when the hub does not take it for a key.
-  Future<HubKeys> saveHubKey(String token, String name, Map<String, String> typed) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/hub/keys/$name'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(typed),
-      ),
-      timeout: const Duration(seconds: 15),
+  Future<HubKeys> saveHubKey(String token, String name, Map<String, String> typed) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/hub/keys/$name'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(typed),
     ),
-  );
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   /// Another account of the restaurant's with GloriaFood (docs/online-orders.md, "Several accounts"): what
   /// the restaurant calls it, its key for asking, and whether it is the one it only tests with. Answers
   /// with how the keys stand; an [ApiException] with the hub's words for a name or a key it does not take.
-  Future<HubKeys> addOnlineAccount(
-    String token, {
-    required String name,
-    required String key,
-    bool test = false,
-  }) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.post(
-        Uri.parse('$base/hub/online/accounts'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'name': name, 'key': key, 'test': test}),
-      ),
-      timeout: const Duration(seconds: 15),
-    ),
-  );
+  Future<HubKeys> addOnlineAccount(String token, {required String name, required String key, bool test = false}) =>
+      _withFailover(
+        (base) => _client.post(
+          Uri.parse('$base/hub/online/accounts'),
+          headers: {'content-type': 'application/json', ..._bearer(token)},
+          body: jsonEncode({'name': name, 'key': key, 'test': test}),
+        ),
+        timeout: const Duration(seconds: 15),
+      ).read(HubKeys.fromJson);
 
   /// An account's name, or whether it is the one for testing; what is left out stays. Its key is not touched.
-  Future<HubKeys> changeOnlineAccount(String token, String id, {String? name, bool? test}) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/hub/online/accounts/$id'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'name': ?name, 'test': ?test}),
-      ),
-      timeout: const Duration(seconds: 15),
+  Future<HubKeys> changeOnlineAccount(String token, String id, {String? name, bool? test}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/hub/online/accounts/$id'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'name': ?name, 'test': ?test}),
     ),
-  );
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   /// The name on the internet GloriaFood sends its pushes to ("orders.example.com", with or without
   /// https:// and the path), remembered on the hub for trying the way in; empty forgets it. Answers with
   /// how the keys stand; an [ApiException] with the hub's words for what is no such name.
-  Future<HubKeys> savePushAddress(String token, String address) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/hub/online/push/address'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'address': address}),
-      ),
-      timeout: const Duration(seconds: 15),
+  Future<HubKeys> savePushAddress(String token, String address) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/hub/online/push/address'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'address': address}),
     ),
-  );
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   /// The hub tries its own way in for GloriaFood's pushes: it knocks at its push door, and, where an
   /// address is known, from outside at that address ([HubKeys.tried]). No key is sent anywhere. The hub
   /// waits for the outside, so this waits longer than most calls. 409 from a hub with no key for pushes.
-  Future<HubKeys> tryWayIn(String token) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.post(
-        Uri.parse('$base/hub/online/push/try'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: '{}',
-      ),
-      timeout: const Duration(seconds: 45),
+  Future<HubKeys> tryWayIn(String token) => _withFailover(
+    (base) => _client.post(
+      Uri.parse('$base/hub/online/push/try'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: '{}',
     ),
-  );
+    timeout: const Duration(seconds: 45),
+  ).read(HubKeys.fromJson);
 
   /// One text to [to] now, through the Twilio account the hub holds (docs/texts.md): a manager's try of it.
   /// Answers how the keys stand, with what the try came to in [HubKeys.textTried]. The hub waits a few
   /// seconds to hear from the phone company. 409 on a hub without a Twilio account, 404 from one older
   /// than texts that really go out. The number is used for that one text and kept nowhere.
-  Future<HubKeys> tryTexts(String token, String to) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.post(
-        Uri.parse('$base/hub/texts/try'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'to': to}),
-      ),
-      timeout: const Duration(seconds: 45),
-      once: true,
+  Future<HubKeys> tryTexts(String token, String to) => _withFailover(
+    (base) => _client.post(
+      Uri.parse('$base/hub/texts/try'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'to': to}),
     ),
-  );
+    timeout: const Duration(seconds: 45),
+    once: true,
+  ).read(HubKeys.fromJson);
 
   /// Twilio's way in is turned on (docs/text-inbox.md, "Instant delivery and pictures"): the hub makes its
   /// address for Twilio's calls, unless it has one; with [again] a new one, after which the one Twilio has
   /// is dead. Answers how the keys stand, the address in [HubKeys.textsWay]. 409 `no_service` on a hub
   /// without a Twilio account, 404 from one older than this.
-  Future<HubKeys> turnOnTextsWay(String token, {bool again = false}) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.post(
-        Uri.parse('$base/hub/texts/way'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'again': again}),
-      ),
-      timeout: const Duration(seconds: 15),
+  Future<HubKeys> turnOnTextsWay(String token, {bool again = false}) => _withFailover(
+    (base) => _client.post(
+      Uri.parse('$base/hub/texts/way'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'again': again}),
     ),
-  );
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   /// Twilio's way in is turned off: its address is forgotten and the hub's door lets no call of Twilio's in.
-  Future<HubKeys> turnOffTextsWay(String token) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.delete(Uri.parse('$base/hub/texts/way'), headers: _bearer(token)),
-      timeout: const Duration(seconds: 15),
-    ),
-  );
+  Future<HubKeys> turnOffTextsWay(String token) => _withFailover(
+    (base) => _client.delete(Uri.parse('$base/hub/texts/way'), headers: _bearer(token)),
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   /// The hub tries Twilio's way in: it calls its own address for Twilio at its push door, and, where it has
   /// a name on the internet, from outside ([HubKeys.textsWayTried]). Nothing is asked of Twilio. The hub
   /// waits for the outside, so this waits longer than most calls. 409 while it is not turned on.
-  Future<HubKeys> tryTextsWay(String token) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.post(
-        Uri.parse('$base/hub/texts/way/try'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: '{}',
-      ),
-      timeout: const Duration(seconds: 45),
+  Future<HubKeys> tryTextsWay(String token) => _withFailover(
+    (base) => _client.post(
+      Uri.parse('$base/hub/texts/way/try'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: '{}',
     ),
-  );
+    timeout: const Duration(seconds: 45),
+  ).read(HubKeys.fromJson);
 
   /// An account is gone, and its key with it: the hub stops asking it. Not the first account.
-  Future<HubKeys> removeOnlineAccount(String token, String id) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.delete(Uri.parse('$base/hub/online/accounts/$id'), headers: _bearer(token)),
-      timeout: const Duration(seconds: 15),
-    ),
-  );
+  Future<HubKeys> removeOnlineAccount(String token, String id) => _withFailover(
+    (base) => _client.delete(Uri.parse('$base/hub/online/accounts/$id'), headers: _bearer(token)),
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   /// A manager removed the key [name]: none is in force from now on. Answers how every key stands after it.
-  Future<HubKeys> removeHubKey(String token, String name) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.delete(Uri.parse('$base/hub/keys/$name'), headers: _bearer(token)),
-      timeout: const Duration(seconds: 15),
-    ),
-  );
+  Future<HubKeys> removeHubKey(String token, String name) => _withFailover(
+    (base) => _client.delete(Uri.parse('$base/hub/keys/$name'), headers: _bearer(token)),
+    timeout: const Duration(seconds: 15),
+  ).read(HubKeys.fromJson);
 
   // The screens' own keys (docs/screens.md). ----------------------------------------------------------------
 
@@ -415,30 +371,30 @@ mixin _SettingsApi on PosTransport {
   /// Answered to every screen, enrolled or not; a hub older than the keys says so ([ScreenStanding.older]).
   Future<ScreenStanding> screenStanding() async {
     try {
-      final said = await _get('/screens/me');
-      told(said['tls']); // the location's authority, where this screen holds none yet (docs/tls.md)
-      return ScreenStanding.fromJson(said);
+      return await _get('/screens/me').read((json) {
+        told(json['tls']); // the location's authority, where this screen holds none yet (docs/tls.md)
+        return ScreenStanding.fromJson(json);
+      });
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return const ScreenStanding.older();
       rethrow;
     }
   }
 
-  /// A key for this screen, in return for a manager's session (the PIN was typed here): the hub's answer,
-  /// with `token`, `screen_id`, `name`, `expires`, `enrolled_by` and `enrolled_ms`. The caller keeps the
-  /// token on the device ([Settings.saveScreenKey]); it is sent with every call from then on.
+  /// A key for this screen, in return for a manager's session (the PIN was typed here). The caller keeps it on the
+  /// device ([Settings.saveScreenKey]); it is sent with every call from then on.
   /// The answer's `tls`, the location's authority, is kept where this screen holds none yet (docs/tls.md).
-  Future<Map<String, dynamic>> enrollScreen(String token, {required String device}) async {
-    final made = await _post('/screens/enroll', {'device': device}, headers: _bearer(token));
-    told(made['tls']);
-    return made;
-  }
+  Future<ScreenKey> enrollScreen(String token, {required String device}) =>
+      _post('/screens/enroll', {'device': device}, headers: _bearer(token)).read((json) {
+        told(json['tls']);
+        return ScreenKey.fromJson(json);
+      });
 
   /// The list for a manager: every screen enrolled, the names heard from without a key, and the rule. Null
   /// from a hub older than the keys.
   Future<EnrolledScreens?> enrolledScreens(String token) async {
     try {
-      return EnrolledScreens.fromJson(await _get('/screens', headers: _bearer(token)));
+      return await _get('/screens', headers: _bearer(token)).read(EnrolledScreens.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -447,33 +403,27 @@ mixin _SettingsApi on PosTransport {
 
   /// A manager takes a screen's key back: it is turned away from its next call on. The line as it stands
   /// after; an [ApiException] for this screen's own (409 `this_screen`) or one on no line (404).
-  Future<EnrolledScreen> revokeScreen(String token, String screenId) async =>
-      EnrolledScreen.fromJson(await _post('/screens/$screenId/revoke', const {}, headers: _bearer(token)));
+  Future<EnrolledScreen> revokeScreen(String token, String screenId) =>
+      _post('/screens/$screenId/revoke', const {}, headers: _bearer(token)).read(EnrolledScreen.fromJson);
 
   /// A manager turns the rule on or off: whether a screen without a key is turned away. On only from an
   /// enrolled screen (409 `this_screen_first` otherwise). Answers the rule as the hub keeps it.
-  Future<bool> saveScreensRule(String token, {required bool enrolledOnly}) async {
-    final json = await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/screens/rule'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'enrolled_only': enrolledOnly}),
-      ),
-    );
-    return json['enrolled_only'] == true;
-  }
+  Future<bool> saveScreensRule(String token, {required bool enrolledOnly}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/screens/rule'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'enrolled_only': enrolledOnly}),
+    ),
+  ).read((json) => json['enrolled_only'] == true);
 
   /// A manager turns the rule on plain http on or off (docs/tls.md): whether a screen's call in plain http is
   /// turned away. On only over https (409 `encrypted_first` otherwise), and only at a hub that serves it (409
   /// `no_tls`). Answers the rule as the hub keeps it.
-  Future<bool> saveEncryptedRule(String token, {required bool encryptedOnly}) async {
-    final json = await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/screens/rule'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'encrypted_only': encryptedOnly}),
-      ),
-    );
-    return json['encrypted_only'] == true;
-  }
+  Future<bool> saveEncryptedRule(String token, {required bool encryptedOnly}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/screens/rule'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'encrypted_only': encryptedOnly}),
+    ),
+  ).read((json) => json['encrypted_only'] == true);
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,7 +7,10 @@ import '../api.dart';
 import '../camera.dart';
 import '../face_signin.dart';
 import '../faces.dart';
+import '../why_not.dart';
 import 'face_guide.dart';
+import 'theme.dart' show PosTheme, goodInk;
+import 'words_room.dart' show columnWide, tallestOf;
 
 /// A manager enrolls one staff member's face: the person looks at this screen's camera and turns their head
 /// a little while frames go to the hub, which keeps each view that is good and new until it has enough. The
@@ -91,34 +95,76 @@ class _FaceEnrollDialogState extends State<FaceEnrollDialog> {
       if (!_done) _schedule(widget.interval);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.detail?['message'] as String? ?? err.message);
+      setState(() => _error = whyNot(err));
       _schedule(const Duration(seconds: 3));
     } finally {
       _busy = false;
     }
   }
 
+  String get _lookHere => 'Ask ${widget.staff.name} to look at the camera';
+
+  String get _enrolled => 'Enrolled: ${widget.staff.name} can sign in by face now';
+
+  String _looksLike(String somebody) => 'This looks like $somebody. Is ${widget.staff.name} the one at the camera?';
+
   String _hintFor(EnrollStep step) {
-    final name = widget.staff.name;
-    if (step.done) return 'Enrolled: $name can sign in by face now';
+    if (step.done) return _enrolled;
     return switch (step.reason) {
       null => 'Good. Now turn the head a little',
-      'no_face' => 'Ask $name to look at the camera',
-      'several_faces' => 'Only $name in the picture, please',
+      'no_face' => _lookHere,
+      'several_faces' => 'Only ${widget.staff.name} in the picture, please',
       'too_small' => 'Closer to the camera',
       'blurry' => 'Hold still',
       'same_view' => 'Turn the head a little: to a side, up, down',
-      'looks_like' => 'This looks like ${step.looksLike}. Is $name the one at the camera?',
+      'looks_like' => _looksLike(step.looksLike ?? 'somebody else'),
       'full' => 'That is plenty',
       'not_ready' => 'The hub has no face models yet',
-      _ => step.reason!,
+      final other => other,
     };
+  }
+
+  /// The longest things it may come to say: the hint keeps their room, or the picture that the person looks at and the
+  /// button under it moved each time the hub asked for something else.
+  List<String> get _longest => [_lookHere, _enrolled, _looksLike(widget.staff.name)];
+
+  /// How high the picture is at the least: a face in it is still one. Where a box has less room than that under its
+  /// words (a small phone on its side) all of it scrolls.
+  static const _least = 96.0;
+
+  /// What the camera sees, with the ring the face goes into.
+  Widget _picture(EnrollStep? last) {
+    final scheme = Theme.of(context).colorScheme;
+    final ring = _done
+        ? goodInk(context)
+        : last == null || last.accepted
+        ? scheme.primary
+        : scheme.outline;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.camera.preview(),
+          // (smaller with the picture, its lines as they are)
+          LayoutBuilder(
+            builder: (context, box) =>
+                FaceGuide(color: ring, width: box.maxHeight * 120 / 210, height: box.maxHeight * 156 / 210),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final said = theme.textTheme.bodyMedium;
+    final count = theme.textTheme.labelSmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontFeatures: PosTheme.tabular, // (or the dots beside it moved with each view)
+    );
     final last = _last;
     final wanted = last?.wanted ?? 5;
     final samples = last?.samples ?? 0;
@@ -126,61 +172,69 @@ class _FaceEnrollDialogState extends State<FaceEnrollDialog> {
       title: Text(_done ? '${widget.staff.name} enrolled' : 'Enroll ${widget.staff.name}'),
       content: SizedBox(
         width: 300,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 280,
-              height: 210,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(
-                  fit: StackFit.expand,
+        child: LayoutBuilder(
+          builder: (context, room) {
+            final views = '$samples of $wanted views';
+            final hint = tallestOf(context, _longest, said, room.maxWidth);
+            // The words have the room they need, and the picture what is left: 280 by 210 where there is that much.
+            final words = 14 + tallestOf(context, [views], count, room.maxWidth) + 10 + hint;
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: math.max(room.maxHeight, _least + words)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    widget.camera.preview(),
-                    FaceGuide(
-                      color: _done
-                          ? scheme.tertiary
-                          : last == null || last.accepted
-                          ? scheme.primary
-                          : scheme.outline,
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 280, maxHeight: 210),
+                        child: AspectRatio(aspectRatio: 280 / 210, child: _picture(last)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          key: const ValueKey('enroll-progress'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < wanted; i++)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                margin: const EdgeInsets.symmetric(horizontal: 5),
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: i < samples ? scheme.primary : scheme.surfaceContainerHighest,
+                                  border: Border.all(
+                                    color: i < samples ? scheme.primary : scheme.outlineVariant,
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        Text(views, style: count),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: hint),
+                      child: Text(
+                        _error ?? _hint ?? _lookHere,
+                        key: const ValueKey('enroll-hint'),
+                        textAlign: TextAlign.center,
+                        style: said?.copyWith(color: _error != null ? scheme.error : scheme.onSurface),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              key: const ValueKey('enroll-progress'),
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < wanted; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    margin: const EdgeInsets.symmetric(horizontal: 5),
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: i < samples ? scheme.primary : scheme.surfaceContainerHighest,
-                      border: Border.all(color: i < samples ? scheme.primary : scheme.outlineVariant, width: 1.5),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              _error ?? _hint ?? 'Ask ${widget.staff.name} to look at the camera',
-              key: const ValueKey('enroll-hint'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(color: _error != null ? scheme.error : scheme.onSurface),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '$samples of $wanted views',
-              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
+            );
+          },
         ),
       ),
       actions: [
@@ -188,7 +242,13 @@ class _FaceEnrollDialogState extends State<FaceEnrollDialog> {
           TextButton(
             key: const ValueKey('enroll-cancel'),
             onPressed: () => Navigator.of(context).pop(samples),
-            child: Text(samples > 0 ? 'Stop here' : 'Cancel'),
+            // (as wide as the longer of its words from the start: an answer of the hub's changes it, not a tap)
+            child: Builder(
+              builder: (context) => SizedBox(
+                width: columnWide(context, const ['Cancel', 'Stop here'], DefaultTextStyle.of(context).style),
+                child: Text(samples > 0 ? 'Stop here' : 'Cancel', textAlign: TextAlign.center),
+              ),
+            ),
           ),
         if (_done)
           FilledButton(

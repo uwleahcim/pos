@@ -9,9 +9,11 @@ import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_ahead_screen.dart';
 import 'package:pos_app/screens/quotes_dialog.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:pos_app/to_go_stages.dart';
+import 'package:pos_app/words.dart';
 
 import 'details.dart';
 import 'hub.dart';
@@ -101,8 +103,9 @@ Future<Terminal> pumpOrder(
   t.hub.orders.add(order);
   tester.view.physicalSize = size;
   await tester.pumpWidget(
-    const MaterialApp(
-      home: Scaffold(body: Center(child: Text('next customer'))),
+    MaterialApp(
+      theme: PosTheme.light(),
+      home: const Scaffold(body: Center(child: Text('next customer'))),
     ),
   );
   unawaited(
@@ -299,12 +302,12 @@ void main() {
     test('a day is said as a customer names it', () {
       final monday = DateTime(2026, 11, 16, 17);
       int at(int day, int hour, [int minute = 0]) => DateTime(2026, 11, day, hour, minute).millisecondsSinceEpoch;
-      expect(dayName(DateTime(2026, 11, 21)), 'Sat 21 Nov');
-      expect(whenFor(at(16, 19), monday), '19:00');
-      expect(whenFor(at(17, 12), monday), 'tomorrow 12:00');
-      expect(whenFor(at(21, 12), monday), 'Sat 21 Nov 12:00');
-      expect(whenFor(at(15, 12), monday), 'Sun 15 Nov 12:00'); // a day that is over
-      expect(whenFor(at(17, 0, 30), DateTime(2026, 11, 16, 23, 50)), 'tomorrow 00:30');
+      expect(dayName(DateTime(2026, 11, 21)), 'Sat, Nov 21');
+      expect(whenFor(at(16, 19), monday), '7:00 PM');
+      expect(whenFor(at(17, 12), monday), 'tomorrow 12:00 PM');
+      expect(whenFor(at(21, 12), monday), 'Sat, Nov 21, 12:00 PM');
+      expect(whenFor(at(15, 12), monday), 'Sun, Nov 15, 12:00 PM'); // a day that is over
+      expect(whenFor(at(17, 0, 30), DateTime(2026, 11, 16, 23, 50)), 'tomorrow 12:30 AM');
       expect(dayAhead(DateTime(2027, 1, 1), DateTime(2026, 12, 31, 23)), 'tomorrow');
     });
 
@@ -325,7 +328,7 @@ void main() {
     });
 
     test('a list says what is left to pay once a deposit was taken', () {
-      Order of(Map<String, dynamic> json) => Order.fromJson(json);
+      Order of(Map<String, dynamic> json) => readOrder(json);
       final partPaid = of(chen(payments: deposit, due: '45.01'));
       expect((owes(partPaid), moneyWords(partPaid)), (true, '\$45.01 due'));
       final paidUp = of(chen(payments: deposit, due: '0.00'));
@@ -353,9 +356,9 @@ void main() {
     test('the orders ahead are read by day, each day named from the hub\'s own today', () {
       final list = OrdersAhead.fromJson(week());
       expect((list.today, list.count, list.days.length), ('2026-11-16', 3, 2));
-      expect([for (final day in list.days) list.heading(day)], ['Today', 'Sat 21 Nov']);
+      expect([for (final day in list.days) list.heading(day)], ['Today', 'Sat, Nov 21']);
       expect(list.heading(const AheadDay(day: '2026-11-17')), 'Tomorrow');
-      expect(list.heading(const AheadDay(day: '2026-11-14')), 'Sat 14 Nov · not closed');
+      expect(list.heading(const AheadDay(day: '2026-11-14')), 'Sat, Nov 14 · not closed');
       final saturday = list.days.last;
       expect((saturday.guests, saturday.total, saturday.paid, saturday.due), (38, '83.15', '38.14', '45.01'));
       final chen = saturday.orders.first;
@@ -407,7 +410,7 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('when:catering')), matching: find.text('Pick its day and time')),
         findsOneWidget,
       );
-      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
+      expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 1 h before its time.');
       expect(find.text('Pick the time it is for.'), findsOneWidget);
       expect(missing(tester), isNotNull);
 
@@ -481,8 +484,9 @@ void main() {
 
   group('a deposit and the rest', () {
     testWidgets('a deposit is taken as a catering order is sent; the dialog says what stays due', (tester) async {
-      final t = await pumpOrder(tester, chen());
-      expect(find.text('#12 Chen · $eventDay 12:00'), findsOneWidget); // the title says the day
+      // (a window with the room for all of the title: a test's letters are squares, twice as wide as real ones)
+      final t = await pumpOrder(tester, chen(), size: const Size(1800, 800));
+      expect(titleWords(tester), '#12 Chen · $eventDay, 12:00 PM'); // the title says the day
       await tester.tap(find.widgetWithText(TextButton, 'Pay & send'));
       await tester.pumpAndSettle();
       expect(find.text('Due \$65.01'), findsOneWidget);
@@ -498,7 +502,7 @@ void main() {
       for (final wrong in ['0', '70', 'abc']) {
         await tester.enterText(find.byKey(const ValueKey('pay-amount')), wrong);
         await tester.pumpAndSettle();
-        expect(find.text('From 0.01 to 65.01'), findsOneWidget, reason: wrong);
+        expect(find.text(r'From $0.01 to $65.01'), findsOneWidget, reason: wrong);
         expect(enabled(tester, 'pay-send'), isFalse, reason: wrong);
         expect(under(), before, reason: wrong);
       }
@@ -616,7 +620,7 @@ void main() {
     testWidgets('a line under the bar says the day and the event; a tap changes them', (tester) async {
       final t = await pumpOrder(tester, chen());
       expect(
-        find.text('For $eventDay 12:00 · 30 guests · Delivery · 12 Main St, Winchester · Side door'),
+        find.text('For $eventDay, 12:00 PM · 30 guests · Delivery · 12 Main St, Winchester · Side door'),
         findsOneWidget,
       );
       await tapKey(tester, 'when-strip');
@@ -662,7 +666,7 @@ void main() {
       tester,
     ) async {
       final t = await pumpOrder(tester, chen(channel: 'phone'));
-      expect(find.text('For $eventDay 12:00'), findsOneWidget); // no event on a phone order
+      expect(find.text('For $eventDay, 12:00 PM'), findsOneWidget); // no event on a phone order
       // its day and time come up on the line, under its buttons: the rest of the details stays shut
       await tapKey(tester, 'when-strip');
       expect(detailsOpen(tester), isFalse);
@@ -722,17 +726,19 @@ void main() {
       // Chen's is delivered: the row says so and where to (docs/delivery.md)
       const to = '12 Main St, Winchester';
       expect(find.text('Chen · catering · delivery'), findsNWidgets(2));
-      expect(find.text('2 items · open · fired · for $eventDay 12:00 · \$45.01 due · $to'), findsOneWidget);
+      expect(find.text('2 items · open · fired · for $eventDay, 12:00 PM · \$45.01 due · $to'), findsOneWidget);
       expect(
         find.text('2 items · open · fired · for ${whenFor(soon.millisecondsSinceEpoch, DateTime.now())} · paid · $to'),
         findsOneWidget,
       );
       expect(find.text('Chen · phone'), findsOneWidget);
-      expect(find.text('2 items · open · for $eventDay 12:00 · pay at pickup'), findsOneWidget);
+      expect(find.text('2 items · open · for $eventDay, 12:00 PM · pay at pickup'), findsOneWidget);
       // the part-paid one and the unpaid one still owe; the paid-up one does not
       expect(
         tester
-            .widget<Text>(find.descendant(of: find.byKey(const ValueKey('chip:unpaid')), matching: find.byType(Text)))
+            .widget<Text>(
+              find.descendant(of: find.byKey(const ValueKey('chip:unpaid')), matching: find.bySubtype<Text>()),
+            )
             .textSpan!
             .toPlainText(),
         'Unpaid 2',
@@ -805,7 +811,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Orders ahead'), findsOneWidget);
       expect(find.text('Today'), findsOneWidget);
-      expect(find.text('Sat 21 Nov'), findsOneWidget);
+      expect(find.text('Sat, Nov 21'), findsOneWidget);
       expect(find.text('1 order'), findsOneWidget);
       expect(find.text('2 orders · 38 guests'), findsOneWidget);
       // a day nothing was paid on says its total alone
@@ -813,11 +819,11 @@ void main() {
       expect(said(tester, 'ahead-day-money:2026-11-21'), 'Total \$83.15 · paid \$38.14 · due \$45.01');
 
       Finder inCard(String id, Finder what) => find.descendant(of: find.byKey(ValueKey('ahead:$id')), matching: what);
-      expect(inCard('c1', find.text('12:00')), findsOneWidget);
+      expect(inCard('c1', find.text('12:00 PM')), findsOneWidget);
       expect(inCard('c1', find.text('Chen · catering · #12')), findsOneWidget);
       expect(inCard('c1', find.text('\$65.01')), findsOneWidget);
       expect(said(tester, 'ahead-event:c1'), '30 guests · Delivery · 12 Main St, Winchester · Side door');
-      expect(inCard('c1', find.text('2 Pu Pu Platter, 3 Chicken wings · 781 555 0101')), findsOneWidget);
+      expect(inCard('c1', find.text('2 Pu Pu Platter, 3 Chicken wings · ${together('781 555 0101')}')), findsOneWidget);
       expect(said(tester, 'ahead-money:c1'), 'Paid \$20.00 · due \$45.01');
       expect(find.byKey(const ValueKey('ahead-unsent:c1')), findsNothing);
       // nobody sent tonight's phone order: it says so, since no ticket will print for it
@@ -838,7 +844,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ahead:c1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('when-strip')), findsOneWidget); // the order's own screen
-      expect(find.textContaining('#12 Chen'), findsOneWidget);
+      expect(titleWords(tester), startsWith('#12 Chen'));
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Orders ahead'), findsOneWidget);

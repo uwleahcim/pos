@@ -312,7 +312,8 @@ class FloorLayout {
       }
       final (moved, clear) = _spread(trial, view, left, top, right, bottom);
       final stray = oneRoom || least <= _needed ? _strayAtNeed : _stray;
-      if ((clear && moved <= least * stray) || least == _wanted.last) {
+      final fits = least <= _given ? clear || !_overlap(trial) : clear && moved <= least * stray;
+      if (fits || least == _wanted.last) {
         placed = trial;
         smallest = least;
         break;
@@ -328,9 +329,13 @@ class FloorLayout {
     );
   }
 
-  /// The sizes tried for the smallest tables (their shorter side, in points), the largest first; the last
-  /// is given whatever it moves.
-  static const _wanted = [44.0, 38.0, 32.0, 26.0, 22.0];
+  /// The sizes tried for the smallest tables (their shorter side, in points), the largest first. From [_given] on
+  /// one is given whatever it moves, as long as no table stands on another.
+  static const _wanted = [44.0, 38.0, 32.0, 26.0, _given, 18.0, 15.0];
+
+  /// The smallest table on every screen but the smallest phone held on its side, where all of a floor's tables do not
+  /// stand clear of one another at this size.
+  static const _given = 22.0;
 
   /// How far a table may be moved from its place to make room, in times the smallest table's side: on a
   /// floor of several rooms, and where there is the need ([_needed], or a room by itself).
@@ -464,14 +469,32 @@ class FloorLayout {
     return (moved, clear);
   }
 
-  /// Moves [a] and [b] apart if they overlap, each by half of what it takes; whether they did.
+  /// Whether one of [spots] stands on another.
+  static bool _overlap(List<_Spot> spots) {
+    for (var i = 0; i < spots.length; i++) {
+      for (var j = i + 1; j < spots.length; j++) {
+        if (_nearer(spots[i], spots[j], 0)) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Whether [a] and [b] stand nearer to each other than [gap].
+  static bool _nearer(_Spot a, _Spot b, double gap) {
+    final needX = a.rx + b.rx + gap, needY = a.ry + b.ry + gap;
+    final dx = b.x - a.x, dy = b.y - a.y;
+    if (dx.abs() >= needX || dy.abs() >= needY) return false;
+    if (a.round && b.round) return dx * dx + dy * dy < needX * needX;
+    if (a.diamond && b.diamond) return dx.abs() + dy.abs() < needX;
+    return true;
+  }
+
+  /// Moves [a] and [b] apart if they stand nearer than [_between], each by half of what it takes; whether they did.
   static bool _part(_Spot a, _Spot b) {
+    if (!_nearer(a, b, _between - 0.25)) return false;
     final needX = a.rx + b.rx + _between, needY = a.ry + b.ry + _between;
     final dx = b.x - a.x, dy = b.y - a.y;
-    if (dx.abs() >= needX - 0.25 || dy.abs() >= needY - 0.25) return false;
     final round = a.round && b.round, diamonds = a.diamond && b.diamond;
-    if (round && dx * dx + dy * dy >= (needX - 0.25) * (needX - 0.25)) return false;
-    if (diamonds && dx.abs() + dy.abs() >= needX - 0.25) return false;
     // Apart along the line they are most apart on by the plan, and to the side each is on there.
     final homeX = b.home.dx - a.home.dx, homeY = b.home.dy - a.home.dy;
     if (needX - homeX.abs() <= needY - homeY.abs()) {

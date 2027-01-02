@@ -305,7 +305,7 @@ def test_the_same_words_to_the_same_number_go_once_in_ten_minutes():
     bench.turn()
     assert len(bench.twilio.posts) == 1
     assert bench.last()["said"] == "the same text went to this number a few minutes ago: it was not sent twice"
-    bench.send(body="Hi Pat, order #12 at China Sky will be ready at 18:40. Sorry for the wait.", kind="delayed")
+    bench.send(body="Hi Pat, order #12 at China Sky will be ready at 6:40 PM. Sorry for the wait.", kind="delayed")
     bench.send(to="+1 781 555 0177")  # another customer's order made ready in the same minute
     bench.turn()
     assert len(bench.twilio.posts) == 3

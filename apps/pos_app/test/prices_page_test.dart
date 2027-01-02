@@ -9,7 +9,7 @@ import 'package:pos_app/screens/menu_prices.dart';
 
 import 'costs_page_test.dart' show CostsHub, costsCatalog, key, pumpCosts, said, stand;
 import 'food_cost_aim_test.dart' show aimed, amber;
-import 'menu_editor_test.dart' show row;
+import 'menu_editor_test.dart' show barSays, row;
 import 'option_cost_test.dart' show OptionsHub;
 
 /// All the prices on one page (docs/prices-page.md): the menu editor lists every dish and size with a box that
@@ -120,7 +120,7 @@ String? flag(WidgetTester tester, String category) {
   final place = key('prices-category-over:$category');
   expect(place, findsOneWidget, reason: 'the place of the flag of $category');
   final drawn = tester.widget<Opacity>(find.descendant(of: place, matching: find.byType(Opacity))).opacity > 0;
-  final number = tester.widget<Text>(find.descendant(of: place, matching: find.byType(Text))).data;
+  final number = tester.widget<Text>(find.descendant(of: place, matching: find.bySubtype<Text>())).data;
   expect(drawn, number != '0', reason: 'a flag is drawn where there is something to count, and only there');
   return drawn ? number : null;
 }
@@ -254,7 +254,7 @@ void main() {
       expect(tester.getTopLeft(key('prices-tile')).dy, lessThan(tester.getTopLeft(key('editor-row:category:apps')).dy));
       await tester.tap(key('prices-tile'));
       await tester.pumpAndSettle();
-      expect(find.text('All the prices · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('All the prices', 'revision 7'));
       expect(key('prices-tile'), findsNothing);
       expect(find.text('New dish'), findsNothing); // the page has the editor's place to itself
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes');
@@ -281,17 +281,17 @@ void main() {
       await tester.tap(key('prices-back'));
       await tester.pumpAndSettle();
       expect(key('prices-tile'), findsOneWidget);
-      expect(find.text('Menu editor · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('Menu editor', 'revision 7'));
       await tester.tap(key('prices-tile'));
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(key('prices-tile'), findsOneWidget);
-      expect(find.text('Menu editor · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('Menu editor', 'revision 7'));
       // and the page of every cost is still the first line's
       await tester.tap(key('costs-tile'));
       await tester.pumpAndSettle();
-      expect(find.text('All the costs · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('All the costs', 'revision 7'));
       expect(key('prices-count'), findsNothing);
     });
 
@@ -452,7 +452,7 @@ void main() {
       );
       expect(hub.sent.single['revision'], 7);
       // the page is still open where it was, on the menu as the hub has it now
-      expect(find.text('All the prices · revision 8'), findsOneWidget);
+      expect(barSays(tester), ('All the prices', 'revision 8'));
       expect((boxOf(tester, 'GTC:lunch'), boxOf(tester, 'GTC:quart')), ('21.50', '26.00'));
       expect(find.text(r'$21.50'), findsOneWidget);
       expect(find.text(r'$11.95'), findsNothing);
@@ -601,6 +601,45 @@ void main() {
       expect(key('prices/WINGS:6pc'), findsNothing);
     });
 
+    testWidgets('what was found stands at the top, and the buttons under it', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs), size: const Size(390, 844));
+      expect(key('prices-page-note'), findsOneWidget);
+      expect(tester.getRect(key('prices-raise')).top, lessThan(tester.getRect(key('prices-category:apps')).top));
+      await tester.enterText(key('prices-search'), 'wing');
+      await tester.pumpAndSettle();
+      expect(key('prices-page-note'), findsNothing);
+      expect(tester.getRect(key('prices-category:apps')).top, tester.getRect(key('prices-list')).top);
+      expect(tester.getRect(key('prices-raise')).top, greaterThan(tester.getRect(key('prices/WINGS:12pc')).bottom));
+      // a price typed there can be started on a day from there
+      await type(tester, 'WINGS:12pc', '20');
+      expect(key('prices-ahead').hitTestable(), findsOneWidget);
+      await tester.enterText(key('prices-search'), '');
+      await tester.pumpAndSettle();
+      expect(key('prices-page-note'), findsOneWidget);
+    });
+
+    testWidgets('a price typed in what was found stands in the whole list, which is where it was', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs), size: const Size(1400, 420));
+      await open(tester, 'mains');
+      await type(tester, 'GTC:pint', '13');
+      ScrollPosition list() => tester
+          .state<ScrollableState>(find.descendant(of: key('prices-list'), matching: find.byType(Scrollable)).first)
+          .position;
+      final was = list()..jumpTo(60);
+      await tester.pumpAndSettle();
+      await tester.enterText(key('prices-search'), 'general');
+      await tester.pumpAndSettle();
+      expect(list().pixels, 0);
+      expect(boxOf(tester, 'GTC:pint'), '13.00');
+      await type(tester, 'GTC:pint', '20');
+      await tester.enterText(key('prices-search'), '');
+      await tester.pumpAndSettle();
+      expect(list(), same(was));
+      expect(list().pixels, 60);
+      expect(boxOf(tester, 'GTC:pint'), '20.00');
+      expect(leaves(tester, 'GTC:pint'), isNot(''));
+    });
+
     testWidgets('a cost typed on the page of every cost is what a price is held against here, and a price typed '
         'here is the price on the dish\'s own page', (tester) async {
       final hub = CostsHub(costs: costs);
@@ -648,6 +687,9 @@ void main() {
       expect(find.text('Save 1'), findsOneWidget);
       await tester.tap(find.byTooltip('Reload'));
       await tester.pumpAndSettle();
+      expect(find.text('Reload without saving?'), findsOneWidget);
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
       expect((boxOf(tester, 'GTC:quart'), boxOf(tester, 'GTC:lunch')), ('24.95', '11.95'));
       expect(leaves(tester, 'GTC:quart'), r'Leaves $20.85 · food cost 16.4%');
       expect(leaves(tester, 'GTC:lunch'), r'Leaves $5.45 · food cost 54.4%');
@@ -668,7 +710,7 @@ void main() {
       expect(boxOf(tester, 'GTC:lunch'), '12.5');
       expect(find.text(r'$11.95'), findsOneWidget);
       expect(find.text('Save 1'), findsOneWidget);
-      expect(find.text('All the prices · revision 7'), findsOneWidget);
+      expect(barSays(tester), ('All the prices', 'revision 7'));
       // and it goes once the hub takes it
       hub.refuse = null;
       await tester.tap(find.text('Save 1'));

@@ -2,8 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../table_timers.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
+import 'bar_note.dart' show wordsWide;
 import 'floor_view.dart' show stageIcon;
+import 'number_room.dart';
 import 'theme.dart';
 
 /// The table timers a manager sets for the location: whether each table on the floor map gets a countdown
@@ -68,26 +72,26 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
     });
     try {
       final saved = await widget.api.saveTableTimers(widget.token, TableTimers(enabled: _enabled, stages: stages));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
   }
 
   Widget _minutes(String key, TextEditingController controller) => SizedBox(
-    width: 58,
+    width: numberWide(context),
     child: TextField(
       key: ValueKey(key),
       controller: controller,
       enabled: _enabled,
       keyboardType: TextInputType.number,
       textAlign: TextAlign.center,
-      decoration: const InputDecoration(isDense: true),
+      decoration: const InputDecoration(isDense: true, contentPadding: numberInside),
     ),
   );
 
@@ -97,7 +101,7 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
     final scheme = theme.colorScheme;
     final colors = PosColors.of(context);
     Widget heading(String text, Color fill, Color ink) => SizedBox(
-      width: 58,
+      width: numberWide(context),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -111,10 +115,8 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
     );
     return AlertDialog(
       title: const Text('Table timers'),
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -129,7 +131,7 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
               ),
               Text(
                 'The ring starts whole and unwinds counter-clockwise, like a timer. It turns amber after the first '
-                'number of minutes and runs out, flashing red, after the second. 0 is never.',
+                'number of minutes and runs out, flashing red, after the second. With 0 it never does.',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
@@ -144,27 +146,34 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
               for (final stage in timerStages)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Icon(stageIcon(stage), size: 20, color: scheme.onSurfaceVariant),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(timerStageLabel(stage), style: theme.textTheme.bodyMedium),
-                            Text(
-                              _from[stage] ?? '',
-                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ],
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      children: [
+                        // its sign gives way where it would break the longest word of a name: on a small phone
+                        // with large type
+                        if (box.maxWidth - 2 * (8 + numberWide(context)) - 30 >=
+                            wordsWide(context, 'Everything', theme.textTheme.bodyMedium)) ...[
+                          Icon(stageIcon(stage), size: 20, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(timerStageLabel(stage), style: theme.textTheme.bodyMedium),
+                              Text(
+                                _from[stage] ?? '',
+                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _minutes('timer-warn:$stage', _warn[stage]!),
-                      const SizedBox(width: 8),
-                      _minutes('timer-late:$stage', _late[stage]!),
-                    ],
+                        const SizedBox(width: 8),
+                        _minutes('timer-warn:$stage', _warn[stage]!),
+                        const SizedBox(width: 8),
+                        _minutes('timer-late:$stage', _late[stage]!),
+                      ],
+                    ),
                   ),
                 ),
               if (_message != null)

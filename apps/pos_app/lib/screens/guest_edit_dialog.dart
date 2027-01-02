@@ -4,7 +4,9 @@ import '../api.dart';
 import '../customers.dart' show customerDigits, phoneDigits;
 import '../guests_report.dart';
 import '../takeout.dart' show oneLine;
+import '../why_not.dart';
 import 'address_fields.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// What the restaurant keeps about a guest, written from the guest list (docs/guest-list.md, "Tags and the
@@ -255,18 +257,17 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
         name: (widget.name ?? '').trim().isEmpty ? null : widget.name!.trim(),
         details: changed.isEmpty ? null : changed,
       );
-      if (mounted) Navigator.of(context).pop(kept);
+      if (mounted) closeBox(context, kept);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _message = switch (err.status) {
-          null => 'The hub is not answering, so nothing was saved.',
           401 ||
           403 when !widget.withNote => "The manager's PIN is no longer good here: close this and tap Tags again.",
           401 || 403 => "The manager's hour here is over: go back and open Location again.",
           404 || 405 => 'This hub is older than tags. Update the hub, then save again.',
-          _ => err.detail?['message'] as String? ?? err.message,
+          _ => notDone(err, 'nothing was saved'),
         };
       });
     }
@@ -277,21 +278,20 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final label = theme.textTheme.labelLarge?.copyWith(color: scheme.primary);
+    final label = theme.textTheme.labelLarge;
     return AlertDialog(
       title: Text(widget.called, key: const ValueKey('guest-edit-title')),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (widget.adding) ...[
-                const SizedBox(height: 4),
                 TextField(
                   key: const ValueKey('guest-add-number'),
                   controller: _number,
@@ -417,11 +417,7 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
                   textInputAction: TextInputAction.done,
                   textCapitalization: TextCapitalization.sentences,
                   // the hint stays one line on a narrow phone, so the empty box is no taller than a full one
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    hintText: 'One line: "No MSG, side door"',
-                    hintMaxLines: 1,
-                  ),
+                  decoration: const InputDecoration(isDense: true, hintText: 'No MSG, side door', hintMaxLines: 1),
                   onSubmitted: (_) => _save(),
                 ),
                 Text('The to-go form shows this line to whoever takes their call.', style: small),

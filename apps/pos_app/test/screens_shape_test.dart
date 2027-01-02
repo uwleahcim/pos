@@ -254,6 +254,20 @@ void main() {
     });
   });
 
+  // The hub's feed tells of a change once. A screen that goes by it asks by itself every half minute, or two seconds
+  // after a read that came to nothing: where it says so (`SafetyPoll.missed`, lib/live.dart).
+  test('every screen that asks at a pace says when what it asked came to nothing', () {
+    final paced = [
+      for (final file in Directory('lib/screens').listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.dart') && file.readAsStringSync().contains('_poll.asked()')) file,
+    ];
+    expect(paced, hasLength(greaterThan(10)));
+    expect([
+      for (final file in paced)
+        if (!file.readAsStringSync().contains('_poll.missed()')) file.path,
+    ], isEmpty);
+  });
+
   group('the home screen\'s readings', () {
     // Eight things are read when the hub says they changed and now and then while it cannot say: each by
     // a `Stale` or a `StaleRead` (lib/stale_read.dart), none by a flag and a time of its own again.
@@ -268,7 +282,8 @@ void main() {
     });
 
     test('each of the eight goes by lib/stale_read.dart', () {
-      final readers = RegExp(r'^\s+(?:late )?final (_\w+Stale) = (StaleRead<[^>]+>|Stale)\(');
+      // (one that marks itself has its type written out)
+      final readers = RegExp(r'^\s+(?:late )?final (?:StaleRead<\S+> )?(_\w+Stale) = (StaleRead(?:<[^>]+>)?|Stale)\(');
       final found = {
         for (final line in all)
           if (readers.firstMatch(line) case final found?) found[1]!: found[2]!,

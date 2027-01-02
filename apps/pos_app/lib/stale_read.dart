@@ -6,7 +6,8 @@ import 'api.dart';
 ///
 /// The screen calls [mark] where the hub's change feed names the thing, and asks [due] where it would read:
 /// on its timer, when it comes back to the front, when the feed spoke. A reading that failed counts as a
-/// reading all the same, so a hub that does not answer is asked again in a while and not at once.
+/// reading all the same, so a hub that does not answer is asked again in a while and not at once. (Where one answer
+/// was lost on its way and the hub is there, the screen calls [mark] itself: the thing is as stale as it was.)
 class Stale {
   Stale({this.every = const Duration(seconds: 30), this.clock = DateTime.now});
 
@@ -40,7 +41,7 @@ class Stale {
 /// runs [first], asks, and hands the answer to [keep] when it is another than the one [held] and the screen
 /// is still [alive]: a hub with nothing new hands back the very object it gave last time, so a reading that
 /// changed nothing redraws nothing. When nothing answers (an [ApiException]) the screen keeps what it
-/// showed; the status bar says the rest.
+/// showed; the status bar says the rest, and [lost] is told where the answer went astray on its way.
 class StaleRead<T> extends Stale {
   StaleRead(
     this.ask, {
@@ -49,6 +50,7 @@ class StaleRead<T> extends Stale {
     this.alive,
     this.when,
     this.first,
+    this.lost,
     super.every,
     super.clock,
   });
@@ -72,6 +74,10 @@ class StaleRead<T> extends Stale {
   /// What else is started with each reading, before the hub is asked.
   final void Function()? first;
 
+  /// Told of itself when an answer was lost on its way, which is no word of the hub's: whoever holds it knows whether
+  /// a hub is there, and has it read again sooner than the rest.
+  final void Function(Stale it)? lost;
+
   /// Reads the thing if it is due.
   Future<void> read() async {
     if (!(when?.call() ?? true) || !due()) return;
@@ -80,8 +86,9 @@ class StaleRead<T> extends Stale {
       final answer = await ask();
       if (!(alive?.call() ?? true) || identical(answer, held())) return;
       keep(answer);
-    } on ApiException {
+    } on ApiException catch (err) {
       // nothing answers: the screen keeps what it showed
+      if (err.away) lost?.call(this);
     }
   }
 }

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../delivery_fee.dart';
 import '../drive_lookups.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'drive_services.dart';
 
@@ -29,6 +31,7 @@ class LiveDriveDialog extends StatefulWidget {
     this.priced = true,
     this.delivery = 45,
     this.lookups,
+    this.lookupsNot,
   });
 
   final PosApi api;
@@ -38,6 +41,9 @@ class LiveDriveDialog extends StatefulWidget {
   /// The map services the hub can ask about the roads right now, in the order it asks them; null from a
   /// hub older than the order, which asks Google Maps alone and shows no list.
   final DriveOrder? lookups;
+
+  /// What stands in their place where the hub has an order and did not give it.
+  final String? lookupsNot;
 
   /// Whether the location charges a delivery fee with prices to pick from: only then a form asks the hub
   /// about an address at all.
@@ -49,10 +55,10 @@ class LiveDriveDialog extends StatefulWidget {
 
   /// What is still missing before a delivery is promised by the roads, in words; null when nothing is.
   /// With [lookups], the services that know the roads as the hub lists them, the words say which of the
-  /// two a service lacks: a key, or being turned on.
+  /// two a service lacks: a key, or being turned on. Without them nobody here knows which.
   static String? missing(LiveDrive setting, {required bool priced, DriveOrder? lookups}) => !setting.traffic
       ? lookups == null || lookups.services.isEmpty
-            ? 'This hub has no Google Maps key yet, and only Google Maps knows the roads right now (Keys and connections, on this screen).'
+            ? 'This hub has no map service yet that it can ask about the roads right now (Keys and connections, on this screen).'
             : lookups.services.any((service) => service.key)
             ? 'No map service that has a key on this hub is turned on for the roads (Live traffic, on this screen).'
             : 'This hub has no key yet for a map service that knows the roads right now: '
@@ -107,12 +113,12 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
         await widget.api.saveDriveLookups(widget.token, traffic: wanted);
       }
       final saved = await widget.api.saveLiveDrive(widget.token, LiveDrive(enabled: _enabled, before: before));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -137,11 +143,10 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
       title: const Text('Live traffic'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 500, expandedWidth: 580),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -169,7 +174,6 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
                   isDense: true,
                   labelText: 'Before the drive',
                   helperText: 'Minutes for the cooking, and getting it out of the door',
-                  helperMaxLines: 3,
                   suffixText: 'min',
                 ),
               ),
@@ -191,6 +195,11 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
                 ),
                 const SizedBox(height: 6),
               ],
+              if (widget.lookupsNot case final not?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(not, key: const ValueKey('live-services-not'), style: quiet),
+                ),
               Text(
                 missing != null
                     ? '$missing It can be turned on now, and is used from the day that is there. Until then a '
@@ -201,9 +210,9 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
                           'stops at each one\'s number, so a busy night cannot run up a bill. The fee does not '
                           'change, and an order for later is not asked about. When nobody can say, a delivery '
                           'is promised the ${widget.delivery} minutes set for Delivery.'
-                    : 'Each delivery for now asks Google Maps once how long the drive is at that minute. It is '
-                          'sent the two addresses and nothing else, and Google may charge for it beyond what it '
-                          'gives away each month. The fee does not change, and an order for later is not asked '
+                    : 'Each delivery for now asks a map service once how long the drive is at that minute. It is '
+                          'sent the two addresses and nothing else, and the service may charge for it beyond what '
+                          'it gives away each month. The fee does not change, and an order for later is not asked '
                           'about. When nobody can say, a delivery is promised the ${widget.delivery} minutes set '
                           'for Delivery.',
                 key: const ValueKey('live-says'),

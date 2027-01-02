@@ -94,7 +94,10 @@ void main() {
   testWidgets('a check opens at the tap with the courses and seats read last, while the hub is asked again', (
     tester,
   ) async {
-    final (t, hold, answer) = await terminalAt(tester, (url) => url.path.startsWith('/settings/'));
+    final (t, hold, answer) = await terminalAt(
+      tester,
+      (url) => url.path.startsWith('/settings/') || url.path == '/menu/allergens',
+    );
     t.hub.orders.add(table('o1', {'L1': line('Egg Roll')}));
     await tester.pumpWidget(
       MaterialApp(

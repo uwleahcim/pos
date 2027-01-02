@@ -23,13 +23,14 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
-from . import ahead, kitchen_names, price_changes, put_back
+from . import ahead, history, kitchen_names, price_changes, put_back
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .kitchen_names import ALONE, WAYS, alone
 from .priced import KINDS, Priced
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import KitchenLine, ResolvedLine, ResolvedModifier
+from .why_not import called
 
 if TYPE_CHECKING:
     from .store import MenuStore
@@ -359,15 +360,22 @@ class MenuService:
     @_of_one_menu
     def target_name(self, target: str) -> str:
         """What an 86'd size or option is called on a screen: the dish, with its size where it has several."""
-        loc = self.defs.localizer
-        variant = self.defs.variants.get(target)
-        if variant is not None:
-            name = loc.text(self.defs.items[variant.item].names, "en")
-            if len(self.defs.variants_of(variant.item)) > 1:
-                name += f" ({loc.text(variant.names, 'en')})"
-            return name
-        option = self.defs.options.get(target)
-        return loc.text(self.defs.option_names(option), "en") if option else target
+        return called(self.defs, target)
+
+    def history(self, saves: int = 30, before: int | None = None) -> dict[str, Any]:
+        """The last `saves` saves of the menu in words, newest first, or the ones before the save numbered
+        `before` (`pos.menu.history.told`), and whether there are older ones. None on a hub that keeps its menu in
+        no database: nothing logs its saves."""
+        if self.store is None:
+            return {"saves": [], "older": False}
+        rows, called = self.store.history(saves + 1, before)  # (one more, to know of an older one)
+        return history.told(rows, called, saves, localizer=self.defs.localizer, **self._starts())
+
+    def _starts(self) -> dict[str, Any]:
+        """What the saves that were prices kept for a day say of themselves (`pos.menu.price_changes.headed`)."""
+        assert self.store is not None
+        kept, changed = self.store.ahead_starts(), self.store.ahead_changed()
+        return {"ahead": kept, "changed": changed, "back": self.store.ahead_backs(), "named": self.store.ahead_names()}
 
     def price_changes(self, saves: int = 20) -> list[dict[str, Any]]:
         """The last `saves` saves that changed a price, newest first, each with every price it changed,
@@ -387,12 +395,9 @@ class MenuService:
         return price_changes.saves(
             self.store.price_rows(saves),
             defs,
-            ahead=self.store.ahead_starts(),
-            changed=self.store.ahead_changed(),
-            back=self.store.ahead_backs(),
-            named=self.store.ahead_names(),
             ends=self.store.ahead_ends(),
             stands=lambda row: put_back.line(row, menu),
+            **self._starts(),
         )
 
     def price_changes_read(self, saves: int = 20) -> dict[str, Any]:

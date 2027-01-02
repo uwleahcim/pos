@@ -15,7 +15,8 @@ mixin _MenuEditorView
   @override
   Widget build(BuildContext context) {
     final catalog = _catalog;
-    final count = catalog?.changed ?? 0;
+    final changes = catalog?.changes() ?? const <Map<String, dynamic>>[];
+    final count = catalog?.countOf(changes) ?? 0;
     final costs = _costs && (catalog?.keepsCosts ?? false);
     final prices = _prices && !costs;
     final page = costs || prices; // a page of every size stands in the place of the lists and the editors
@@ -31,12 +32,14 @@ mixin _MenuEditorView
     // Saved a moment ago and nothing changed since: the button says so with the mark of what was just done.
     final saved = _justSaved && count == 0;
     final colors = PosColors.of(context);
-    final revision = catalog == null ? '' : 'revision ${catalog.revision}';
-    final name = costs
-        ? 'All the costs'
+    // (beside the four buttons of its bar the smallest phone has room for one word)
+    final (name, shorter) = costs
+        ? ('All the costs', 'Costs')
         : prices
-        ? 'All the prices'
-        : 'Menu editor';
+        ? ('All the prices', 'Prices')
+        : ('Menu editor', 'Menu');
+    // The menu as it was read stays up where a Reload came to nothing, and the bar says why.
+    final failed = catalog == null ? null : _error;
     return PopScope(
       canPop: count == 0 && !page && !(!split && hasDetail),
       onPopInvokedWithResult: (didPop, _) async {
@@ -51,40 +54,38 @@ mixin _MenuEditorView
           return;
         }
         final navigator = Navigator.of(context);
-        if (await _confirmLeave()) {
+        if (await _confirmLoss('Leave without saving?')) {
           _catalog = null;
           navigator.pop();
         }
       },
       child: Scaffold(
         appBar: AppBar(
-          // On a phone the four buttons leave the title little room: the revision goes under the name there,
-          // where on a wider bar it stands beside it.
-          title: catalog == null
-              ? const Text('Menu editor')
-              : small
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    Text(
-                      revision,
-                      key: const ValueKey('menu-revision'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                )
-              : Text('$name · $revision'),
+          backgroundColor: awayBarColor(context, away: failed != null),
+          title: AsksAgain(
+            // A hub is there again: the menu is read by itself, unless something was typed here that would go
+            // with it. Then the bar has nothing left to say, and Save finds out whether the menu moved.
+            onAgain: failed == null ? null : (count == 0 ? _load : () => setState(() => _error = null)),
+            lost: failed?.lost ?? false,
+            // The revision goes under the name, in the room the bar has there: the name stands where it stood before
+            // the menu was read.
+            child: failed != null
+                ? failedTitle(name, failed.why, noteKey: const ValueKey('menu-revision'), shorter: shorter)
+                : BarTitle(
+                    title: OneLine(name, shorter: shorter),
+                    note: catalog == null ? null : 'revision ${catalog.revision}',
+                    briefer: catalog == null ? const [] : ['rev. ${catalog.revision}'],
+                    noteKey: const ValueKey('menu-revision'),
+                    noteColor: scheme.onSurfaceVariant,
+                  ),
+          ),
           actions: [
             IconButton(
               tooltip: 'History',
               icon: const Icon(Icons.history),
               onPressed: catalog == null ? null : _history,
             ),
-            IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _load),
+            IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _reload),
             // On a phone the bar keeps only icons, and how many changes wait is a mark on Save.
             if (small) ...[
               IconButton(
@@ -140,7 +141,7 @@ mixin _MenuEditorView
         ),
         body: catalog == null
             ? (_error != null
-                  ? NotRead(words: _error!, wordsKey: const ValueKey('menu-editor-error'), onAgain: _load)
+                  ? NotRead.because(_error!, wordsKey: const ValueKey('menu-editor-error'), onAgain: _load)
                   : Center(
                       child: _token == null
                           ? const Text('Waiting for a manager PIN')
@@ -205,7 +206,7 @@ mixin _MenuEditorView
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              SizedBox(width: _listPane, child: _list(catalog)),
+                              SizedBox(width: _listPane, child: _list(catalog, changes)),
                               VerticalDivider(width: 1, color: scheme.outlineVariant),
                               Expanded(child: _detail(catalog)),
                             ],
@@ -214,7 +215,7 @@ mixin _MenuEditorView
                         // before it, and goes back down to it: the list is kept under it, scrolled where it was.
                         : ComesOver(
                             over: hasDetail,
-                            under: KeyedSubtree(key: const ValueKey('editor-under'), child: _list(catalog)),
+                            under: KeyedSubtree(key: const ValueKey('editor-under'), child: _list(catalog, changes)),
                             child: !hasDetail
                                 ? null
                                 : Column(

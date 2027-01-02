@@ -22,7 +22,7 @@ mixin _PrintersView
     final fromHub = _settings?.source == 'env' && _rows.isNotEmpty;
     final Widget body;
     if (_loadError != null) {
-      body = NotRead(words: _loadError!, wordsKey: const ValueKey('printers-error'), onAgain: _load);
+      body = NotRead.because(_loadError!, wordsKey: const ValueKey('printers-error'), onAgain: _load);
     } else if (_settings == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -122,7 +122,7 @@ mixin _PrintersView
       );
     }
     return SaveBarScaffold(
-      appBar: AppBar(title: const Text('Printers')),
+      appBar: AppBar(title: const OneLine('Printers')),
       changed: waits,
       always: fromHub,
       onSave: _busy ? null : _save,
@@ -175,7 +175,7 @@ mixin _PrintersView
                   ActionChip(
                     key: ValueKey('missing:${station.code}'),
                     avatar: const Icon(Icons.add, size: 18),
-                    label: Text(station.why.isEmpty ? station.name : '${station.name} · ${station.why}'),
+                    label: OnAChip(station.why.isEmpty ? station.name : '${station.name} · ${station.why}'),
                     onPressed: () => _add(station: station.code),
                   ),
               ],
@@ -243,7 +243,7 @@ mixin _PrintersView
               'be packed and checked; each dish still prints where it is cooked.',
               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             DropdownButtonFormField<String?>(
               key: const ValueKey('takeout-station'),
               initialValue: value,
@@ -284,7 +284,7 @@ mixin _PrintersView
                     if (s.code != _takeout)
                       FilterChip(
                         key: ValueKey('bag-station:${s.code}'),
-                        label: Text(s.name),
+                        label: OnAChip(s.name),
                         selected: ticked.contains(s.code),
                         onSelected: (on) => setState(() => on ? ticked.add(s.code) : ticked.remove(s.code)),
                       ),

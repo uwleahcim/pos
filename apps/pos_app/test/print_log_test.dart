@@ -218,7 +218,9 @@ String line(WidgetTester tester, String job) =>
 
 /// The words a search has marked in [within], top to bottom: on a paper, in a line of the log.
 List<String> marked(WidgetTester tester, Finder within) => [
-  for (final text in tester.widgetList<Text>(find.descendant(of: within, matching: find.byType(Text), matchRoot: true)))
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: within, matching: find.bySubtype<Text>(), matchRoot: true),
+  ))
     if (text.textSpan case final TextSpan span)
       for (final part in span.children ?? const <InlineSpan>[])
         if (part is TextSpan && part.style?.backgroundColor == PaperView.marker) part.text!,
@@ -302,7 +304,7 @@ void main() {
 
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Yesterday'), findsOneWidget);
-    expect(find.text('Tue Nov 24'), findsOneWidget);
+    expect(find.text('Tue, Nov 24'), findsOneWidget);
     expect(line(tester, 't1'), '7:05 PM  Ticket · Table 12');
     expect(said(tester, 'print-outcome:t1'), 'Wok · Printed');
     expect(said(tester, 'print-outcome:t2'), 'Wok · Printed at Bar instead after 2 failed tries: Wok did not answer');
@@ -451,11 +453,11 @@ void main() {
       ..down = true;
     await tester.tap(find.byKey(const ValueKey('reprint:t1')));
     await tester.pumpAndSettle();
-    expect(said(tester, 'reprint-note:t1'), 'The hub is not answering, so nothing was printed.');
-    // the hub has the reprint and its answer never comes: it may well have printed
-    t.hub
-      ..down = false
-      ..deaf = true;
+    expect(said(tester, 'reprint-note:t1'), 'The hub is not answering: nothing was printed.');
+    // the hub is back, has the reprint and its answer never comes: it may well have printed
+    t.hub.down = false;
+    await t.api.health();
+    t.hub.deaf = true;
     await tester.tap(find.byKey(const ValueKey('reprint:t1')));
     await tester.pumpAndSettle();
     expect(
@@ -826,6 +828,14 @@ void main() {
     expect(find.byKey(const ValueKey('print:j20')), findsNothing);
     expect(find.byKey(const ValueKey('log-end')), findsNothing);
 
+    // a press that comes to nothing says so, and the button is there to press again
+    t.hub.failsOn.add('/print/log');
+    await tester.tap(find.byKey(const ValueKey('log-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('The older prints could not be read. Something went wrong on the hub.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('print:j20')), findsNothing);
+    t.hub.failsOn.clear();
+
     await tester.tap(find.byKey(const ValueKey('log-more')));
     await tester.pumpAndSettle();
     expect(t.hub.printLogAsks.last, {'before': '${at(26, 12, 0) + 21 * 60000}:j21', 'limit': '50'});
@@ -867,7 +877,10 @@ void main() {
       },
     );
     expect(
-      find.descendant(of: find.byKey(const ValueKey('log-away')), matching: find.text('The hub is not answering.')),
+      find.descendant(
+        of: find.byKey(const ValueKey('log-away')),
+        matching: find.text('The print log could not be read. The hub is not answering.'),
+      ),
       findsOneWidget,
     );
     t.hub.down = false;

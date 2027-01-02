@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../takeout.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
+import 'number_room.dart';
 
 /// The quote times a manager sets by hand per channel until kitchen pacing quotes them (architecture
 /// section 12, "Quote times"), which channels may pay at pickup, how many more minutes a big order is
@@ -23,6 +26,7 @@ class QuotesDialog extends StatefulWidget {
 class _QuotesDialogState extends State<QuotesDialog> {
   static const _channels = ['counter', 'phone', 'online', 'delivery'];
   static const _switchWidth = 76.0; // the column of "pay at pickup" switches, under its heading
+  static const _box = InputDecoration(isDense: true, contentPadding: numberInside);
   late final Map<String, TextEditingController> _minutes = {
     // catering has a row of its own: its minutes are how long before its time the kitchen gets the ticket
     for (final c in [..._channels, 'catering']) c: TextEditingController(text: '${widget.quotes.baseFor(c)}'),
@@ -99,12 +103,12 @@ class _QuotesDialogState extends State<QuotesDialog> {
           takesPresets: widget.quotes.takesPresets,
         ),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -115,11 +119,10 @@ class _QuotesDialogState extends State<QuotesDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('Quote times'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 500, expandedWidth: 580),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -146,12 +149,12 @@ class _QuotesDialogState extends State<QuotesDialog> {
                     children: [
                       Expanded(child: Text(channelLabel(channel), maxLines: 1, overflow: TextOverflow.ellipsis)),
                       SizedBox(
-                        width: 90,
+                        width: numberWide(context, unit: 'min', least: 90),
                         child: TextField(
                           key: ValueKey('quote:$channel'),
                           controller: _minutes[channel],
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(suffixText: 'min', isDense: true),
+                          decoration: _box.copyWith(suffixText: 'min'),
                         ),
                       ),
                       SizedBox(
@@ -186,12 +189,12 @@ class _QuotesDialogState extends State<QuotesDialog> {
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: 90,
+                    width: numberWide(context, unit: 'min', least: 90),
                     child: TextField(
                       key: const ValueKey('quote:catering'),
                       controller: _minutes['catering'],
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(suffixText: 'min', isDense: true),
+                      decoration: _box.copyWith(suffixText: 'min'),
                     ),
                   ),
                 ],
@@ -206,7 +209,7 @@ class _QuotesDialogState extends State<QuotesDialog> {
                   'sent, and the order screen shows it before. Leave both empty for no extra time.',
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -214,7 +217,7 @@ class _QuotesDialogState extends State<QuotesDialog> {
                         key: const ValueKey('big-dishes'),
                         controller: _bigDishes,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'From', suffixText: 'dishes', isDense: true),
+                        decoration: _box.copyWith(labelText: 'From', suffixText: 'dishes'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -223,7 +226,7 @@ class _QuotesDialogState extends State<QuotesDialog> {
                         key: const ValueKey('big-minutes'),
                         controller: _bigMinutes,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Add', suffixText: 'min', isDense: true),
+                        decoration: _box.copyWith(labelText: 'Add', suffixText: 'min'),
                       ),
                     ),
                   ],
@@ -240,20 +243,29 @@ class _QuotesDialogState extends State<QuotesDialog> {
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (final (i, box) in _presets.indexed) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          key: ValueKey('preset:$i'),
-                          controller: box,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(hintText: 'min', isDense: true),
-                        ),
-                      ),
-                    ],
-                  ],
+                LayoutBuilder(
+                  builder: (context, room) {
+                    // side by side, or on two lines where they would hide a number: a small phone, large type
+                    var across = _presets.length;
+                    double wide() => (room.maxWidth - 8 * (across - 1)) / across;
+                    if (wide() < numberWide(context)) across = (across / 2).ceil();
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (i, box) in _presets.indexed)
+                          SizedBox(
+                            width: wide(),
+                            child: TextField(
+                              key: ValueKey('preset:$i'),
+                              controller: box,
+                              keyboardType: TextInputType.number,
+                              decoration: _box.copyWith(hintText: 'min'),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
               ],

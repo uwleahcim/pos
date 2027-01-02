@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../live.dart';
 import '../paper_shelf.dart';
 import '../print_log.dart';
+import '../words.dart' show sentence;
 import 'bar_note.dart';
 import 'compact.dart';
 import 'expressive.dart';
@@ -17,6 +19,9 @@ import 'not_read.dart';
 import 'paper_feed.dart';
 import 'paper_view.dart';
 import 'say.dart';
+import 'second_touch.dart' show Turns;
+import 'theme.dart' show goodInk, markedInk;
+import 'unbroken_text.dart';
 import 'under_a_box.dart';
 
 /// The print log, for a manager: every paper the hub made, newest first, with the printer it was for and
@@ -76,14 +81,17 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   final _turned = <String>{}; // the prints tapped since: open while the rest are closed, or closed while they are open
   late final _shelf = PaperShelf(
     (job) => widget.api.printPaper(widget.token, job),
-    problem: (err) => err.status == 404 ? 'This paper is no longer in the log.' : _words(err),
+    problem: (err) => switch (err.status) {
+      404 => const Unread('This paper is no longer in the log.'),
+      401 || 403 => Unread(_words(err)),
+      _ => unread(err, 'This paper'),
+    },
   );
   final _sending = <String>{}; // the prints a reprint is being asked for
   final _problems = <String, String>{}; // why a reprint was not made, by print
   bool _read = false; // the hub answered once
   bool _old = false; // a hub from before the log
-  bool _away = false; // the last read got no answer
-  String? _refused; // the hub would not show the log, and why
+  Unread? _wrong; // why the last read failed; null once one is read
   bool _more = false; // older prints are being read
   String _shown = ''; // what the last read said, in short: the same again draws nothing
   final _scroll = ScrollController();
@@ -165,7 +173,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
       if (!mounted || !_asksStill(printer, trouble, type, q)) return;
       if (page == null) return setState(() => _old = true);
       final mark = _mark(page);
-      if (_read && !_away && _refused == null && mark == _shown) return;
+      if (_read && _wrong == null && mark == _shown) return;
       final before = _prints;
       final newest = {for (final p in page.prints) p.jobId};
       final older = page.prints.isEmpty
@@ -182,17 +190,17 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
         _types = page.types;
         _shown = mark;
         _read = true;
-        _away = false;
-        _refused = null;
+        _old = false;
+        _wrong = null;
         _hold(before);
       });
       _readAhead();
     } on ApiException catch (err) {
+      _poll.missed();
       if (!mounted || !_asksStill(printer, trouble, type, q)) return;
-      setState(() {
-        _away = err.status == null;
-        _refused = err.status == null ? null : _words(err);
-      });
+      setState(
+        () => _wrong = err.status == 403 ? Unread(_words(err)) : unread(err, 'The print log', hour: 'the printers'),
+      );
     }
   }
 
@@ -223,8 +231,9 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
         _next = page?.next;
       });
       _readAhead();
-    } on ApiException {
-      // the button is still there to press again
+    } on ApiException catch (err) {
+      // (the button is still there to press again)
+      if (mounted) ScaffoldMessenger.of(context).say(SnackBar(content: Text(notRead(err, 'The older prints'))));
     } finally {
       if (mounted) setState(() => _more = false);
     }
@@ -234,6 +243,8 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   /// ([type] with [typed]), searched for [q].
   void _show({String? printer, bool? trouble, bool allPrinters = false, String? type, bool typed = false, String? q}) {
     _typing?.cancel();
+    // (other prints are read from their top, however soon the hub gives them)
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       if (allPrinters) _printer = null;
       if (printer != null) _printer = printer;
@@ -287,10 +298,9 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   }
 
   static String _words(ApiException err) => switch (err.status) {
-    null => 'The hub is not answering.',
-    401 => 'The manager sign-in has run out. Go back and open the printers again.',
+    401 => "The manager's hour here is over: go back and open the printers again.",
     403 => 'Only a manager reads the print log.',
-    _ => err.detail?['message'] as String? ?? err.message,
+    _ => sentence(whyNot(err)),
   };
 
   Future<void> _reprint(PrintEntry entry, {LogPrinter? at}) async {
@@ -309,28 +319,19 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
       if (!mounted) return;
       final words =
           tookTooLong(err, may: 'The paper may still have printed', again: 'printing') ??
-          (err.status == null ? 'The hub is not answering, so nothing was printed.' : _words(err));
+          (err.status == null ? notDone(err, 'nothing was printed') : _words(err));
       setState(() => _problems[entry.jobId] = words);
     } finally {
       if (mounted) setState(() => _sending.remove(entry.jobId));
     }
   }
 
-  String _time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
-
-  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-  static String _date(DateTime day) => '${_weekdays[day.weekday - 1]} ${_months[day.month - 1]} ${day.day}';
-
   String _day(int ms) {
     final at = DateTime.fromMillisecondsSinceEpoch(ms);
-    final now = (widget.now ?? DateTime.now)();
-    final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
-    return switch (days) {
+    return switch (daysAfter(at, (widget.now ?? DateTime.now)())) {
       0 => 'Today',
-      1 => 'Yesterday',
-      _ => _date(at),
+      -1 => 'Yesterday',
+      _ => weekdayDay(at),
     };
   }
 
@@ -338,24 +339,19 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (_old) {
-      body = const NotRead(
-        key: ValueKey('log-old'),
-        older: true,
-        words: 'This hub does not keep a print log yet. Update the hub.',
+      body = NotRead.because(
+        const Unread('This hub does not keep a print log yet. Update the hub.', older: true),
+        key: const ValueKey('log-old'),
+        onAgain: () => unawaited(_reader.now()),
       );
     } else if (!_read) {
-      final words = _refused ?? (_away ? 'The hub is not answering.' : null);
-      body = words == null
+      body = _wrong == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : NotRead(
+          : NotRead.because(
+              _wrong!,
               key: const ValueKey('log-away'),
-              words: words,
               onAgain: () {
-                // reading again, and it shows (docs/one-look.md)
-                setState(() {
-                  _away = false;
-                  _refused = null;
-                });
+                setState(() => _wrong = null); // reading again, and it shows (docs/one-look.md)
                 unawaited(_reader.now());
               },
             );
@@ -366,7 +362,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
     // it was the hub that would not (the manager's sign-in ran out): a line at the foot of the list came
     // and went over Older prints, and was only seen by whoever had scrolled that far
     // (docs/nothing-shifts.md). While the search box is the bar's title the box says it on its own edge.
-    final behind = !_read || _old ? null : (_away ? hubAway : _refused);
+    final behind = !_read || _old ? null : _wrong?.why;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind != null),
@@ -407,11 +403,13 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
             : failedTitle('Print log', behind, noteKey: const ValueKey('log-behind')),
         actions: [
           if (_types != null && !_old)
-            IconButton(
-              key: const ValueKey('log-search'),
-              tooltip: _searching ? 'Close the search' : 'Search the prints',
-              icon: Icon(_searching ? Icons.search_off : Icons.search),
-              onPressed: () => _searchOpen(!_searching),
+            Turns(
+              child: IconButton(
+                key: const ValueKey('log-search'),
+                tooltip: _searching ? 'Close the search' : 'Search the prints',
+                icon: Icon(_searching ? Icons.search_off : Icons.search),
+                onPressed: () => _searchOpen(!_searching),
+              ),
             ),
           if (!_old) _allButton(context),
         ],
@@ -437,11 +435,15 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
     final icon = Icon(_all ? Icons.unfold_less : Icons.unfold_more);
     void pressed() => _openAll(!_all);
     if (compact(context)) {
-      return IconButton(key: const ValueKey('log-all'), tooltip: says, icon: icon, onPressed: pressed);
+      return Turns(
+        child: IconButton(key: const ValueKey('log-all'), tooltip: says, icon: icon, onPressed: pressed),
+      );
     }
     return Padding(
       padding: const EdgeInsets.only(left: 4, right: 8),
-      child: TextButton.icon(key: const ValueKey('log-all'), icon: icon, label: Text(says), onPressed: pressed),
+      child: Turns(
+        child: TextButton.icon(key: const ValueKey('log-all'), icon: icon, label: Text(says), onPressed: pressed),
+      ),
     );
   }
 
@@ -495,7 +497,6 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
             child: DropdownButton<String>(
               key: const ValueKey('log-printer'),
               isExpanded: true,
-              isDense: true,
               underline: const SizedBox.shrink(),
               value: picked ?? '',
               style: theme.textTheme.titleSmall,
@@ -715,7 +716,9 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
     final opened = _isOpen(entry);
     final failing = !entry.printed && (entry.lost || entry.tries > 0);
     final (icon, tint) = entry.printed
-        ? (entry.trouble ? Icons.warning_amber_rounded : Icons.check_circle_outline, scheme.tertiary)
+        ? entry.trouble
+              ? (Icons.warning_amber_rounded, markedInk(context))
+              : (Icons.check_circle_outline, goodInk(context))
         : failing
         ? (Icons.error_outline, scheme.error)
         : (Icons.schedule, scheme.onSurfaceVariant);
@@ -755,7 +758,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
                         TextSpan(
                           children: [
                             TextSpan(
-                              text: '${_time(entry.atMs)}  ',
+                              text: '${clockTime(entry.atMs)}  ',
                               style: TextStyle(
                                 color: scheme.onSurfaceVariant,
                                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -918,7 +921,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             // who asked is searched too: a search for a name marks it here
-            child: Text.rich(
+            child: UnbrokenText.rich(
               TextSpan(
                 children: [
                   const TextSpan(text: 'A reprint'),
@@ -928,7 +931,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
                   ],
                   if (first != null)
                     TextSpan(
-                      text: ' of the paper from ${_day(first) == 'Today' ? '' : '${_day(first)}, '}${_time(first)}',
+                      text: ' of the paper from ${_day(first) == 'Today' ? '' : '${_day(first)}, '}${clockTime(first)}',
                     ),
                   const TextSpan(text: '.'),
                 ],
@@ -945,7 +948,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
                 SizedBox(
                   width: 76,
                   child: Text(
-                    _time(ms),
+                    clockTime(ms),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -1021,16 +1024,7 @@ class _PaperState extends State<_Paper> {
           child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
         );
       }
-      final theme = Theme.of(context);
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(problem, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
-          ),
-          TextButton(onPressed: () => widget.shelf.again(widget.entry), child: const Text('Try again')),
-        ],
-      );
+      return NotRead.line(problem, onAgain: () => widget.shelf.again(widget.entry));
     },
   );
 }

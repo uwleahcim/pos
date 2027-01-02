@@ -9,11 +9,8 @@ mixin _SettingsLight on _SettingsCore {
 
   ScreenLight get _light => widget.light ?? NativeScreenLight.shared;
 
-  /// Asks the device again, now and whenever the app comes back from the system's own pages.
-  void _watchRoom() {
-    _lightBack ??= AppLifecycleListener(onResume: () => unawaited(_askRoom()));
-    unawaited(_askRoom());
-  }
+  /// Asks the device again whenever the app comes back from the system's own pages.
+  void _watchRoom() => _lightBack ??= AppLifecycleListener(onResume: () => unawaited(_askRoom()));
 
   void _stopWatchingRoom() {
     _lightBack?.dispose();
@@ -102,7 +99,8 @@ mixin _SettingsLight on _SettingsCore {
         ),
         if (needsAllowing)
           Padding(
-            padding: const EdgeInsets.fromLTRB(72, 0, 20, 8),
+            // (under the row's words: beside its sign of 24 and the 16 after it)
+            padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side + 40, 0, ExpressiveCardGroup.side, 8),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton.icon(
@@ -132,18 +130,14 @@ mixin _SettingsLight on _SettingsCore {
       null => 'Asking this device how its brightness is set…',
       _ => 'This device has no automatic brightness the app can reach.',
     };
-    return ListTile(
+    return RowWithButton(
       leading: const Icon(Icons.brightness_auto_outlined),
       title: const Text('Brightness follows the room'),
-      subtitle: Text(line, key: const ValueKey('room-line')),
-      isThreeLine: true,
-      trailing: room?.way == RoomLight.macos
-          ? TextButton(
-              key: const ValueKey('open-displays'),
-              onPressed: () => unawaited(_light.openDisplaySettings()),
-              child: const Text('Open'),
-            )
-          : null,
+      says: Text(line, key: const ValueKey('room-line')),
+      top: true,
+      button: room?.way == RoomLight.macos ? 'Open' : null,
+      buttonKey: const ValueKey('open-displays'),
+      onPressed: () => unawaited(_light.openDisplaySettings()),
     );
   }
 }

@@ -151,7 +151,7 @@ def test_a_hub_that_was_off_at_the_time_prints_as_soon_as_it_is_back():
 
 
 def _clock(ms: int) -> str:
-    return f"{datetime.fromtimestamp(ms / 1000, localtime.zone()):%H:%M}"
+    return localtime.time_words(ms)
 
 
 def test_the_ticket_is_the_order_as_it_stands_when_its_time_comes():
@@ -475,9 +475,9 @@ def test_a_ticket_printed_on_its_day_says_the_time_alone():
     release(c)
     assert f"READY BY {_clock(T0 + 2 * HOUR)}" in ticket(c, key, "wok").text
     at = datetime(2026, 11, 17, 9, 0)
-    assert "READY BY 12:00" in decode(render(replace(DEMO, at=at, promised=datetime(2026, 11, 17, 12, 0)))).text
+    assert "READY BY 12:00 PM" in decode(render(replace(DEMO, at=at, promised=datetime(2026, 11, 17, 12, 0)))).text
     other = decode(render(replace(DEMO, at=at, promised=datetime(2026, 11, 21, 12, 0))))
-    assert "READY BY 12:00  SAT NOV 21" in other.text
+    assert "READY BY 12:00 PM  SAT NOV 21" in other.text
 
 
 def test_what_goes_wrong_with_keeping_an_order_sent_ahead_is_written_down(caplog):

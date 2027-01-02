@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../address_list.dart';
 import '../api.dart';
+import '../clock.dart';
 import '../customers.dart';
 import '../delivery_fee.dart';
 import '../order_fields.dart';
@@ -12,15 +12,19 @@ import '../phone_list.dart';
 import '../points.dart';
 import '../reservations.dart';
 import '../takeout.dart';
+import '../why_not.dart';
 import 'compact.dart';
 import 'event_fields.dart';
 import 'fee_lookup.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
+import 'one_line.dart';
 import 'order_details_parts.dart';
 import 'phone_box.dart';
 import 'say.dart';
+import 'second_touch.dart' show SecondTouch, Turns;
 import 'theme.dart';
+import 'unbroken_text.dart';
 import 'under_a_box.dart';
 
 /// "Book a table" on a to-go order by phone (docs/reservations.md): what the order screen closes with when
@@ -36,9 +40,9 @@ class BookForCaller {
 /// before the order opens, and everything that was once asked first can be said here at any time while the
 /// check is open, at the end of the call, when the customer comes for the food, or the next day.
 ///
-/// One line over the check and the menu holds the **name** and, on a to-go order, the **phone number**; the
-/// name may stay empty. What is typed is kept when the box is left, when Enter is pressed, and before
-/// anything else is written on the order ([OrderDetailsState.flush]).
+/// One line over the check and the menu holds the **name** and, on a to-go order, the **phone number** (a bar
+/// tab has its name alone); the name may stay empty. What is typed is kept when the box is left, when Enter
+/// is pressed, and before anything else is written on the order ([OrderDetailsState.flush]).
 ///
 /// A phone has no room to give two boxes that are mostly left alone (Mike, 2026-11-29: "for mobile
 /// displays that don't have a lot of room, have relevant fields be hidden or just barely readable/visible
@@ -50,23 +54,21 @@ class BookForCaller {
 /// toggle, provide ASAP, 15 minutes, 30 minutes, 1 hours, and later. The preset times can edited in
 /// settings", and "make that information visible in the order screen instead of hiding in the drop down
 /// menu"): **ASAP**, the location's times from now ([Quotes.presets]) and **Later**, whose day and time come
-/// out under them. A phone's slim row says it in a word ("ASAP", "18:45"), and a tap there lays the buttons
+/// out under them. A phone's slim row says it in a word ("ASAP", "6:45 PM"), and a tap there lays the buttons
 /// over the top of the screen until one is picked.
 ///
 /// The arrow at the end of the line opens the rest of a to-go order's details under it, over the menu and
 /// without closing it off: the customer's **email address** where the hub keeps one (Mike, 2026-11-29:
 /// "for additional field allow email"; nothing is sent to it yet, and it prints nowhere), the channel and
-/// the language for texts, **Pickup** or **Delivery** with the
-/// address in its parts, the note for the driver and the fee (docs/delivery.md), and on a catering order
-/// its day and time and what its event needs (docs/catering.md). Each is kept as it is said.
+/// the language for texts, **Pickup** or **Delivery** with the address in its parts, the note for the driver
+/// and the fee (docs/delivery.md), and on a catering order its day and time and what its event needs
+/// (docs/catering.md). Each is kept as it is said.
 ///
 /// The number in the box is looked up as a customer: the name from their orders fills an empty name box, a
 /// line says how often they ordered, the note kept about them can be read and changed, and each of their
 /// latest orders has **Same again**, which puts those dishes on this order. A number that has tables
 /// booked lists them, and while the order is by phone and nothing is rung in **Book a table** leaves the
 /// order for the reservation form.
-///
-/// A bar tab has its name alone.
 class OrderDetails extends StatefulWidget {
   const OrderDetails({
     super.key,
@@ -462,11 +464,14 @@ class OrderDetailsState extends State<OrderDetails> {
     // the tables the number has booked are asked for beside the customer: neither waits for the other
     unawaited(
       widget.api.callerTables(digits).then((tables) {
-        if (mounted && asked == _asked) setState(() => _tables = tables);
+        if (!mounted || asked != _asked) return;
+        setState(() => _tables = tables);
+        if (tables == null) _lookAgain();
       }),
     );
     final found = await widget.api.customer(digits);
     if (!mounted || asked != _asked) return; // the number changed while the hub was asked
+    if (widget.api.customerLost) _lookAgain();
     var named = false, moved = false;
     setState(() {
       final untouched = _noteText == _noteWas;
@@ -520,6 +525,13 @@ class OrderDetailsState extends State<OrderDetails> {
     if (moved && _handover == 'delivery') unawaited(_settle());
   }
 
+  /// What the hub knows of the number was lost on its way: it is asked again in two seconds, unless somebody
+  /// types meanwhile, which asks by itself. A caller the restaurant knows stood there as nobody it knows.
+  void _lookAgain() {
+    _lookedUp = null;
+    if (!(_typing?.isActive ?? false)) _typing = Timer(const Duration(seconds: 2), () => unawaited(_lookUp()));
+  }
+
   /// The note as the hub would keep it: on one line.
   String get _noteText => _note.text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
@@ -546,9 +558,10 @@ class OrderDetailsState extends State<OrderDetails> {
         if (_noteText == text) _note.text = kept;
         _noteProblem = null;
       });
-    } on ApiException {
+    } on ApiException catch (err) {
       if (mounted) setState(() => _noteProblem = 'Not saved. Try again.');
-      _left?.say(const SnackBar(content: Text('The note about the customer was not saved.')));
+      final kept = err.unsure ? 'may not be saved' : 'was not saved';
+      _left?.say(SnackBar(content: Text('The note about the customer $kept. ${because(err)}')));
     } finally {
       if (mounted) setState(() => _keeping = false);
     }
@@ -867,8 +880,7 @@ class OrderDetailsState extends State<OrderDetails> {
   /// being typed, the handles of a selection, Paste. They belong to the box, and the box is on the sheet.
   /// (A text box of the screen underneath, the menu's search, is something else.)
   bool _floatsOverBox(PointerDownEvent event) {
-    final hit = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(hit, event.position, event.viewId);
+    final hit = SecondTouch.standsAt(event.position, event.viewId);
     final under = _under.currentContext?.findRenderObject();
     var box = false;
     for (final entry in hit.path) {
@@ -899,10 +911,8 @@ class OrderDetailsState extends State<OrderDetails> {
             children: [
               if (signs) ...[Icon(icon, size: 15, color: scheme.onSurfaceVariant), const SizedBox(width: 6)],
               Expanded(
-                child: Text(
+                child: OneLine(
                   text.isEmpty ? empty : text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: text.isEmpty ? scheme.outline : scheme.onSurface,
                     fontFeatures: PosTheme.tabular,
@@ -928,37 +938,13 @@ class OrderDetailsState extends State<OrderDetails> {
           part('takeout-phone-line', _phone.text.trim(), 'Phone', Icons.phone_outlined, _phoneFocus, 4),
           // when it is for, in a word: a tap brings its buttons out under the line (a catering order's
           // day and time are with the rest of its event, under the arrow)
-          InkWell(
+          WhenWord(
+            _whenWord(DateTime.now()),
             key: const ValueKey('takeout-when-line'),
+            sign: signs,
+            missing: _named && _time == null,
+            out: _timing,
             onTap: _isCatering ? _toggle : () => setState(() => _timing = !_timing),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 7, 4, 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (signs) ...[
-                    Icon(Icons.schedule, size: 15, color: _timing ? scheme.primary : scheme.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                  ],
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 104),
-                    child: Text(
-                      _whenWord(DateTime.now()),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: _named && _time == null
-                            ? scheme.error
-                            : _timing
-                            ? scheme.primary
-                            : scheme.onSurface,
-                        fontFeatures: PosTheme.tabular,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
           // The app's one arrow for what opens under its line (docs/one-look.md). It is 44 across here, and
           // the line is slimmer than a finger: the rest of its 44 down is the strip under it ([_reach]).
@@ -979,8 +965,8 @@ class OrderDetailsState extends State<OrderDetails> {
     );
   }
 
-  /// When the order is for, in a word for the slim line: "ASAP", or the time the customer named ("18:05",
-  /// "Sat 18:05" on another day: the strip over the line says the whole of it).
+  /// When the order is for, in a word for the slim line: "ASAP", or the time the customer named ("6:05 PM",
+  /// "Sat 6:05 PM" on another day: the strip over the line says the whole of it).
   String _whenWord(DateTime now) {
     if (!_named) return 'ASAP';
     final promised = _promised;
@@ -999,17 +985,17 @@ class OrderDetailsState extends State<OrderDetails> {
     if (_later) {
       // the kitchen gets its ticket ahead of the time by the quote; a time sooner than that is one the
       // kitchen was not asked about, and its ticket prints as the order is sent
-      if (promised == null) return minutes > 0 ? 'The ticket prints $minutes min before its time' : '';
+      if (promised == null) return minutes > 0 ? 'The ticket prints ${lengthWords(minutes)} before its time' : '';
       final words = 'For ${whenFor(promised.millisecondsSinceEpoch, today)}';
       if (minutes <= 0) return words;
       return promised.difference(now).inMinutes < minutes
-          ? '$words: sooner than the $minutes min quote'
-          : '$words: the ticket prints $minutes min before';
+          ? '$words: sooner than the ${lengthWords(minutes)} quote'
+          : '$words: the ticket prints ${lengthWords(minutes)} before';
     }
     final rush = widget.fresh ? widget.quotes.rushAt(now) : 0;
     final readyAt = widget.readyAt;
     if (widget.fresh || readyAt == null) {
-      return '${_delivery ? 'There' : 'Ready'} in about $minutes min'
+      return '${_delivery ? 'There' : 'Ready'} in about ${lengthWords(minutes)}'
           '${drive != null ? ', with traffic' : ''}'
           '${rush > 0 ? ' (busy kitchen: +$rush)' : ''}';
     }
@@ -1061,16 +1047,19 @@ class OrderDetailsState extends State<OrderDetails> {
       children: [
         button('asap', 'ASAP', _sent ? null : _pickAsap),
         for (final minutes in widget.quotes.presets)
-          button('$minutes', presetLabel(minutes), moves ? () => _pickPreset(minutes) : null),
-        button(
-          'later',
-          lit == 'later' && promised != null ? whenFor(promised.millisecondsSinceEpoch, now) : 'Later',
-          moves ? _pickLater : null,
+          button('$minutes', lengthWords(minutes), moves ? () => _pickPreset(minutes) : null),
+        // (lit already, a tap brings the day and the time out under it, and the next one puts them away)
+        Turns(
+          child: button(
+            'later',
+            lit == 'later' && promised != null ? whenFor(promised.millisecondsSinceEpoch, now) : 'Later',
+            moves ? _pickLater : null,
+          ),
         ),
         if (words.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(left: 2),
-            child: Text(
+            child: UnbrokenText(
               words,
               key: const ValueKey('takeout-quote'),
               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -1385,55 +1374,22 @@ class OrderDetailsState extends State<OrderDetails> {
             },
           ),
         ),
-        // when and what it came to beside the button, the dishes under them across the whole width: on a
-        // phone the details are narrow, and the dishes are what the customer is asked about
         for (final past in customer.recent)
           if (past.orderId != widget.order.orderId)
-            Padding(
+            PastOrderRow(
+              past,
               key: ValueKey('past:${past.orderId}'),
-              padding: const EdgeInsets.only(top: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          [
-                            if (past.openedMs != null) _capital(dayLabel(past.openedMs!, now)),
-                            if (past.total.isNotEmpty) '\$${past.total}',
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge?.copyWith(fontFeatures: PosTheme.tabular),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonal(
-                        key: ValueKey('again:${past.orderId}'),
-                        style: FilledButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                        onPressed: onAgain == null
-                            ? null
-                            : () {
-                                setState(() => _open = false); // the dishes that go on are to be seen
-                                onAgain(past.orderId);
-                              },
-                        child: const Text('Same again'),
-                      ),
-                    ],
-                  ),
-                  Text(past.dishes, maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
-                ],
-              ),
+              now: now,
+              onAgain: onAgain == null
+                  ? null
+                  : () {
+                      setState(() => _open = false); // the dishes that go on are to be seen
+                      onAgain(past.orderId);
+                    },
             ),
       ],
     );
   }
-
-  static String _capital(String word) => word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
 
   Widget _hint(ThemeData theme, String key, String words, {bool wrong = false}) => Padding(
     padding: const EdgeInsets.only(top: 6),
@@ -1485,6 +1441,26 @@ class OrderDetailsState extends State<OrderDetails> {
     final onBook = widget.onBook;
     final byHand = handChannels.contains(order.channel) || order.channel.isEmpty;
     final email = _mail(_email.text);
+    // somebody on the phone may want a table and not food (its calendar alone on a phone, where the chips need
+    // the row)
+    void book() => onBook!(BookForCaller(_clean(_name.text), _phone.text.trim()));
+    final table = onBook == null || _channel != 'phone'
+        ? null
+        : compact(context)
+        ? IconButton(
+            key: const ValueKey('takeout-book'),
+            tooltip: 'Book a table',
+            visualDensity: VisualDensity.compact,
+            onPressed: book,
+            icon: const Icon(Icons.event_available_outlined),
+          )
+        : TextButton.icon(
+            key: const ValueKey('takeout-book'),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            onPressed: book,
+            icon: const Icon(Icons.event_available_outlined, size: 18),
+            label: const Text('Book a table'),
+          );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1537,9 +1513,11 @@ class OrderDetailsState extends State<OrderDetails> {
         if (tables != null && tables.booked.isNotEmpty)
           CallerTablesCard(tables: tables, name: _name, onBooking: widget.onBooking),
         if (customer != null) ...[_customerCard(theme, customer), const SizedBox(height: 10)],
-        // Three things are asked here, each by its own buttons: how the order came in, the language of its
-        // papers, and (by phone) a table and no food. Each stays whole: a row too narrow for two of them
-        // puts the second under the first, never half of it.
+        // Four things are asked here, each by its own buttons: how the order came in, the language of its
+        // papers, how it leaves (a delivery is quoted longer; a catering order says it among what its event
+        // needs, under its time) and, by phone, a table and no food. Each stays whole: a row too narrow for
+        // two of them puts the second under the first, never half of it. The table comes with "Phone" and at
+        // the end of a row, so that nothing moves for it: on a phone the row of how the order came in.
         Wrap(
           spacing: 20,
           runSpacing: 4,
@@ -1561,6 +1539,7 @@ class OrderDetailsState extends State<OrderDetails> {
                     ),
                 ],
               ),
+            if (compact(context)) ?table,
             Wrap(
               key: const ValueKey('details-language'),
               spacing: 8,
@@ -1577,31 +1556,12 @@ class OrderDetailsState extends State<OrderDetails> {
                   ),
               ],
             ),
-            // somebody on the phone may want a table and not food
-            // (its calendar alone on a phone, where the chips need the row)
-            if (onBook != null && _channel == 'phone')
-              if (compact(context))
-                IconButton(
-                  key: const ValueKey('takeout-book'),
-                  tooltip: 'Book a table',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => onBook(BookForCaller(_clean(_name.text), _phone.text.trim())),
-                  icon: const Icon(Icons.event_available_outlined),
-                )
-              else
-                TextButton.icon(
-                  key: const ValueKey('takeout-book'),
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => onBook(BookForCaller(_clean(_name.text), _phone.text.trim())),
-                  icon: const Icon(Icons.event_available_outlined, size: 18),
-                  label: const Text('Book a table'),
-                ),
+            if (!catering && _asksLeaving)
+              HandoverChips(key: const ValueKey('details-leaving'), handover: _handover, onHandover: _leaves),
+            if (!compact(context)) ?table,
           ],
         ),
-        // How it leaves, asked before the time: a delivery is quoted longer. (A catering order says it
-        // among what its event needs, under its time.)
-        if (!catering && _asksLeaving) ...[
-          const SizedBox(height: 8),
+        if (_delivery) ...[
           _eventFields(catering: false),
           if (_nowhere)
             _hint(theme, 'address-needed', 'Type the address it goes to.')
@@ -1614,9 +1574,9 @@ class OrderDetailsState extends State<OrderDetails> {
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
+            child: UnbrokenText(
               key: const ValueKey('takeout-quote'),
-              'The kitchen gets its ticket $minutes min before its time.',
+              'The kitchen gets its ticket ${lengthWords(minutes)} before its time.',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
@@ -1672,11 +1632,8 @@ class OrderDetailsState extends State<OrderDetails> {
                   top: 0,
                   left: 0,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: room.maxHeight,
-                      maxWidth: detailsWide(room.maxWidth),
-                      minWidth: detailsWide(room.maxWidth),
-                    ),
+                    constraints: BoxConstraints.tightFor(width: detailsWide(room.maxWidth))
+                        .copyWith(maxHeight: room.maxHeight),
                     child: TapRegion(
                       groupId: OrderDetails.taps,
                       child: FoldAway(

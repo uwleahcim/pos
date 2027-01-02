@@ -48,21 +48,15 @@ mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _Me
     final requiredGroups = <GroupDetail>[];
 
     if (entry.hasOptions) {
-      final cacheKey = '${entry.entryId}:${entry.item}';
-      detail = _itemCache[cacheKey];
-      if (detail == null) {
-        try {
-          final entryId = entry.entryId.isEmpty ? null : entry.entryId;
-          detail = await widget.api.item(entry.item, entryId: entryId);
-          _itemCache[cacheKey] = detail;
-        } on ApiException catch (err) {
-          // Added blind, the dish would reach the hub without its required choices and be refused there, and
-          // the operator would only find out when the line vanished from the check. Say so now instead.
-          if (!mounted) return;
-          ScaffoldMessenger.maybeOf(context)
-              ?.say(SnackBar(content: Text(notRead(err, 'The choices for ${entry.name}'))));
-          return;
-        }
+      try {
+        final entryId = entry.entryId.isEmpty ? null : entry.entryId;
+        detail = await widget.api.orOnceMore<ItemDetail>(() => widget.api.item(entry.item, entryId: entryId));
+      } on ApiException catch (err) {
+        // Added blind, the dish would reach the hub without its required choices and be refused there, and
+        // the operator would only find out when the line vanished from the check. Say so now instead.
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.say(SnackBar(content: Text(notRead(err, 'The choices for ${entry.name}'))));
+        return;
       }
       if (!mounted) return;
       fillDefaults(detail.groups, choices);

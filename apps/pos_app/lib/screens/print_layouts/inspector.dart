@@ -325,7 +325,6 @@ mixin _PrintLayoutsInspector on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
               border: const OutlineInputBorder(),
               isDense: true,
               errorText: el.dataTooLong,
-              errorMaxLines: 3,
             ),
             onChanged: (val) => _updateElement(el.id, (c) => c.copyWith(data: val)),
           ),

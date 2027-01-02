@@ -1,14 +1,18 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/online_orders.dart';
-import 'package:pos_app/takeout.dart';
 import 'package:pos_app/to_go_stages.dart';
 
 import 'check_history_test.dart' as history;
 import 'counter_test.dart' show promised, pumpOrder, pumpOrders, stop, takeout;
 import 'kitchen_screen_test.dart' as kitchen;
+import 'hub.dart' show readOrder;
+import 'look_leftovers_test.dart' show whole;
+import 'pin_no_hub_test.dart' show deviceLetters;
 
 /// Online orders on the screens (docs/online-orders.md, "On the screens"): an order the hub took from the
 /// website says so in the list of checks and on its own screen, with how the customer chose to pay there;
@@ -63,9 +67,11 @@ Map<String, dynamic> website(
   };
 }
 
-Order read(Map<String, dynamic> json) => Order.fromJson(json);
+Order read(Map<String, dynamic> json) => readOrder(json);
 
 void main() {
+  setUpAll(deviceLetters);
+
   group('what an order says of the website', () {
     test('an order the hub took from the website carries where it came from; one rung in does not', () {
       final online = read(website('o1', note: '  No onions\n in anything,   please ')).online!;
@@ -257,6 +263,84 @@ void main() {
       await tester.pumpAndSettle();
       await stop(tester);
     });
+
+    // How it is paid is what the counter asks, and it was what a phone cut: "From the website · China Sky catering ·
+    // pays…". Where the line has no room for all of it, the globe before it says that it came from the website; where
+    // it has none for the website's name either, a tap says which.
+    for (final (name, size, type, order, says, lines) in [
+      (
+        'a tablet',
+        const Size(1180, 820),
+        1.0,
+        website('o1', payment: 'CASH', store: 'China Sky catering'),
+        'From the website · China Sky catering · pays cash at pickup',
+        1,
+      ),
+      (
+        'a phone',
+        const Size(390, 844),
+        1.0,
+        website('o1', payment: 'CASH', store: 'China Sky catering'),
+        'China Sky catering · pays cash at pickup',
+        1,
+      ),
+      (
+        'a phone, one website',
+        const Size(390, 844),
+        1.0,
+        website('o1', payment: 'CASH'),
+        'From the website · pays cash at pickup',
+        1,
+      ),
+      (
+        'a phone with large type',
+        const Size(390, 844),
+        1.3,
+        website('o1', payment: 'CASH', store: 'China Sky catering'),
+        'China Sky catering · pays cash at pickup',
+        1,
+      ),
+      (
+        'the smallest phone with large type',
+        const Size(320, 568),
+        1.3,
+        website('o1', payment: 'CASH', store: 'China Sky catering'),
+        'Pays cash at pickup',
+        1,
+      ),
+      (
+        'a phone with large type, one website',
+        const Size(390, 844),
+        1.3,
+        website('o1', payment: 'CARD_PHONE'),
+        'Pays by card over the phone',
+        1,
+      ),
+      (
+        'the smallest phone with large type, money the hub knows nothing of',
+        const Size(320, 568),
+        1.3,
+        website('o1', recorded: false),
+        'Check GloriaFood for what was paid online',
+        2,
+      ),
+    ]) {
+      testWidgets('how it is paid is whole on the strip: $name', (tester) async {
+        await pumpOrder(tester, order);
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = type;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final words = find.byKey(const ValueKey('online-words'));
+        expect(tester.widget<Text>(words).data, says);
+        final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: words, matching: find.byType(RichText)));
+        expect(whole(drawn), isTrue);
+        final all = TextSelection(baseOffset: 0, extentOffset: says.length);
+        expect({for (final box in drawn.getBoxesForSelection(all)) box.top.round()}, hasLength(lines));
+        await stop(tester);
+      });
+    }
 
     testWidgets('an order from the account for testing says TEST ORDER, on a phone too', (tester) async {
       await pumpOrder(tester, website('o1', payment: 'CASH', store: 'Testing', test: true, note: noOnions));

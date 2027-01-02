@@ -39,7 +39,7 @@ mixin _LocationSaving
         kept.add(part);
       } on ApiException catch (err) {
         if (!mounted) return false;
-        refused.add((about: part, text: err.detail?['message'] as String? ?? err.message));
+        refused.add((about: part, text: whyNot(err)));
       }
       return true;
     }

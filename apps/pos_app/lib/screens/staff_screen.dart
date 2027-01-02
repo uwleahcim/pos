@@ -3,8 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../staff_list.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
+import 'one_line.dart';
 import 'say.dart';
+import 'second_touch.dart' show Turns;
 
 /// What the hub's refusal of a change to the staff means, in words for whoever typed.
 String _refusal(ApiException err) {
@@ -13,8 +17,8 @@ String _refusal(ApiException err) {
     401 => 'The PIN has run out. Go back and open Location again.',
     403 => words ?? 'Only a manager or an owner changes the staff.',
     404 || 405 when words == null => 'This hub is older than the staff kept in the app. Update it first.',
-    null => 'The hub did not answer. Look whether it changed before trying again.',
-    _ => words ?? err.message,
+    null => notDone(err, 'nothing was changed', look: true),
+    _ => whyNot(err),
   };
 }
 
@@ -75,7 +79,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final now = widget.now();
     final demo = _staff.demoPins;
     return Scaffold(
-      appBar: AppBar(title: const Text('Staff and PINs')),
+      appBar: AppBar(title: const OneLine('Staff and PINs')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -275,7 +279,7 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
         );
         said = pin.isEmpty ? '$name saved' : '$name saved. The new PIN works now, and the old one does not';
       }
-      if (mounted) Navigator.of(context).pop((saved, said));
+      if (mounted) closeBox(context, (saved, said));
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -291,6 +295,7 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Take ${was.name} off the staff?'),
+        scrollable: true,
         content: Text(
           '${was.name} signs in no more, by PIN, tag or face, and the hub forgets their tag and their face. '
           'What ${was.name} did stays under their name. To bring them back, add them again.',
@@ -316,7 +321,7 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
     });
     try {
       final saved = await widget.api.removeStaff(widget.token, was.staffId);
-      if (mounted) Navigator.of(context).pop((saved, '${was.name} is off the staff'));
+      if (mounted) closeBox(context, (saved, '${was.name} is off the staff'));
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -363,7 +368,6 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
                   isDense: true,
                   labelText: 'Name',
                   helperText: 'As it shows on a table, a ticket and a report',
-                  helperMaxLines: 3,
                 ),
               ),
               const SizedBox(height: 12),
@@ -378,11 +382,6 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
                       key: ValueKey('person-role:$role'),
                       label: Text(roleName(role)),
                       selected: _role == role,
-                      showCheckmark: false,
-                      selectedColor: scheme.primary,
-                      labelStyle: _role == role
-                          ? theme.chipTheme.labelStyle?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w700)
-                          : null,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       // a role this manager cannot give stays lit on its owner and takes no tap
                       onSelected: _gives(role) && !_busy ? (_) => setState(() => _role = role) : null,
@@ -414,12 +413,13 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
                     helperText: _adding
                         ? 'Four digits, and nobody else\'s. Tell it to them: it is not shown again'
                         : 'Leave empty to keep the PIN ${was!.you ? 'you' : 'they'} have. Four digits, and nobody else\'s',
-                    helperMaxLines: 5,
-                    suffixIcon: IconButton(
-                      key: const ValueKey('person-pin-show'),
-                      tooltip: _hidden ? 'Show what is typed' : 'Hide what is typed',
-                      icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _hidden = !_hidden),
+                    suffixIcon: Turns(
+                      child: IconButton(
+                        key: const ValueKey('person-pin-show'),
+                        tooltip: _hidden ? 'Show what is typed' : 'Hide what is typed',
+                        icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        onPressed: () => setState(() => _hidden = !_hidden),
+                      ),
                     ),
                   ),
                 ),

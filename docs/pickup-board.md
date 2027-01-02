@@ -81,8 +81,10 @@ The device is still a POS screen.
 
 ## Good to know
 
-- **With the hub away** the board keeps its last picture and says at the bottom "This board may be behind:
-  the hub is not answering." It catches up by itself when the hub is back.
+- **With the hub away** the board keeps its last picture and says at the bottom "This board may be behind.
+  The hub is not answering." It catches up by itself when the hub is back. A board that comes on while the hub is
+  away shows the orders as this device last read them; where it has read none it says "The orders could not be
+  read." and why, and never that nothing is ready.
 - **An order sent ahead comes on by the hub's clock**, not the device's own: the hub prints the ticket by
   its clock, and the board shows the order from that moment on a device whose own clock is off too.
 - **The camera signs nobody in while the board shows**, whoever stands in front of it: a server walking

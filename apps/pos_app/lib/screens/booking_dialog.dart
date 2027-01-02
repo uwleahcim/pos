@@ -1,16 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../floor.dart';
 import '../made_once.dart';
 import '../phone_list.dart';
 import '../reservations.dart';
 import '../takeout.dart' show dayName;
+import '../why_not.dart';
 import '../words.dart';
+import 'bar_note.dart' show firstThatFits;
+import 'close_box.dart';
 import 'compact.dart';
 import 'guests_picker.dart';
+import 'one_tap.dart';
 import 'phone_bar.dart' show callStripRoom;
 import 'phone_box.dart';
+import 'unbroken_text.dart';
 
 /// A reservation (docs/reservations.md): asked when a table is booked, and again to put a standing one
 /// right. A name, how many they are, the day and the time; a table to hold, a phone number and a note when
@@ -65,6 +71,7 @@ class _BookingDialogState extends State<BookingDialog> {
   late String? _time = widget.booking?.time;
   late String _table = widget.booking?.table ?? '';
   late String _tableLabel = widget.booking?.tableLabel ?? '';
+  final _oneTap = OneTap(); // the tables are read before they can be picked from
   bool _busy = false;
   String? _message;
   // A new reservation goes under an id of this box's making: Book tapped again after no answer came is the
@@ -135,22 +142,22 @@ class _BookingDialogState extends State<BookingDialog> {
     };
   }
 
-  Future<void> _pickTable() async {
+  Future<void> _pickTable() => _oneTap('table', () async {
     final FloorPlan plan;
     try {
-      plan = await widget.api.floor();
-    } on ApiException {
-      if (mounted) setState(() => _message = 'The tables cannot be read just now. Book without one, or try again.');
+      plan = await widget.api.floor(soon: true);
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _message = '${notRead(err, 'The tables')} Book without one, or try again.');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     final to = await showDialog<TableSpot?>(
       context: context,
       builder: (_) => TablePicker(
         tables: plan.tables,
         picked: _table,
         guests: _size,
-        held: {for (final MapEntry(:key, :value) in _held.entries) key: '${value.time} ${value.name}'},
+        held: {for (final MapEntry(:key, :value) in _held.entries) key: (clock: value.clock, name: value.name)},
       ),
     );
     if (to == null || !mounted) return;
@@ -158,7 +165,7 @@ class _BookingDialogState extends State<BookingDialog> {
       _table = to.id;
       _tableLabel = to.label;
     });
-  }
+  });
 
   Future<void> _save() async {
     final name = _typedName, time = _time;
@@ -197,14 +204,12 @@ class _BookingDialogState extends State<BookingDialog> {
               note: note,
               table: table,
             );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = err.status == null
-            ? 'The hub cannot be reached, and the book is kept there. Try again in a moment.'
-            : err.detail?['message'] as String? ?? err.message;
+        _message = notDone(err, 'nothing was saved');
       });
     }
   }
@@ -222,9 +227,12 @@ class _BookingDialogState extends State<BookingDialog> {
     final held = _table.isEmpty ? null : _held[_table];
     return AlertDialog(
       title: Text(booking == null ? 'Book a table' : 'Change ${booking.name}'),
-      insetPadding: boxInset(context).copyWith(top: widget.underCall ? callStripRoom : null),
+      // under the strip of a call the box starts under it
+      insetPadding: widget.underCall
+          ? theme.dialogTheme.insetPadding?.resolve(null).copyWith(top: callStripRoom)
+          : null,
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 4, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
@@ -289,17 +297,17 @@ class _BookingDialogState extends State<BookingDialog> {
                     style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
                     onPressed: _pickTime,
                     icon: const Icon(Icons.schedule, size: 18),
-                    label: Text(_time ?? 'Time'),
+                    label: Text(_time == null ? 'Time' : hubTimeWords(_time!)),
                   ),
                 ],
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 // The day by its date whatever chip says it: near midnight "today" is the evening before.
-                child: Text(
+                child: UnbrokenText(
                   [
                     if (on != null) dayName(on),
-                    _time == null ? 'pick a time' : 'at $_time',
+                    _time == null ? 'pick a time' : 'at ${hubTimeWords(_time!)}',
                   ].join(_time == null ? ', ' : ' '),
                   key: const ValueKey('booking-when'),
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -336,8 +344,8 @@ class _BookingDialogState extends State<BookingDialog> {
               if (held != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    '$_tableLabel is also held for ${held.name} at ${held.time}.',
+                  child: UnbrokenText(
+                    '$_tableLabel is also held for ${held.name} at ${held.clock}.',
                     key: const ValueKey('booking-held'),
                     style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
                   ),
@@ -361,7 +369,7 @@ class _BookingDialogState extends State<BookingDialog> {
                 textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'Note',
-                  hintText: 'Birthday, high chair, by the window',
+                  hintText: 'Birthday, high chair',
                   isDense: true,
                   counterText: '',
                 ),
@@ -430,8 +438,6 @@ class _TimeGridState extends State<TimeGrid> {
     String two(int n) => n.toString().padLeft(2, '0');
     return AlertDialog(
       title: const Text('Time'),
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 320,
         height: _row * 7.5, // half a row shows there is more below
@@ -449,6 +455,7 @@ class _TimeGridState extends State<TimeGrid> {
                   for (final minute in const [0, 15, 30, 45]) ...[
                     if (minute > 0) const SizedBox(width: 6),
                     Expanded(
+                      flex: minute == 0 ? 4 : 3,
                       child: Builder(
                         builder: (context) {
                           final time = '${two(hour)}:${two(minute)}';
@@ -459,7 +466,13 @@ class _TimeGridState extends State<TimeGrid> {
                               fontWeight: minute == 0 ? FontWeight.w800 : FontWeight.w500,
                             ),
                           );
-                          final label = FittedBox(fit: BoxFit.scaleDown, child: Text(time));
+                          // The hour at the head of the row says AM or PM for the quarters after it: said on all
+                          // four, the words were squeezed to fit, each hour's in a size of its own.
+                          final words = hourWords(hour, minute);
+                          final label = FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(minute == 0 ? words : words.split(' ').first, semanticsLabel: words),
+                          );
                           void pick() => Navigator.of(context).pop(time);
                           return time == widget.picked
                               ? FilledButton(key: ValueKey('time:$time'), style: style, onPressed: pick, child: label)
@@ -500,7 +513,7 @@ class TablePicker extends StatelessWidget {
   final int guests;
 
   /// The tables other reservations hold close to this time, by id, each with the time and the name.
-  final Map<String, String> held;
+  final Map<String, ({String clock, String name})> held;
 
   static final _number = RegExp(r'\d+');
 
@@ -522,8 +535,6 @@ class TablePicker extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context);
     return AlertDialog(
       title: const Text('Table to hold'),
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 380,
         child: GridView.builder(
@@ -539,43 +550,58 @@ class TablePicker extends StatelessWidget {
           itemBuilder: (context, at) {
             final table = sorted[at];
             final other = held[table.id];
-            final small = table.seats < guests;
-            final child = Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // no colour of their own: the words take the button's, whichever way it is filled
-                Text(
-                  table.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: theme.textTheme.titleSmall?.fontSize, fontWeight: FontWeight.w800),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    other ?? (table.seats == 1 ? '1 seat' : '${table.seats} seats'),
+            final picked = table.id == this.picked, small = table.seats < guests;
+            // No colour of their own but for one held by another: the words take the button's, whichever way it
+            // is filled, and so does that one where it is picked all the same.
+            final under = TextStyle(
+              fontSize: theme.textTheme.bodySmall?.fontSize,
+              color: other == null || picked ? null : scheme.error,
+              fontWeight: other == null ? FontWeight.w400 : FontWeight.w600,
+            );
+            final child = LayoutBuilder(
+              builder: (context, box) => Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    table.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: theme.textTheme.titleSmall?.fontSize, fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    other == null
+                        ? (table.seats == 1 ? '1 seat' : '${table.seats} seats')
+                        // the time is what a host goes by; whose it is, where there is the room (the reservation
+                        // says it in full once the table is picked)
+                        : firstThatFits(
+                            context,
+                            [
+                              '${other.clock} ${other.name}',
+                              '${other.clock.split(' ').first} ${other.name}',
+                              other.clock,
+                            ],
+                            DefaultTextStyle.of(context).style.merge(under),
+                            box.maxWidth,
+                          ),
                     key: other == null ? null : ValueKey('table-held:${table.id}'),
                     maxLines: 1,
-                    style: TextStyle(
-                      fontSize: theme.textTheme.bodySmall?.fontSize,
-                      color: other == null ? null : scheme.error,
-                      fontWeight: other == null ? FontWeight.w400 : FontWeight.w600,
-                    ),
+                    overflow: TextOverflow.ellipsis,
+                    style: under,
                   ),
-                ),
-              ],
+                ],
+              ),
             );
             final style = FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              // too few seats for the party: a lighter button, whose words are read all the same
+              backgroundColor: small && !picked ? scheme.secondaryContainer.withValues(alpha: 0.4) : null,
+              foregroundColor: small && !picked ? scheme.onSurfaceVariant : null,
             );
             void pick() => Navigator.of(context).pop(table);
-            return Opacity(
-              opacity: small && table.id != picked ? 0.6 : 1,
-              child: table.id == picked
-                  ? FilledButton(key: ValueKey('table:${table.id}'), style: style, onPressed: pick, child: child)
-                  : FilledButton.tonal(key: ValueKey('table:${table.id}'), style: style, onPressed: pick, child: child),
-            );
+            return picked
+                ? FilledButton(key: ValueKey('table:${table.id}'), style: style, onPressed: pick, child: child)
+                : FilledButton.tonal(key: ValueKey('table:${table.id}'), style: style, onPressed: pick, child: child);
           },
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/time_clock_card.dart';
 import 'package:pos_app/screens/time_clock_screen.dart';
 import 'package:pos_app/session.dart';
@@ -196,7 +197,13 @@ void main() {
       expect(ClockSetting.fromJson({'revision': 0}).enabled, isFalse); // an answer that is not a setting: off
 
       final stand = ClockStand.fromJson({
-        'staff': {'staff_id': 's1', 'name': 'Amy', 'role': 'server', 'method': 'pin', 'preferences': {}},
+        'staff': {
+          'staff_id': 's1',
+          'name': 'Amy',
+          'role': 'server',
+          'method': 'pin',
+          'preferences': <String, dynamic>{},
+        },
         'breaks_paid': false,
         'state': 'break',
         'since_ms': ms(19, 15),
@@ -349,6 +356,8 @@ void main() {
 
       await tapKey(tester, 'clock-in');
       expect(said(tester), 'Clocked in at 4:02 PM');
+      final tick = find.byIcon(Icons.check_circle);
+      expect(tester.widget<Icon>(tick).color, goodInk(tester.element(tick)));
       expect(pad.actions, ['state', 'in']);
       expect(pad.hub.punches.last['punch_id'], isNotEmpty);
       expect(find.byKey(const ValueKey('clock-in')), findsNothing); // one punch, then it is done
@@ -445,7 +454,7 @@ void main() {
       await tapPin(tester, '1111');
       pad.hub.deaf = true; // the punch gets there; its answer does not
       await tapKey(tester, 'clock-in');
-      expect(find.text('The hub did not answer. Tap again to make sure it is recorded.'), findsOneWidget);
+      expect(find.text('The hub took too long to answer. Tap again to make sure it is recorded.'), findsOneWidget);
       expect(find.byKey(const ValueKey('clock-in')), findsOneWidget);
       expect(pad.hub.shifts, hasLength(1));
 
@@ -507,7 +516,7 @@ void main() {
       await tapKey(tester, 'time-clock');
       await tapPin(tester, '1111');
       final note = tester.widget<Text>(
-        find.descendant(of: find.byKey(const ValueKey('clock-unended')), matching: find.byType(Text)),
+        find.descendant(of: find.byKey(const ValueKey('clock-unended')), matching: find.bySubtype<Text>()),
       );
       expect(note.data, contains('Nobody clocked you out on Fri, Nov 13.'));
       expect(note.data, contains('counted to 4:00 AM'));
@@ -548,7 +557,7 @@ void main() {
         ..physicalSize = const Size(900, 800)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await pumpApp(tester, desk, realPad: true);
       desk.session.lock();
       await tester.pumpAndSettle();
@@ -614,6 +623,30 @@ void main() {
       await tapKey(tester, 'clock-done');
       expect(find.byType(TimeClockDialog), findsNothing);
       expect(t.session.staff?.name, 'Mike'); // the screen is still whose it was
+      await stop(tester);
+    });
+
+    testWidgets('closed by hand in the moment it closes itself, it leaves the screen under it alone', (tester) async {
+      final t = await terminal(tester, role: 'server');
+      t.hub.timeClock = clockOn();
+      await pumpOrdersOn(tester, t);
+      await openHome(tester, 'clock');
+      await tester.pumpAndSettle();
+      final typed = tester.binding.clock.now();
+      await tester.enterText(find.byKey(const ValueKey('clock-pin')), '2222');
+      while (find.byKey(const ValueKey('clock-close')).evaluate().isEmpty) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      // half a minute untouched but for a twentieth of a second, and the box is still on its way out as it ends
+      await tester.pump(const Duration(milliseconds: 29950));
+      await tester.tap(find.byKey(const ValueKey('clock-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.binding.clock.now().difference(typed), greaterThan(const Duration(seconds: 30)));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(TimeClockDialog), findsNothing);
+      expect(homeIds(tester), contains('clock'));
       await stop(tester);
     });
 
@@ -686,8 +719,11 @@ void main() {
 
     testWidgets('a hub older than the clock: the card says so', (tester) async {
       await pumpLocation(tester, null);
-      expect(find.byKey(const ValueKey('time-clock-none')), findsOneWidget);
+      expect(find.byKey(const ValueKey('time-clock')), findsOneWidget);
+      expect(find.text('This hub is older than the time clock: update it (sudo hubctl update)'), findsOneWidget);
       expect(find.byKey(const ValueKey('time-clock-enabled')), findsNothing);
+      // (it has no hours to show either)
+      expect(find.byKey(const ValueKey('time-clock-hours')), findsNothing);
     });
   });
 
@@ -821,7 +857,7 @@ void main() {
 
       h.t.hub.down = true;
       await tapKey(tester, 'shift-save');
-      expect(find.text('The hub is not answering. Nothing was changed.'), findsOneWidget);
+      expect(find.text('The hub is not answering: nothing was changed.'), findsOneWidget);
       h.t.hub.down = false;
     });
 

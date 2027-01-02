@@ -4,17 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../menu.dart';
-import 'expressive.dart';
+import 'comes_up_whole.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'row_card.dart';
 
 /// How wide a row of the board is, at the least, for its button to stand beside the dish's name, in type of
 /// the usual size (larger type asks for as much more): the name keeps what a row of a list keeps for its
-/// words ([RowCard.leastWords]) beside a button of 96 and the 16 between the two. A phone of 390 across has
-/// it, in large type too. A phone of 320 has not, nor has one of 360 in large type: there the button stands
-/// under the name, at the row's end, as the step of a row of a list does (docs/how-much-fits.md, "A row of
-/// a list").
+/// words ([RowCard.leastWords]) beside a button of 96 and the 16 between the two. Only a phone of 320 across
+/// in large type has not: there the button stands under the name, at the row's end, as the step of a row of a
+/// list does (docs/how-much-fits.md, "A row of a list").
 const _backBeside = RowCard.leastWords + 16 + 96;
 
 /// The 86 board for the manager: what is sold out, then every dish with a number left, the fewest first, so
@@ -46,13 +45,8 @@ class EightySixBoard extends StatefulWidget {
 class _EightySixBoardState extends State<EightySixBoard> {
   late List<BoardRow>? _rows = widget.rows;
 
-  /// What the box says of a board that could not be read (`notRead`), while there is none to show; null
-  /// while the hub is asked.
-  String? _notRead;
-
-  /// Those words, kept while the board is asked for again: the box stays as tall as it was with them, and
-  /// nothing moves under the finger that pressed.
-  String? _saidBefore;
+  /// Why the board could not be read, while there is none to show; null while the hub is asked.
+  Unread? _notRead;
 
   /// Why the dish last pressed was not changed, by dish: said on its own row, in place of the line that is
   /// always there (a line of its own under the list made the box taller and moved every row and Done). It
@@ -77,7 +71,7 @@ class _EightySixBoardState extends State<EightySixBoard> {
       }
     } on ApiException catch (err) {
       // A board that is up stays as it is; one that never came says that it could not be read.
-      if (mounted && _rows == null) setState(() => _notRead = notRead(err, 'What is sold out'));
+      if (mounted && _rows == null) setState(() => _notRead = unread(err, 'What is sold out'));
     }
   }
 
@@ -93,8 +87,7 @@ class _EightySixBoardState extends State<EightySixBoard> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        // the hub's own words; with no hub answering the app's ("The hub is not answering")
-        _problems[row.targetId] = (err.detail?['message'] as String?) ?? err.message;
+        _problems[row.targetId] = whyNot(err);
       });
       return;
     }
@@ -110,44 +103,20 @@ class _EightySixBoardState extends State<EightySixBoard> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final rows = _rows;
-    // A board the hub could not give: said the house way, with the way out under it (docs/one-look.md). It
-    // was a line of the program's words, and the only way on was Done and the button once more.
-    Widget notReadLook(String words, {Key? key}) => NotRead(
-      key: key,
-      words: words,
-      snug: true,
-      onAgain: () {
-        setState(() {
-          _saidBefore = _notRead;
-          _notRead = null; // reading again, and it shows
-        });
-        unawaited(_load());
-      },
-    );
-    return AlertDialog(
+    final box = AlertDialog(
       title: const Text('Sold out and running low'),
       content: SizedBox(
         width: 440,
         child: rows == null
-            ? (_notRead != null
-                  ? notReadLook(_notRead!, key: const ValueKey('board-not-read'))
-                  : _saidBefore == null
-                  ? const Center(heightFactor: 2, child: ExpressiveLoadingIndicator())
-                  // Asked for again: the reading mark, in a box as tall as the words it stands in for. The
-                  // words keep their room and nothing else: not seen, not read out, not pressed.
-                  : Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Visibility(
-                          visible: false,
-                          maintainSize: true,
-                          maintainAnimation: true,
-                          maintainState: true,
-                          child: notReadLook(_saidBefore!),
-                        ),
-                        const ExpressiveLoadingIndicator(),
-                      ],
-                    ))
+            // A board the hub could not give: said the house way, with the way out under it (docs/one-look.md).
+            ? BoxNotRead(
+                why: _notRead,
+                saidKey: const ValueKey('board-not-read'),
+                onAgain: () {
+                  setState(() => _notRead = null); // reading again, and it shows
+                  unawaited(_load());
+                },
+              )
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -212,5 +181,6 @@ class _EightySixBoardState extends State<EightySixBoard> {
       ),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(_rows), child: const Text('Done'))],
     );
+    return ComesUpWhole(ready: rows != null || _notRead != null, child: box);
   }
 }

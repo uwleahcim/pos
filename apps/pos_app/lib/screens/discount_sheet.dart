@@ -4,6 +4,8 @@ import '../api.dart';
 import '../face_signin.dart';
 import '../menu.dart';
 import '../pricing.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'pin_prompt.dart';
 
@@ -380,20 +382,20 @@ class _ApprovalDialogState extends State<ApprovalDialog> {
   /// Asks the hub for the approval: the box closes with it, or says why there is none.
   Future<String?> _send(String pin) async {
     try {
-      final json = await widget.api.approve(
+      final approval = await widget.api.approve(
         device: widget.device,
         pin: pin,
         orderId: widget.orderId,
         purpose: widget.purpose,
       );
-      if (mounted) Navigator.of(context).pop(json['approval'] as String);
+      if (mounted) closeBox(context, approval);
       return null;
     } on ApiException catch (err) {
       return switch (err.status) {
         401 => 'Wrong PIN',
         403 => 'Only ${widget.api.powers.value.whose(widget.purpose)} can approve this',
         423 => tooManyTries(err),
-        _ => err.message,
+        _ => whyNot(err),
       };
     }
   }

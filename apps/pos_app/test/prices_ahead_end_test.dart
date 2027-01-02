@@ -182,7 +182,7 @@ List<(String, String)> boxLines(WidgetTester tester) => [
 /// What a box that says something was not done is headed with and says, then closed.
 Future<(String, String)> refused(WidgetTester tester) async {
   final title = tester.widget<Text>(
-    find.descendant(of: key('prices-ahead-refused'), matching: find.byType(Text)).first,
+    find.descendant(of: key('prices-ahead-refused'), matching: find.bySubtype<Text>()).first,
   );
   final words = said(tester, 'prices-ahead-refused-words');
   await tester.tap(find.text('OK'));
@@ -191,7 +191,7 @@ Future<(String, String)> refused(WidgetTester tester) async {
 }
 
 ApiException answered(int? status, {Object? detail, bool unsure = false}) => ApiException(
-  'failed',
+  status == null ? hubAway : 'failed',
   status: status,
   detail: detail is Map<String, dynamic> ? detail : null,
   said: detail,
@@ -289,8 +289,9 @@ void main() {
       expect(words(answered(409, detail: {'error': 'started', 'message': startedWords})), startedWords);
       expect(words(answered(422, detail: {'error': 'nothing_new', 'message': 'Nothing to end.'})), 'Nothing to end.');
       expect(words(answered(null, unsure: true)), pricesEndUnsure);
+      expect(words(answered(200, unsure: true)), pricesEndUnsure); // it said yes, in words this app cannot read
       expect(words(answered(null)), 'The hub is not answering: nothing was ended.');
-      expect(words(answered(500)), 'The prices could not be ended: failed');
+      expect(words(answered(500)), 'The hub refused.');
     });
 
     test('the list is read again where the hub says something else, and not of an older hub', () {
@@ -353,7 +354,7 @@ void main() {
 
       expect(heading(tester, 9), 'Restaurant Week · Prices come back Monday, December 14');
       expect(
-        tester.widget<Text>(find.descendant(of: key('prices-ahead-now:9'), matching: find.byType(Text))).data,
+        tester.widget<Text>(find.descendant(of: key('prices-ahead-now:9'), matching: find.bySubtype<Text>())).data,
         'End now',
       );
       expect(enabled(tester, 'prices-ahead-now:9'), isTrue);

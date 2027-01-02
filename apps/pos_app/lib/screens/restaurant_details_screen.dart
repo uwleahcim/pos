@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../restaurant.dart';
+import '../words.dart' show unbroken;
+import 'close_box.dart';
 import 'expressive.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'save_bar.dart';
 
 /// What the restaurant says of itself on its papers (docs/restaurant-details.md): its name, address, phone
@@ -30,7 +33,7 @@ class RestaurantDetailsScreen extends StatefulWidget {
 
 class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
   RestaurantDetails? _kept; // the details as the hub has them
-  String? _unread; // why they could not be read
+  Unread? _unread; // why they could not be read
   final _name = TextEditingController();
   final _address = TextEditingController();
   final _phone = TextEditingController();
@@ -79,13 +82,13 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
       if (!mounted) return;
       setState(() {
         if (details == null) {
-          _unread = 'this hub is older than them. Update it first';
+          _unread = const Unread("This hub is older than the restaurant's details. Update it first.", older: true);
         } else {
           _show(details);
         }
       });
     } on ApiException catch (err) {
-      if (mounted) setState(() => _unread = err.status == null ? 'no hub answered' : err.message);
+      if (mounted) setState(() => _unread = unread(err, "The restaurant's details"));
     }
   }
 
@@ -135,16 +138,15 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
     });
     try {
       final saved = await widget.api.saveRestaurantDetails(widget.token, typed);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _message = switch (err.status) {
-          null => 'No hub answered, so it is not saved.',
           401 => 'The PIN has run out. Go back and open Location again.',
           403 => 'Only a manager or an owner sets the restaurant\'s details.',
-          _ => err.detail?['message'] as String? ?? err.message,
+          _ => notDone(err, 'nothing was saved'),
         };
       });
     }
@@ -158,7 +160,7 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
     final changes = _changes;
     final quiet = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     return SaveBarScaffold(
-      appBar: AppBar(title: const Text('Restaurant details')),
+      appBar: AppBar(title: const OneLine('Restaurant details')),
       changed: changes > 0,
       onSave: _busy ? null : _save,
       saveKey: const ValueKey('restaurant-save'),
@@ -171,11 +173,7 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
           child: kept == null
               ? (_unread == null
                     ? const Center(child: ExpressiveLoadingIndicator())
-                    : NotRead(
-                        words: 'The restaurant\'s details could not be read: $_unread.',
-                        wordsKey: const ValueKey('restaurant-unread'),
-                        onAgain: _read,
-                      ))
+                    : NotRead.because(_unread!, wordsKey: const ValueKey('restaurant-unread'), onAgain: _read))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   children: [
@@ -255,7 +253,7 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
       decoration: InputDecoration(
         labelText: label,
         alignLabelWithHint: lines,
-        hintText: hint,
+        hintText: hint == null ? null : unbroken(hint),
         // (a line that is always there, so that no box moves: docs/nothing-shifts.md, "Under a box")
         helperText: lines ? 'One line each, as it is to print.' : null,
         border: const OutlineInputBorder(),

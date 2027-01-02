@@ -78,7 +78,7 @@ mixin _SettingsWaiting on _SettingsCore {
       // are left and nobody would know the second hub was never on its list. The box says which line too.
       _endpointsFocus.requestFocus();
       ScaffoldMessenger.of(context)
-          .say(SnackBar(content: Text('Not saved: line $wrongLine of the backend addresses is not an address')));
+          .say(SnackBar(content: Text('Not saved: line $wrongLine of the hub addresses is not an address')));
       return;
     }
     setState(() => _saving = true);
@@ -110,7 +110,7 @@ mixin _SettingsWaiting on _SettingsCore {
     if (widget.firstRun) {
       ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Saved')));
     } else {
-      Navigator.of(context).pop();
+      closeBox(context);
     }
   }
 }

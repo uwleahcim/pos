@@ -4,15 +4,21 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
+import '../session.dart' show SignedIn;
 import '../timeclock.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'pin_prompt.dart';
+import 'theme.dart' show goodInk;
+import 'unbroken_text.dart';
 
 /// The words of the hub's answer to a PIN typed at the clock, when it is not a person: for the pad and for
 /// the card's own PIN box.
 String clockPinRefusal(ApiException err) => switch (err.status) {
   401 => 'Wrong PIN',
   423 => tooManyTries(err),
-  null => 'The hub is not answering',
+  null => whyNot(err),
   _ => err.message == Refusal.off ? 'The time clock is off' : clockRefusal(err.message, message: _said(err)),
 };
 
@@ -47,7 +53,7 @@ class TimeClockCard extends StatefulWidget {
 
   /// The card is done with. With the person as a sign-in answers them when they asked to go on to the
   /// orders ([offerOrders]); with null otherwise.
-  final void Function(Map<String, dynamic>? staff) onClose;
+  final void Function(SignedIn? signedIn) onClose;
 
   /// After clocking in the card offers to go on to the orders with the same PIN.
   final bool offerOrders;
@@ -119,7 +125,7 @@ class _TimeClockCardState extends State<TimeClockCard> {
         // Nothing answered: the punch may or may not have landed. Tapped again it is the same one.
         setState(() {
           _busy = false;
-          _message = 'The hub did not answer. Tap again to make sure it is recorded.';
+          _message = '${whyNot(err)}. Tap again to make sure it is recorded.';
         });
         _armClose();
         return;
@@ -144,8 +150,6 @@ class _TimeClockCardState extends State<TimeClockCard> {
     _armClose();
   }
 
-  String _time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
-
   String _day(int ms) =>
       MaterialLocalizations.of(context).formatMediumDate(clockDay(DateTime.fromMillisecondsSinceEpoch(ms)));
 
@@ -162,27 +166,27 @@ class _TimeClockCardState extends State<TimeClockCard> {
     final since = stand.sinceMs;
     switch (_punched ? stand.punched : null) {
       case 'in':
-        return (Icons.check_circle, 'Clocked in at ${_time(shift?.inMs ?? stand.nowMs)}', null);
+        return (Icons.check_circle, 'Clocked in at ${clockTime(shift?.inMs ?? stand.nowMs)}', null);
       case 'out':
         return (
           Icons.check_circle,
-          'Clocked out at ${_time(shift?.outMs ?? stand.nowMs)}',
+          'Clocked out at ${clockTime(shift?.outMs ?? stand.nowMs)}',
           shift == null ? null : 'This shift: ${_cameTo(shift, paid: stand.breaksPaid)}',
         );
       case 'break_start':
-        return (Icons.check_circle, 'Break started at ${_time(since ?? stand.nowMs)}', null);
+        return (Icons.check_circle, 'Break started at ${clockTime(since ?? stand.nowMs)}', null);
       case 'break_end':
-        return (Icons.check_circle, 'Back from the break at ${_time(stand.nowMs)}', null);
+        return (Icons.check_circle, 'Back from the break at ${clockTime(stand.nowMs)}', null);
     }
     return switch (stand.state) {
       'in' => (
         Icons.schedule,
-        'On the clock since ${_time(since ?? stand.nowMs)}',
+        'On the clock since ${clockTime(since ?? stand.nowMs)}',
         shift == null ? null : '${_cameTo(shift, paid: stand.breaksPaid)} so far',
       ),
       'break' => (
         Icons.free_breakfast_outlined,
-        'On a break since ${_time(since ?? stand.nowMs)}',
+        'On a break since ${clockTime(since ?? stand.nowMs)}',
         since == null ? null : '${hoursMinutes(stand.nowMs - since)} so far',
       ),
       _ => (Icons.schedule, 'Not on the clock', null),
@@ -224,15 +228,15 @@ class _TimeClockCardState extends State<TimeClockCard> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: _punched ? scheme.tertiary : scheme.primary),
+            Icon(icon, color: _punched ? goodInk(context) : scheme.primary),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(headline, key: const ValueKey('clock-said'), style: theme.textTheme.titleMedium),
+                  UnbrokenText(headline, key: const ValueKey('clock-said'), style: theme.textTheme.titleMedium),
                   if (under != null)
-                    Text(
+                    UnbrokenText(
                       under,
                       key: const ValueKey('clock-under'),
                       style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
@@ -248,9 +252,9 @@ class _TimeClockCardState extends State<TimeClockCard> {
             key: const ValueKey('clock-unended'),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(10)),
-            child: Text(
+            child: UnbrokenText(
               'Nobody clocked you out on ${_day(unended.inMs)}. Tell a manager when you left: until then '
-              'that shift is counted to ${_time(unended.outMs ?? unended.inMs)}, when the night ended.',
+              'that shift is counted to ${clockTime(unended.outMs ?? unended.inMs)}, when the night ended.',
               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
             ),
           ),
@@ -276,7 +280,7 @@ class _TimeClockCardState extends State<TimeClockCard> {
             OutlinedButton(
               key: const ValueKey('clock-orders'),
               style: bigOutlined,
-              onPressed: () => widget.onClose(stand.staff),
+              onPressed: () => widget.onClose(stand.signedIn),
               child: const Text('Go to orders'),
             ),
           ],
@@ -360,7 +364,7 @@ class _TimeClockDialogState extends State<TimeClockDialog> {
             device: widget.device,
             pin: _pin!,
             stand: stand,
-            onClose: (_) => Navigator.of(context).pop(),
+            onClose: (_) => closeBox(context), // (its own time may be up in the moment somebody closes it)
           ),
         ),
       ),

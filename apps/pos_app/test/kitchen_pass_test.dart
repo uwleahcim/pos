@@ -52,7 +52,7 @@ List<String> cooks(WidgetTester tester, String orderId, String lineId, [int inde
 List<String> counted(WidgetTester tester) => [
   for (final cell in find.byWidgetPredicate((w) => '${w.key}'.contains('kitchen-count-of:')).evaluate())
     [
-      for (final text in find.descendant(of: find.byWidget(cell.widget), matching: find.byType(Text)).evaluate())
+      for (final text in find.descendant(of: find.byWidget(cell.widget), matching: find.bySubtype<Text>()).evaluate())
         (text.widget as Text).data,
     ].join(' '),
 ];

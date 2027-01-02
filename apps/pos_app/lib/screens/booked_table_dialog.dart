@@ -1,20 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../clock.dart';
 import '../floor.dart';
-import '../takeout.dart' show clockTime;
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// How far off a booked table's time is at [nowMs], in words: "in 25 min", "in 1 h 10 min", "now",
-/// "20 min ago", and for a party that came in and waits, "here since 18:22".
+/// "20 min ago", and for a party that came in and waits, "here since 6:22 PM".
 String holdWhenWords(TableHold hold, int nowMs) {
   final here = hold.arrivedMs;
   if (here != null) return 'here since ${clockTime(here)}';
-  String span(int minutes) =>
-      minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h${minutes % 60 == 0 ? '' : ' ${minutes % 60} min'}';
   final ahead = hold.atMs - nowMs;
-  if (ahead > 0) return 'in ${span((ahead / 60000).ceil())}';
+  if (ahead > 0) return 'in ${lengthWords((ahead / 60000).ceil())}';
   final past = -ahead ~/ 60000;
-  return past == 0 ? 'now' : '${span(past)} ago';
+  return past == 0 ? 'now' : '${lengthWords(past)} ago';
 }
 
 /// The colours of a booked table's time: plain while it is ahead, amber when it is near, red when it is past
@@ -89,7 +88,7 @@ class BookedTableDialog extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
                             decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8)),
                             child: Text(
-                              hold.time,
+                              hold.clock,
                               style: theme.textTheme.labelLarge?.copyWith(
                                 color: ink,
                                 fontWeight: FontWeight.w700,
@@ -103,13 +102,18 @@ class BookedTableDialog extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  hold.label,
+                                  hold.name,
                                   key: ValueKey('booked-for:${hold.id}'),
                                   style: theme.textTheme.titleSmall,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                Text(holdWhenWords(hold, nowMs), key: ValueKey('booked-when:${hold.id}'), style: small),
+                                // (how many they are is on a line of its own: behind a long name it was cut off)
+                                UnbrokenText(
+                                  'party of ${hold.size} · ${holdWhenWords(hold, nowMs)}',
+                                  key: ValueKey('booked-when:${hold.id}'),
+                                  style: small,
+                                ),
                               ],
                             ),
                           ),

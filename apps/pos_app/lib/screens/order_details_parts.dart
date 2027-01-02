@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../clock.dart';
+import '../customers.dart';
+import '../money.dart' show dollars;
 import '../reservations.dart';
+import '../words.dart' show capital;
 import 'theme.dart';
 
 /// Parts of a to-go order's details (order_details.dart) that stand by themselves: they ask nothing of the
@@ -25,6 +29,64 @@ double slimLineTall(BuildContext context, ThemeData theme) {
   final words = 14 + line.height;
   line.dispose();
   return words > 30 ? words : 30;
+}
+
+/// An order the customer placed before, and the way to ring its dishes in again: when it was and what it came to
+/// beside the button, and the dishes under them across the whole width. On a phone the details are narrow, and
+/// the dishes are what the customer is asked about.
+class PastOrderRow extends StatelessWidget {
+  const PastOrderRow(this.past, {super.key, required this.now, this.onAgain});
+
+  final PastOrder past;
+  final DateTime now;
+
+  /// Rings the same dishes in; null where the screen cannot.
+  final VoidCallback? onAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    if (past.openedMs case final opened?)
+                      capital(dayGone(DateTime.fromMillisecondsSinceEpoch(opened), now)),
+                    if (past.total.isNotEmpty) dollars(past.total),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge?.copyWith(fontFeatures: PosTheme.tabular),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                key: ValueKey('again:${past.orderId}'),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: onAgain,
+                child: const Text('Same again'),
+              ),
+            ],
+          ),
+          Text(
+            past.dishes,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The tables the number has booked, each a way to it in the book: the call may be about one. When it is
@@ -101,6 +163,70 @@ class CallerTablesCard extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// When an order to go is for, in a word at the end of its slim line on a phone: a tap brings its buttons [out] under
+/// the line, the next one puts them away. (A catering order's day and time are with the rest of its event, under the
+/// arrow: a tap opens that.)
+class WhenWord extends StatelessWidget {
+  const WhenWord(
+    this.says, {
+    super.key,
+    required this.sign,
+    required this.missing,
+    required this.out,
+    required this.onTap,
+  });
+
+  final String says;
+
+  /// There is room for the clock before it.
+  final bool sign;
+
+  /// It has a time to be named, and none is yet.
+  final bool missing;
+  final bool out;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      expanded: out,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 7, 4, 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (sign) ...[
+                Icon(Icons.schedule, size: 15, color: out ? scheme.primary : scheme.onSurfaceVariant),
+                const SizedBox(width: 4),
+              ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 104),
+                child: Text(
+                  says,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: missing
+                        ? scheme.error
+                        : out
+                        ? scheme.primary
+                        : scheme.onSurface,
+                    fontFeatures: PosTheme.tabular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

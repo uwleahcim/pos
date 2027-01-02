@@ -242,7 +242,7 @@ void main() {
 
   test('a sign-in by face or at the time clock carries its token too', () async {
     final s = session();
-    s.applySignIn(person('s2', 'Ben')); // as `POST /signin/face` and the time clock answer
+    s.applySignIn(SignedIn.fromJson(person('s2', 'Ben'))); // as `POST /signin/face` and the time clock answer
     await s.api.shiftNotes('s2');
     expect(auth('/notes'), 'Bearer tok-s2');
   });

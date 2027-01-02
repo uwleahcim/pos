@@ -11,7 +11,7 @@ class _Row {
 
 /// The courses' card: whether dishes are coursed, the courses by name in the order the kitchen serves them,
 /// where a new dish goes, and under them whether a table has seats. They wait for the screen's Save.
-mixin _LocationCourses on _LocationSettingsCore, _LocationWaiting {
+mixin _LocationCourses on _LocationSettingsCore, _LocationAsking, _LocationWaiting {
   int _added = 0;
 
   /// The screen as the hub has it; rows get the ids the hub gave them.
@@ -65,18 +65,18 @@ mixin _LocationCourses on _LocationSettingsCore, _LocationWaiting {
   /// of how a table's order is taken. On as it always was; off for a house that opens a table with no
   /// question and rings every dish in for the table (the owner's words: nothing about the number of guests
   /// or the seats is then asked or shown). It waits for Save. A hub older than the setting counts and has
-  /// seats, and no way to turn them off.
+  /// seats, and no way to turn them off: its row says so.
   Widget _seatsSwitch() {
+    const key = 'seats-enabled', title = 'Guests and seats';
     final seats = _seatsDraft ?? _seats;
+    if (seats == null) return _without(_Ask.seats, key: key, title: title);
     return SwitchListTile(
-      key: const ValueKey('seats-enabled'),
-      value: seats ?? true,
-      onChanged: seats == null || _saving ? null : (on) => setState(() => _seatsDraft = on),
-      title: const Text('Guests and seats'),
+      key: const ValueKey(key),
+      value: seats,
+      onChanged: _saving ? null : (on) => setState(() => _seatsDraft = on),
+      title: const Text(title),
       subtitle: Text(
-        seats == null
-            ? _noWord('the guests and seats')
-            : seats
+        seats
             ? 'Opening a table asks how many guests; each dish is rung in for a seat, or for the whole table'
             : 'A table opens without asking how many guests; its order shows no guest count and no seats',
       ),

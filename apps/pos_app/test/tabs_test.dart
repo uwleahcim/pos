@@ -12,7 +12,7 @@ import 'package:pos_app/to_go_stages.dart';
 
 import 'details.dart';
 import 'hub.dart';
-import 'table_moves_test.dart' show byAmy, byHolly, byMike, checkAt, floorThatMoves, sentTo;
+import 'table_moves_test.dart' show byAmy, byHolly, byMike, checkAt, costThere, floorThatMoves, sentTo;
 import 'table_servers_test.dart' show amy, holly, mike, sentOne, serverTag, showRoom;
 
 /// Bar tabs (the Toast comparison's row 13): a check opened with a name and no table. It is rung in and sent
@@ -50,7 +50,7 @@ Map<String, dynamic> toGo(String id, String name, int number) => {
   'fired': <String, dynamic>{},
 };
 
-Order order(Map<String, dynamic> json) => Order.fromJson(json);
+Order order(Map<String, dynamic> json) => readOrder(json);
 
 /// The titles of the checks listed, in the list's order: top to bottom, and on a wide screen, where two
 /// stand side by side, across and then down (docs/how-much-fits.md).
@@ -447,6 +447,26 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('and what each drink costs goes over with it, for the table\'s check to say at once', (tester) async {
+      final t = await pumpSeating(
+        tester,
+        mike,
+        hub: (hub) {
+          a7(hub);
+          final tab = hub.orders.first['lines'] as Map;
+          (tab['L1'] as Map)['priced'] = <String, dynamic>{'unit_price': '7.00'};
+          (tab['L2'] as Map)['priced'] = <String, dynamic>{'unit_price': '10.95'};
+        },
+      );
+      t.hub.failsOn.add('/orders/o1/ops'); // the table's check is not told yet
+      await tester.tap(find.text('A7'));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'one-check');
+      expect(costThere(t, 'o1'), {'Tsingtao': '7.00', 'Chicken wings': '10.95'});
+      await stop(tester);
+      t.outbox.dispose(); // it would try the hub again in three seconds
+    });
+
     testWidgets('or stays a check of its own there, the table\'s server\'s from then on', (tester) async {
       final t = await pumpSeating(tester, holly, hub: a7);
       await tester.tap(find.text('A7'));
@@ -578,4 +598,4 @@ void main() {
 }
 
 /// Whether the hub still lists Linda's tab as one: nothing gave it a table.
-bool listedTabStillThere(Terminal t) => t.hub.orders.any((o) => o['order_id'] == 'b1' && Order.fromJson(o).isTab);
+bool listedTabStillThere(Terminal t) => t.hub.orders.any((o) => o['order_id'] == 'b1' && readOrder(o).isTab);

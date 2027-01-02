@@ -167,14 +167,14 @@ make a delivery a pickup again.
 A delivery also says where it goes on a line under the bar:
 **Delivery · 12 Elm St, Winchester · Ring twice, side door**. A tap on that line changes it too. (On an
 order for later the same line starts with its day and time.) The line has the room of two lines of words
-whatever it says: a driver who takes the order ("out with Tom since 18:40") and what Shipday says of it
+whatever it says: a driver who takes the order ("out with Tom since 6:40 PM") and what Shipday says of it
 are added by themselves, and the check under the line does not move when they are (`nothing-shifts.md`).
 
 **Changing it moves the quote**, as long as the kitchen does not have the ticket yet:
 
 - An order for now that becomes a delivery is promised later by the difference between the two quotes
   (25 minutes with the times as they come), and the screen says the new time so you can tell the
-  customer: "Now a delivery: there about 19:25." Back to a pickup, it is promised that much sooner.
+  customer: "Now a delivery: there about 7:25 PM." Back to a pickup, it is promised that much sooner.
 - An order the customer named a time for keeps its time, and the kitchen starts sooner: "Now a delivery:
   the kitchen starts it 25 minutes sooner."
 - Once the kitchen has the ticket, the time stays as it is. Tell the customer yourself.
@@ -508,6 +508,8 @@ to other api services like live traffic travel time look ups (also show indicato
   ([below](#mapbox-and-azure-maps-behind-google)) turns it on for nothing else.
 - **A service without a key has its switch all the same.** Its line says "This hub has no key for it
   (Keys and connections, on this screen)", and it is asked from the day the key is there.
+- **Where the hub did not say how they stand**, both boxes say so where the list would be, and that the box
+  is to be opened again to see it. (Until 28 December 2026 they left the list out without a word.)
 - **With every service turned off**, nothing is looked up and the price is tapped by hand (the Delivery
   fee dialog says "None that is turned on has a key: the price is picked by hand."). With nobody turned on
   for the roads, a delivery is promised the minutes set for Delivery, and the row under Location says "No
@@ -1071,7 +1073,7 @@ is the first real try. If it reads oddly, its words say why.
 
 ## The list of checks
 
-A delivery's row says **delivery** after the name, **there 19:25** in place of "ready 19:25", and the
+A delivery's row says **delivery** after the name, **there 7:25 PM** in place of "ready 7:25 PM", and the
 address at the end. Its steps are **Ready**, **Out** and then **Delivered** in place of "Picked up". While
 nothing was taken for it the row says **pay at the door** in place of "pay at pickup", and where an order
 may be sent to the kitchen unpaid (a phone order), that choice is called **At the door**.
@@ -1080,7 +1082,7 @@ may be sent to the kitchen unpaid (a phone order), that choice is called **At th
   still gets its text.) Where the restaurant dispatches in Shipday and the hub has its key, Ready tells
   Shipday that the delivery is ready for pickup, for its driver, unless that is turned off under Location
   (`shipday.md`, "Saying it is ready for pickup").
-- **Out** asks who takes it (see [Drivers](#drivers)). The row then says **OUT** and "Tom since 18:40".
+- **Out** asks who takes it (see [Drivers](#drivers)). The row then says **OUT** and "Tom since 6:40 PM".
 - **Delivered** closes the check. If money is still due it asks for it first, as "Picked up" does: Cash,
   Paid elsewhere, or Not now.
 - A delivery whose time is pushed back gets a text that says when it will be there, not when to come for
@@ -1137,7 +1139,7 @@ from that minute.
   leaves again gets no second text.
 - The order leaves the **kitchen screens**: it is no longer the kitchen's.
 - A text about a delay is no longer sent once it is out.
-- The order itself says "out with Tom since 18:40" on the line under its bar.
+- The order itself says "out with Tom since 6:40 PM" on the line under its bar.
 
 **A delivery that Shipday's driver carries is sent out by Shipday.** Where the restaurant dispatches in
 Shipday and the hub has its key, a check goes Out by itself when the driver marks the delivery picked up
@@ -1173,7 +1175,8 @@ A driver who is signed in finds their own bags first, under **You**. The arrow o
 
 The screen follows the hub: what another screen does shows here within a moment. With no hub answering it
 keeps its last picture and says it may be behind; what is tapped is kept and sent when the hub is back,
-like any change to a check.
+like any change to a check. Opened while no hub answers it shows the deliveries as the list of checks last
+read them, or says that they could not be read (`one-look.md`, "A place the hub could not fill").
 
 ### One screen with Shipday
 
@@ -1184,7 +1187,7 @@ and says how things stand in Shipday ("2 need a driver").
 
 **Every delivery is there once.** A delivery is a check on the POS, a delivery in Shipday, or both, and
 where it is both it is one card: the check's own, with a line that says how it stands in Shipday ("Shipday:
-Tom Reyes · picked up 18:20 · there about 18:38") and the buttons that change it there. A check Shipday does
+Tom Reyes · picked up 6:20 PM · there about 6:38 PM") and the buttons that change it there. A check Shipday does
 not have says "Not in Shipday", with **Send to Shipday** where it can be sent. A delivery Shipday has that
 is on no open check here has a card of Shipday's own. All of it is in `shipday.md`, "What you see"; in
 short:
@@ -1206,9 +1209,9 @@ bag somebody brought without Shipday's app. **Came back** stays the POS's alone,
 the POS itself has it as Out.
 
 A card says in colour what Shipday said of a delivery that has left Shipday's list where the check did not
-move with it: "Shipday: delivered 18:55" on one that stays open for its money (take the money, then
-Delivered), "Shipday: failed 19:02" on one that was not delivered (Came back, or void the check), and under
-Waiting "Shipday: picked up 18:40" on one that left though the kitchen never had its check.
+move with it: "Shipday: delivered 6:55 PM" on one that stays open for its money (take the money, then
+Delivered), "Shipday: failed 7:02 PM" on one that was not delivered (Came back, or void the check), and under
+Waiting "Shipday: picked up 6:40 PM" on one that left though the kitchen never had its check.
 
 When Shipday does not answer the hub, a red line says why and the cards keep what Shipday last said; the
 POS's own half goes on as ever. With no key for Shipday the screen is the one described above and says
@@ -1222,14 +1225,14 @@ button is a sign (a winding road) with that name, as every button of a phone's b
 word.
 
 - At the top, the day and what it came to: "6 runs · 5 delivered · 1 came back · 2 out".
-- Under each driver's name, their runs in the order they left: "Run 1 · left 17:35 · 2 bags · 30 min".
+- Under each driver's name, their runs in the order they left: "Run 1 · left 5:35 PM · 2 bags · 30 min".
   Under each run, every bag with its number, the customer's name, where it went and what became of it:
-  - **delivered 17:52 · 17 min**: when it was marked delivered, and how long after it left.
-  - **came back 19:02**: it was brought back. If it left again, it is a bag of that later run as well,
+  - **delivered 5:52 PM · 17 min**: when it was marked delivered, and how long after it left.
+  - **came back 7:02 PM**: it was brought back. If it left again, it is a bag of that later run as well,
     with whoever took it then.
-  - **handed to Mike 19:14**: another driver took it over on the way. From then on it is in a run of
+  - **handed to Mike 7:14 PM**: another driver took it over on the way. From then on it is in a run of
     theirs.
-  - **voided 19:12**: the order was voided while it was out.
+  - **voided 7:12 PM**: the order was voided while it was out.
   - **still out**. A run with a bag still out says "out now" and has a coloured edge.
 - Whoever left first is first. A driver who is signed in finds their own runs first, under **You**.
 - The arrows beside the day step to the days before and back. A day is a day of service, four in the
@@ -1347,8 +1350,8 @@ no fee on the form of an order that carries one (the check still charges it) and
 stands when it saves the prices. More than four prices as one line is the app's alone.
 
 The fee likewise: on a hub from before the fee, the forms show no prices, and the row under Location says
-"The hub has not answered about the delivery fee (an older hub: update it)". An app from before the fee on
-a new hub shows the fee on the check and cannot pick one; a tap on that line does nothing there.
+"This hub is older than the delivery fee: update it (sudo hubctl update)". An app from before the fee on a new
+hub shows the fee on the check and cannot pick one; a tap on that line does nothing there.
 
 The address's parts likewise: an app with the five boxes on a hub from before them works, and a tap on
 one of Google's lines fills the boxes with what the line says and leaves the ZIP to be typed. An app from
@@ -1369,9 +1372,9 @@ a command there. An app from before it on a new hub shows Google's figures witho
 and sends them back with the pick; the hub leaves them off the order all the same. So rebuild the apps
 before Google's key goes on the hub.
 
-Live traffic likewise: a hub from before it has no setting for it, and the row under Location says "The
-hub has not answered about live traffic (an older hub: update it)". An app from before it on a new hub
-never says a delivery is for now, so nothing is asked about the roads and its deliveries are promised the
+Live traffic likewise: a hub from before it has no setting for it, and the row under Location says "This
+hub is older than live traffic: update it (sudo hubctl update)". An app from before it on a new hub never
+says a delivery is for now, so nothing is asked about the roads and its deliveries are promised the
 minutes set for Delivery. Rebuild the apps after the hub, then turn it on.
 
 The order of the map services likewise: a hub from before it asks Geocodio and then Google, and the two
@@ -1380,8 +1383,8 @@ shows the figures without a badge and cannot change the order; the hub asks in t
 the apps after the hub.
 
 The list of addresses likewise: a hub from before it has none, an app asks it once in ten minutes and
-shows a plain box, and the row under Location says "The hub has not answered about the list of addresses
-(an older hub: update it)". An app from before the list on a new hub has plain boxes and asks nothing.
+shows a plain box, and the row under Location says "This hub is older than the address list: update it
+(sudo hubctl update)". An app from before the list on a new hub has plain boxes and asks nothing.
 
 ## For developers
 
@@ -1660,9 +1663,8 @@ Drivers:
   driver changes while it stays out.
 - App: `lib/deliveries.dart` (`deliveriesOf`, `Waiting`, `outFields`, `backFields`),
   `lib/delivery_board.dart` (`deliveryBoardOf`: the POS's deliveries and Shipday's put together, every
-  delivery once), `lib/screens/deliveries_screen.dart`, `lib/screens/driver_picker.dart`,
-  `lib/screens/hand_over.dart`
-  (`setToGoStage`, the step shared by the list of checks and the Deliveries screen), `Roster.drivers`,
+  delivery once), `lib/screens/deliveries_screen.dart` (its cards in `deliveries/cards.dart`),
+  `lib/screens/driver_picker.dart`, `lib/screens/hand_over.dart` (`setToGoStage`, the step shared by the list of checks and the Deliveries screen), `Roster.drivers`,
   `Order.isOut`, and `Powers.handed`, `knows` and `offered` for a hub older than drivers. The Deliveries
   screen is worked out from `GET /orders?status=open`; there is no endpoint of its own.
 - Tests: `backend/tests/orders/test_drivers.py`, `apps/pos_app/test/drivers_test.dart`,

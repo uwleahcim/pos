@@ -39,7 +39,7 @@ mixin _OrderPapers on _OrderCore {
             tookTooLong(err, may: 'The bill may still have printed', again: 'printing') ??
             (err.status == 404 || err.status == 405
                 ? 'This hub does not print bills yet: update it'
-                : 'The bill did not print: nothing answered'),
+                : notDone(err, 'the bill did not print')),
       );
     } finally {
       if (mounted) {
@@ -70,7 +70,7 @@ mixin _OrderPapers on _OrderCore {
             tookTooLong(err, may: 'The pack sheet may still have printed', again: 'printing') ??
             (err.status == 404 || err.status == 405
                 ? 'This hub does not print pack sheets yet: update it'
-                : 'The pack sheet did not print: nothing answered'),
+                : notDone(err, 'the pack sheet did not print')),
       );
     } finally {
       if (mounted) setState(() => _packing = false);
@@ -108,7 +108,7 @@ mixin _OrderPapers on _OrderCore {
             tookTooLong(err, may: 'The labels may still have printed', again: 'printing') ??
             (err.status == 404 || err.status == 405
                 ? 'This hub does not print bag labels yet: update it'
-                : 'The labels did not print: nothing answered'),
+                : notDone(err, 'the labels did not print')),
       );
     } finally {
       if (mounted) setState(() => _labelling = false);
@@ -118,15 +118,15 @@ mixin _OrderPapers on _OrderCore {
   /// The Bill button held: this bill at another printer, which the screen then keeps for its bills (on the
   /// device). The bar's screen prints at the bar, the host stand's at the front, whatever the location's
   /// own choice is.
-  Future<void> _billPlace() async {
+  Future<void> _billPlace() => _oneTap('bill', () async {
     final BillSettings? bill;
     try {
-      bill = await widget.api.billSettings();
-    } on ApiException {
-      if (mounted) _say('The printers could not be read: nothing answered');
+      bill = await widget.api.billSettings(soon: true);
+    } on ApiException catch (err) {
+      if (mounted) _say(notRead(err, 'The printers'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     if (bill == null || bill.printers.isEmpty) {
       _say(bill == null ? 'This hub does not print bills yet: update it' : 'No printer is set up yet');
       return;
@@ -134,11 +134,8 @@ mixin _OrderPapers on _OrderCore {
     final settings = widget.api.settings;
     final own = bill.nameOf(settings.billPrinter) == null ? '' : settings.billPrinter;
     final usual = bill.nameOf(bill.printsAt);
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final picked = await showSheet<String>(
+      context,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -185,5 +182,5 @@ mixin _OrderPapers on _OrderCore {
           ? ". This screen's bills print where the location's do again"
           : ". This screen's bills print there from now on",
     );
-  }
+  });
 }

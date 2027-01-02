@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../suggestions_report.dart';
+import 'not_read.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'span_report.dart';
+import 'unbroken_text.dart';
 
 /// Suggestions taken over any days, for a manager (docs/goes-with.md, "Suggestions taken"): how many dishes
 /// were added from the tray "Goes with ..." on the order screen and for how much, who added them, and under
@@ -40,8 +44,11 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
   SalesChoice _choice = SalesChoice.week;
   DateTimeRange? _other;
   SuggestionsReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
+
+  /// How many times other days were picked: each time the list is a new one, laid out from its top.
+  int _picked = 0;
   int _maxDays = 92;
   final _scroll = ScrollController();
 
@@ -74,12 +81,12 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     }
   }
 
-  /// Other days: a new report, read from its top.
   void _pick(SalesChoice choice) {
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (_scroll.hasClients) _scroll.jumpTo(0); // other days are read from their top
     setState(() {
       _choice = choice;
       _report = null;
+      _picked++;
     });
     _load();
   }
@@ -113,7 +120,7 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
         ),
       ],
     );
-    final read = TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(report.nowMs)).format(context);
+    final read = clockTime(report.nowMs);
     final many = calendarDays(report.first, report.last) > 1;
     final took = report.took, nothing = report.tookNothing;
     final lead = <Widget>[
@@ -122,7 +129,7 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            UnbrokenText(
               spanDays(context, report.first, report.last),
               key: const ValueKey('suggestions-days'),
               style: theme.textTheme.titleMedium,
@@ -229,7 +236,7 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     final foot = [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-        child: Text(
+        child: UnbrokenText(
           'A dish counts here when it was added from the tray "Goes with" on the order screen, at its menu '
           'price, on the day of its check. The same dish rung from the menu is not counted, and neither is one '
           'voided or taken off. "Sold" is how many of the dish went out in these days on every kind of order, '
@@ -256,32 +263,32 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = SpanError(prefix: 'suggestions', message: _error!, onRetry: _load);
+    if (report == null && _error != null) {
+      body = SpanError(prefix: 'suggestions', why: _error!, onRetry: _load);
     } else if (report == null) {
       body = SpanReading(prefix: 'suggestions', many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
       final page = _rows(context, report);
-      body = ReportPage(
-        listKey: const ValueKey('suggestions-list'),
-        controller: _scroll,
-        lead: page.lead,
-        first: page.first,
-        second: page.second,
-        foot: page.foot,
+      body = KeyedSubtree(
+        key: ValueKey(_picked),
+        child: ReportPage(
+          listKey: const ValueKey('suggestions-list'),
+          controller: _scroll,
+          lead: page.lead,
+          first: page.first,
+          second: page.second,
+          columns: true, // (days with nothing taken have no second column)
+          foot: page.foot,
+        ),
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Suggestions taken'),
-        actions: [
-          IconButton(
-            key: const ValueKey('suggestions-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
+      appBar: readBar(
+        context,
+        'Suggestions taken',
+        prefix: 'suggestions',
+        failed: report == null ? null : _error,
+        onRead: _load,
       ),
       body: Column(
         children: [

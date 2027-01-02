@@ -1,3 +1,4 @@
+import 'clock.dart';
 import 'day_report.dart' show dollars;
 import 'menu_hours.dart' show listed;
 import 'own_prices.dart' show menusCounted, ownPricesCounted;
@@ -185,7 +186,7 @@ class PricesAhead {
     final revision = json['revision'];
     final said = json['ran'] is List && revision is int;
     return PricesAhead(
-      [for (final row in _rows(json['waiting'])) PricesAheadSet.fromJson(row)],
+      [for (final row in _rows(json['waiting'] as List)) PricesAheadSet.fromJson(row)],
       said ? [for (final row in _rows(json['ran'])) PricesThatRan.fromJson(row)] : null,
       said ? revision : null,
       {if (json['kinds'] case final List kinds) ...kinds.whereType<String>()},
@@ -344,7 +345,7 @@ List<WaitingFor> waitingOfDish(PricesAhead? list, String dish) => [
 /// for another year: who kept a set and when, beside [now].
 String keptWords(String by, DateTime? at, DateTime now) {
   final who = by.isEmpty ? '' : ' by $by';
-  return at == null ? 'Kept$who' : 'Kept ${shortDayWords(at, now)}$who';
+  return at == null ? 'Kept$who' : 'Kept ${dayGone(at, now)}$who';
 }
 
 /// "3 wait for a day", "1 waits for a day": what a heading of the page of every price says under its count
@@ -402,10 +403,7 @@ String startDayWords(DateTime day, DateTime now) {
 }
 
 /// The same day short, for a button: "Tue, Dec 15", and "Fri, Jan 1, 2027" for one of another year.
-String startDayShort(DateTime day, DateTime now) {
-  final words = '${_weekdays[day.weekday - 1].substring(0, 3)}, ${_months[day.month - 1].substring(0, 3)} ${day.day}';
-  return day.year == now.year ? words : '$words, ${day.year}';
-}
+String startDayShort(DateTime day, DateTime now) => weekdayDay(day, now: now);
 
 /// The first day prices can be kept for: the day after the one whose service is running. A day begins when
 /// its service does, at four in the morning, as the hub counts it: at one at night it is still yesterday.

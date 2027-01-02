@@ -19,8 +19,9 @@
 /// ([ShipdayPickup]).
 library;
 
+import 'clock.dart';
+import 'money.dart' show dollars;
 import 'phone.dart' show formatPhoneNumber;
-import 'takeout.dart' show clockTime;
 
 int? _whole(Object? value) => value is num && value.isFinite ? value.toInt() : null;
 
@@ -368,16 +369,16 @@ class ShipdayUnsent {
 
   /// What the driver takes at the door: "collect $42.75", "collect $12.00 of $42.75", "$42.75 paid".
   String get money => _partPaid
-      ? 'collect \$$due of \$$total'
+      ? 'collect ${dollars(due)} of ${dollars(total)}'
       : _owes
-      ? 'collect \$$due'
-      : '\$$total paid';
+      ? 'collect ${dollars(due)}'
+      : '${dollars(total)} paid';
 
   /// What Shipday is told of the money, as the question before sending says it.
   String get moneyTold => _partPaid
-      ? 'that the driver collects \$$due of \$$total'
+      ? 'that the driver collects ${dollars(due)} of ${dollars(total)}'
       : _owes
-      ? 'that the driver collects \$$due'
+      ? 'that the driver collects ${dollars(due)}'
       : 'that it is paid';
 
   /// The customer's number, the money, when it is wanted and how much it is.
@@ -554,7 +555,7 @@ class ShipdayOrder {
     return number.isEmpty ? 'No name' : 'Order $number';
   }
 
-  /// Who has it and the last thing that happened to it: "Tom Reyes · picked up 18:20".
+  /// Who has it and the last thing that happened to it: "Tom Reyes · picked up 6:20 PM".
   String get progress {
     final who = driver?.called;
     final (word, at) = switch (state) {
@@ -576,7 +577,7 @@ class ShipdayOrder {
     ].join(' · ');
   }
 
-  /// When it is expected at the customer's, where Shipday says: "there about 18:38".
+  /// When it is expected at the customer's, where Shipday says: "there about 6:38 PM".
   String? get expected {
     if (etaMs != null) return 'there about ${clockTime(etaMs!)}';
     if (etaSaid.trim().isNotEmpty) return 'Shipday says ${etaSaid.trim()}';
@@ -588,9 +589,9 @@ class ShipdayOrder {
     if (phone.trim().isNotEmpty) formatPhoneNumber(phone),
     if (total != null)
       switch (payment.toUpperCase()) {
-        'CASH' => '\$$total cash',
-        'CREDIT_CARD' || 'CARD' => '\$$total card',
-        _ => '\$$total',
+        'CASH' => '${dollars(total!)} cash',
+        'CREDIT_CARD' || 'CARD' => '${dollars(total!)} card',
+        _ => dollars(total!),
       },
     if (dueMs != null) 'wanted for ${clockTime(dueMs!)}',
   ].join(' · ');
@@ -641,7 +642,7 @@ class ShipdayBoard {
     movesChecks: json['moves_checks'] == true,
     tellsReady: json['tells_ready'] == true,
     readyMarks: json['ready_marks'] == true,
-    orders: [for (final row in json['orders'] is List ? json['orders'] as List : const []) ?ShipdayOrder.fromJson(row)],
+    orders: [for (final row in json['orders'] as List) ?ShipdayOrder.fromJson(row)],
     done: [for (final row in json['done'] is List ? json['done'] as List : const []) ?ShipdayOrder.fromJson(row)],
     drivers: [
       for (final row in json['drivers'] is List ? json['drivers'] as List : const []) ?ShipdayDriver.fromJson(row),

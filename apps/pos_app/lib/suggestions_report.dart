@@ -121,8 +121,8 @@ class SuggestionsReport {
     running: json['running'] == true,
     taken: _i(json['taken']),
     amount: _s(json['amount'], '0.00'),
-    dishes: [for (final row in _rows(json['dishes'])) SuggestingDish.fromJson(row)],
-    staff: [for (final row in _rows(json['staff'])) SuggestionStaff.fromJson(row)],
+    dishes: [for (final row in _rows(json['dishes'] as List)) SuggestingDish.fromJson(row)],
+    staff: [for (final row in _rows(json['staff'] as List)) SuggestionStaff.fromJson(row)],
     maxDays: json['max_days'] is num ? (json['max_days'] as num).toInt() : 92,
     nowMs: _i(json['now_ms']),
   );

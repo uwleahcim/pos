@@ -3,16 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/camera.dart' show NoCamera;
 import 'package:pos_app/desk_phone.dart';
 import 'package:pos_app/desk_phone_watcher.dart';
+import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'counter_test.dart';
 import 'coursing_test.dart' show pumpLocation;
+import 'hub.dart' show titleWords;
+import 'hub.dart' as whole show terminal;
 import 'details.dart';
 import 'location_rows.dart';
 import 'phone_test.dart' show active;
+import 'pin_no_hub_test.dart' show deviceLetters;
+import 'words_whole_test.dart' show notWhole;
 
 /// Desk phones linked to screens: a call taken on a desk phone opens the caller's order on the linked screen
 /// as if the screen had taken the call itself. The hub keeps the answers (`GET /phones/answered?device=`); the
@@ -212,7 +219,7 @@ void main() {
       t.hub.lastOrder = order;
       await pickedUp(tester, t, t.deskPhones!);
       expect(t.hub.lastOrderAsked, ['+16175551234']);
-      expect(find.textContaining('#12 Linda'), findsOneWidget); // the check is open
+      expect(titleWords(tester), startsWith('#12 ')); // the check is open
       expect(t.hub.sent, isEmpty); // the order the number has, not a new one
       await stop(tester);
     });
@@ -304,8 +311,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    DropdownButton<String> pullDown(WidgetTester tester, String key) =>
-        tester.widget<DropdownButton<String>>(find.byKey(ValueKey(key)));
+    DropdownButton<String> pullDown(WidgetTester tester, String key) => tester.widget<DropdownButton<String>>(
+      find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(DropdownButton<String>), matchRoot: true),
+    );
 
     List<String> labels(DropdownButton<String> pullDown) => [
       for (final item in pullDown.items!) (item.child as Text).data!,
@@ -355,6 +363,36 @@ void main() {
       });
       expect(t.hub.deskPhonesAuth, 'Bearer tok-admin');
       expect(find.text('Desk phones saved'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('a finger anywhere in a box opens its list, not on its words alone', (tester) async {
+      await pumpLocation(
+        tester,
+        setUp: (hub) {
+          hub.extensions = [
+            {'extension': '200', 'online': true},
+          ];
+          hub.extensionsConnected = true;
+          hub.devices = ['ipad1', 't1'];
+        },
+      );
+      await tall(tester);
+      await tester.tap(find.byKey(const ValueKey('desk-add')));
+      await tester.pumpAndSettle();
+      for (final (label, pick, first) in const [
+        ('Extension', 'desk-ext-pick:0', '200'),
+        ('Device', 'desk-dev-pick:0', 't1 (this device)'),
+      ]) {
+        final frame = tester.getRect(find.ancestor(of: find.text(label), matching: find.byType(InputDecorator)));
+        expect(frame.height, greaterThanOrEqualTo(44), reason: 'for a finger');
+        await tester.tapAt(frame.topLeft + const Offset(8, 10)); // (its words stand under the middle)
+        await tester.pumpAndSettle();
+        expect(find.text('Other…').hitTestable(), findsOneWidget, reason: label);
+        await tester.tap(find.text(first).last);
+        await tester.pumpAndSettle();
+        expect(pullDown(tester, pick).value, isNotNull);
+      }
       await stop(tester);
     });
 
@@ -439,6 +477,172 @@ void main() {
     });
   });
 
+  group('A desk phone on a phone', () {
+    setUpAll(deviceLetters);
+
+    const long = 'Host-stand-iPad-by-the-door';
+
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Finder row(String extension) => key('desk-phone:$extension');
+    Rect box(WidgetTester tester, String name) => tester.getRect(key(name));
+
+    /// The page [wide] across in letters of [type], with 200 linked to this screen, 201 (which is offline) to [second],
+    /// and [second] among the screens the hub has [heard] from; [named] says whether the PBX has named its extensions.
+    Future<void> linked(
+      WidgetTester tester,
+      double wide, {
+      double type = 1,
+      String second = 'ipad1',
+      bool heard = true,
+      bool named = true,
+    }) async {
+      tester.platformDispatcher.textScaleFactorTestValue = type;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final t = await whole.terminal(tester);
+      t.hub.deskPhones = {
+        'links': [
+          {'extension': '200', 'device': 't1'},
+          {'extension': '201', 'device': second},
+        ],
+      };
+      t.hub.extensions = [
+        if (named) ...[
+          {'extension': '200', 'online': true},
+          {'extension': '201', 'online': false},
+        ],
+      ];
+      t.hub.extensionsConnected = named;
+      t.hub.devices = [if (heard) second, 't1'];
+      tester.view.physicalSize = Size(wide, 14000);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          home: LocationSettingsScreen(api: t.api, token: 'tok-admin', device: 't1', camera: NoCamera()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // (on a phone the closed boxes read "201 (offli…" and "t1 (this d…")
+    for (final (name, wide, type) in [
+      ('a phone', 390.0, 1.0),
+      ('a phone with large type', 390.0, 1.3),
+      ('the smallest phone', 320.0, 1.0),
+      ('the smallest phone with large type', 320.0, 1.3),
+      ('an iPad', 820.0, 1.0),
+    ]) {
+      for (final second in ['ipad1', long]) {
+        testWidgets('says who it is and which screen in whole words: $second on $name', (tester) async {
+          await linked(tester, wide, type: type, second: second);
+          for (final extension in ['200', '201']) {
+            expect(notWhole(tester, inside: row(extension)), isEmpty, reason: extension);
+          }
+          await stop(tester);
+        });
+      }
+    }
+
+    testWidgets('with little room the closed box says the name alone, the open list which screen is this one', (
+      tester,
+    ) async {
+      await linked(tester, 390);
+      expect(find.descendant(of: row('200'), matching: find.text('t1')), findsOneWidget);
+      expect(find.text('t1 (this device)').hitTestable(), findsNothing);
+      await tester.tap(key('desk-dev-pick:0'));
+      await tester.pumpAndSettle();
+      expect(find.text('t1 (this device)').hitTestable(), findsOneWidget);
+      expect(notWhole(tester), isEmpty, reason: 'the names in the open list too');
+      await stop(tester);
+    });
+
+    // (an open list has 8 more for its words than its box is wide: short names alone would let the two stand beside
+    // each other sooner than this screen's own row is whole)
+    for (final wide in [354.0, 357.0, 360.0]) {
+      testWidgets('whatever the width, the open list says whole which screen is this one: $wide', (tester) async {
+        await linked(tester, wide, second: 'bar1');
+        await tester.tap(key('desk-dev-pick:1'));
+        await tester.pumpAndSettle();
+        expect(find.text('t1 (this device)').hitTestable(), findsWidgets);
+        expect(notWhole(tester), isEmpty);
+        await stop(tester);
+      });
+    }
+
+    testWidgets('and where the box has a line to itself it says that too', (tester) async {
+      await linked(tester, 390, second: long);
+      expect(find.descendant(of: row('200'), matching: find.text('t1 (this device)')), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('two short names stand beside each other', (tester) async {
+      await linked(tester, 390);
+      final (extension, device) = (box(tester, 'desk-ext-pick:1'), box(tester, 'desk-dev-pick:1'));
+      expect(device.left, greaterThan(extension.right));
+      expect(device.top, extension.top);
+      // (the extension's box is made for its words: they are as large as any)
+      double high(String box, String words) =>
+          tester.getRect(find.descendant(of: key(box), matching: find.text(words)).hitTestable()).height;
+      expect(high('desk-ext-pick:1', '201 (offline)'), high('desk-ext-pick:0', '200'));
+      await stop(tester);
+    });
+
+    testWidgets('where a name is too long for that, the screen of every phone stands under its extension', (
+      tester,
+    ) async {
+      await linked(tester, 390, second: long);
+      for (final n in [0, 1]) {
+        final (extension, device) = (box(tester, 'desk-ext-pick:$n'), box(tester, 'desk-dev-pick:$n'));
+        expect(device.top, greaterThanOrEqualTo(extension.bottom + 8)); // (its name stands on its edge)
+        expect(device.left, extension.left);
+        final bin = tester.getRect(key('desk-delete:$n'));
+        expect(bin.center.dy, moreOrLessEquals(extension.center.dy, epsilon: 1));
+        expect(device.right, greaterThan(bin.center.dx), reason: 'as wide as the row');
+      }
+      // the two boxes of one phone stand closer to each other than to the next phone's
+      final apart = box(tester, 'desk-ext-pick:1').top - box(tester, 'desk-dev-pick:0').bottom;
+      expect(apart, greaterThan(box(tester, 'desk-dev-pick:0').top - box(tester, 'desk-ext-pick:0').bottom));
+      await stop(tester);
+    });
+
+    testWidgets('also where the hub has not heard from the screen of that name', (tester) async {
+      await linked(tester, 390, second: long, heard: false);
+      expect(box(tester, 'desk-dev-pick:1').top, greaterThan(box(tester, 'desk-ext-pick:1').bottom));
+      expect(notWhole(tester, inside: row('201')), isEmpty);
+      await stop(tester);
+    });
+
+    testWidgets('an extension the PBX did not name is typed in a box that shows it whole', (tester) async {
+      await linked(tester, 390, named: false);
+      for (final n in [0, 1]) {
+        final typed = tester.state<EditableTextState>(
+          find.descendant(of: key('desk-ext:$n'), matching: find.byType(EditableText)),
+        );
+        expect(typed.renderEditable.maxScrollExtent, 0, reason: '$n');
+        expect(box(tester, 'desk-ext:$n').width, greaterThan(120), reason: 'and its name on its edge');
+      }
+      await stop(tester);
+    });
+
+    testWidgets('and beside each other on an iPad', (tester) async {
+      await linked(tester, 820, second: long);
+      expect(box(tester, 'desk-dev-pick:1').top, box(tester, 'desk-ext-pick:1').top);
+      await stop(tester);
+    });
+
+    testWidgets('a long name that is being typed moves nothing', (tester) async {
+      await linked(tester, 390);
+      await tester.tap(key('desk-dev-pick:1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Other…').last);
+      await tester.pumpAndSettle();
+      final before = (box(tester, 'desk-ext-pick:1'), box(tester, 'desk-dev:1'));
+      await tester.enterText(key('desk-dev:1'), '$long, on the left');
+      await tester.pumpAndSettle();
+      expect((box(tester, 'desk-ext-pick:1'), box(tester, 'desk-dev:1')), before);
+      await stop(tester);
+    });
+  });
+
   test('the links parse and serialize', () {
     final links = DeskPhoneLinks.fromJson({
       'links': [
@@ -451,6 +655,6 @@ void main() {
         {'extension': '200', 'device': 'tab1'},
       ],
     });
-    expect(DeskPhoneLinks.fromJson({}).links, isEmpty);
+    expect(DeskPhoneLinks.fromJson({'links': <Object>[]}).links, isEmpty);
   });
 }

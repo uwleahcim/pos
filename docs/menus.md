@@ -11,6 +11,32 @@ the bar too. With one menu open there are no tabs.
 A category's tile is as wide as a dish's and shorter (72 high), in a grid that holds categories alone; a
 grid that holds dishes as well has every tile at a dish's height (`how-much-fits.md`).
 
+## The menus and the search on one line
+
+The tabs and the search share one line over the categories, on every screen, so that neither takes a line of its own
+from the dishes. It is 56 high with its room over and under it, and taller with large type.
+
+- **The tabs come first**, each as wide as its name. Where they are more than the line holds, as five menus are on a
+  phone, they slide sideways, and the one on screen is kept in view.
+- **The search has what is left.** It says "Number or name" where that has room, "Search" where only that has, and on a
+  small phone nothing: its sign says it too. It is never narrower than a finger needs (48).
+- **Tapped, it takes the whole line** where what is typed would have no room beside the tabs, and gives it back. What is
+  looked for is read from its first letter that way, with letters of any size. Its cross clears the words, and with the
+  next press gives the line back; so do Escape, and the keyboard's Done with nothing typed. Words that stay in it keep
+  the line, so what was looked for stands over what was found while several of those dishes are rung in.
+- **Where there is room for both**, on an iPad and a Mac, nothing moves: the search stands beside the tabs all the time,
+  and another menu can be picked while words are typed in it.
+- **With a category open** the search fades and the tabs stay.
+
+Until 2027-01-01 the search had what the tabs left it and no more. On a phone that was "Number or …", and seven letters
+of what was typed; with large type its box was shorter than a letter, and with a fifth menu open it was gone, and the
+last menu with it.
+
+For developers: `_topLine` in `apps/pos_app/lib/screens/menu/search.dart` works the line out, once for a width, a size
+of type and the menus that are open; how wide the tabs are comes from the group of buttons itself
+(`ExpressiveButtonGroup.wide`). `apps/pos_app/test/menu_top_row_test.dart` has it with the letters of a real device, on
+two phones, a small one, and two tablets, and as the window widens and the letters grow.
+
 ## The search
 
 What is typed in the search field is taken word by word, and the best match comes first: `beef broccoli`
@@ -51,6 +77,10 @@ Whatever the plain text match of before found is still found (`f with b` still f
 only after the better matches. Categories are not searched: `vodka` finds no bottle, because no bottle is
 named vodka.
 
+Where nothing is found the place under the field says so ("No dish on the menu is called that."); until 2026-12-28 it
+was blank, and looked like a menu that had not come. With the field emptied the categories are back where they were
+scrolled to (`nothing-shifts.md`).
+
 The search runs in the app, over the menu it already holds (`apps/pos_app/lib/menu_search.dart`): it needs
 no hub, and the dishes are prepared once when the menu is read, so a key pressed costs far less than a
 frame (about a third of a millisecond for the restaurant's 535 dishes in the test runner; not measured on
@@ -67,7 +97,7 @@ the POS shows both as tabs." The drinks are not a flag on dishes or categories: 
 | Menu | Code | Sells | Open |
 | --- | --- | --- | --- |
 | Food | `dinner` | Every category of the kitchen's menu, Desserts (from the original POS), plus **Beverages** (tea, soda, juice) and Gift Certificates | Always |
-| Lunch | `lunch` | Lunch Specials | Mon to Sat 11:00 to 15:00 |
+| Lunch | `lunch` | Lunch Specials | Mon to Sat, 11 AM to 3 PM |
 | Drinks | `drinks` | Mixed Drinks (the cocktails), **Beverages**, Domestic Beer, Foreign Beer, White Wine, Red Wine, Sparkling Wine, Sake & Plum Wine, and the shelves from `bar.json`: Whiskey, Vodka, Gin, Rum, Tequila, Cognac & Brandy, Liqueurs & Cordials, Aperitifs & Vermouth | Always |
 
 Beverages is on both menus: one category, two sections (`dinner/beverages`, `drinks/beverages`), and two
@@ -142,7 +172,8 @@ each menu, in the order of the tabs:
 - **Always** or **At set hours**. A menu that never had hours starts at 11 AM to 3 PM, every day, to change
   from there. Back at **At set hours** after Always, a menu has the hours it was saved with again.
 - **The days**, one button each, lit where the menu is open, and two buttons for the times, **From 11 AM**
-  and **Until 3 PM**, which open the clock. Midnight picked as the end is the end of that day.
+  and **Until 3 PM**, which open the clock. A device set to 24-Hour Time says 11:00 and 15:00, here and under the
+  menu's name. Midnight picked as the end is the end of that day.
 - **Add other hours**, for a day that has different ones: Monday to Friday 11 to 3 and Saturday 12 to 4. The
   bin takes one of several away. The last one goes with **Always**. New hours start on the days that have none
   yet, or on every day where each has some (lunch and a late night).

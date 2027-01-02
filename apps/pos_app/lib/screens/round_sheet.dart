@@ -7,6 +7,7 @@ import '../check_order.dart' show sentWords;
 import '../rounds.dart';
 import 'bar_note.dart' show wordsWide;
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// What was picked to be had again, how many of each, and whether it goes to the bar at once ([fire]) or waits on
 /// the check like any dish just rung in.
@@ -154,7 +155,7 @@ class _RoundSheetState extends State<RoundSheet> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
+                    child: UnbrokenText(
                       '${sent[0].toUpperCase()}${sent.substring(1)}',
                       style: theme.textTheme.titleSmall?.copyWith(fontFeatures: PosTheme.tabular),
                     ),

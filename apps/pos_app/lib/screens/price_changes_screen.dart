@@ -5,15 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../live.dart';
 import '../price_changes.dart';
-import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'price_changes_back.dart';
+import 'read_bar.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show ReportLine;
+import 'unbroken_text.dart';
 
 /// The prices that changed (docs/price-changes.md): each time new prices were saved, newest first, with
 /// every price the save changed, what it was and what it is. It is for whoever has to say the same on the
@@ -98,8 +99,7 @@ class _Price extends _Line {
 
 class _PriceChangesScreenState extends State<PriceChangesScreen> {
   PriceChanges? _list; // what the hub listed, once it answered
-  String? _stopped; // why the list could not be read
-  bool _old = false; // a hub from before the list
+  Unread? _stopped; // why the list could not be read
   bool _reading = false;
   int _asked = 0;
   bool _news = false; // the hub lists something else since: a mark on the button that reads it again
@@ -146,7 +146,6 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     final newest = list.saves.firstOrNull?.save;
     if (newest != null && newest != _list?.saves.firstOrNull?.save) _open.add(newest);
     _list = list;
-    _old = false;
     _news = false;
     _reading = false;
   }
@@ -166,13 +165,12 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       if (!mounted || ask != _asked) return;
       setState(() {
         _reading = false;
-        _old = err.status == 404;
-        _stopped = switch (err.status) {
-          401 || 403 => priceChangesHourOver,
-          404 => 'This hub does not list the prices that changed yet. Update the hub.',
-          null => 'The hub is not answering.',
-          _ => (err.detail?['message'] as String?) ?? err.message,
-        };
+        _stopped = unread(
+          err,
+          'The prices that changed',
+          hour: 'the menu editor',
+          older: 'This hub does not list the prices that changed yet. Update the hub.',
+        );
       });
     }
   }
@@ -205,9 +203,8 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     } on ApiException catch (err) {
       said = switch (err.status) {
         401 || 403 => priceChangesHourOver,
-        null when err.unsure => tookTooLong(err, may: 'The prices may still have printed', again: 'printing')!,
-        null => 'The hub is not answering: nothing was printed',
-        _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',
+        _ when err.unsure => tookTooLong(err, may: 'The prices may still have printed', again: 'printing')!,
+        _ => notDone(err, 'nothing was printed'),
       };
     }
     if (!mounted) return;
@@ -220,7 +217,6 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('price-changes-refused'),
-      insetPadding: boxInset(context), // a phone keeps its width
       title: Text(title),
       // (as wide as the app's boxes are, on a desk too: left to themselves the words take the window's width)
       content: SizedBox(
@@ -263,14 +259,6 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       if (backReadsAgain(err)) unawaited(_read());
       await _refused(pricesBackRefused, notPutBack(err, hourOver: priceChangesHourOver));
     }
-  }
-
-  /// "Today at 9:05 AM", "Tue Dec 8 at 9:05 AM": when a save was made.
-  String _when(PriceSave save) {
-    final at = save.at;
-    if (at == null) return 'Save ${save.save}';
-    final day = saveDayWords(at, _now);
-    return '$day at ${TimeOfDay.fromDateTime(at).format(context)}';
   }
 
   /// The lines of the list as it stands: every save's heading, and under an open one what it changed. The
@@ -334,8 +322,12 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_when(save), key: ValueKey('price-save-when:$id'), style: theme.textTheme.titleMedium),
-                            Text(
+                            UnbrokenText(
+                              savedWhenWords(save, _now),
+                              key: ValueKey('price-save-when:$id'),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            UnbrokenText(
                               '${savedByWords(save, _now)} · ${wentWords(save.up, save.down)}',
                               key: ValueKey('price-save-says:$id'),
                               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -406,11 +398,10 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     final scheme = theme.colorScheme;
     final list = _list;
     final Widget body;
-    if (_stopped case final words?) {
-      body = NotRead(
-        key: ValueKey(_old ? 'price-changes-old' : 'price-changes-stopped'),
-        older: _old,
-        words: words,
+    if (_stopped case final why? when list == null) {
+      body = NotRead.because(
+        why,
+        key: ValueKey(why.older ? 'price-changes-old' : 'price-changes-stopped'),
         onAgain: _read,
       );
     } else if (list == null) {
@@ -442,23 +433,14 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Prices that changed'),
-        actions: [
-          IconButton(
-            key: const ValueKey('price-changes-refresh'),
-            tooltip: _news ? 'Prices were saved since: read again' : 'Read again',
-            onPressed: _reading ? null : _read,
-            // The news is a mark on the button: it lies over the button and takes no room, so a save made
-            // at another terminal moves nothing here. In the colour of a count, not of trouble.
-            icon: Badge(
-              key: const ValueKey('price-changes-news'),
-              isLabelVisible: _news,
-              backgroundColor: scheme.primary,
-              child: const Icon(Icons.refresh),
-            ),
-          ),
-        ],
+      appBar: readBar(
+        context,
+        'Prices that changed',
+        prefix: 'price-changes',
+        failed: list == null ? null : _stopped,
+        onRead: _reading ? null : _read,
+        news: _news,
+        tip: _news ? 'Prices were saved since: read again' : 'Read again',
       ),
       body: ReadingColumn(child: body),
     );

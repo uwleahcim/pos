@@ -10,14 +10,18 @@ import '../guests_report.dart';
 import '../points.dart';
 import '../sales_report.dart' show Change;
 import 'check_history_screen.dart';
+import 'expressive.dart' show OnceItLasts;
 import 'fold_away.dart';
 import 'guest_edit_dialog.dart';
 import 'guest_tag_mark.dart';
+import 'not_read.dart';
 import 'points_by_hand_dialog.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'say.dart';
 import 'span_report.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 import 'who_paid.dart';
 
 /// The guest list, for a manager (docs/guest-list.md): every customer who ordered with a phone number in
@@ -67,7 +71,7 @@ class GuestsScreen extends StatefulWidget {
 
 class _GuestsScreenState extends State<GuestsScreen> {
   GuestsReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
 
   /// How many times the list was put in another order or another list was picked: each time it is a new
@@ -101,7 +105,11 @@ class _GuestsScreenState extends State<GuestsScreen> {
   /// where it did not.
   final _open = <String>{};
   final _details = <String, GuestDetail>{};
-  final _detailErrors = <String, String>{};
+  final _detailErrors = <String, Unread>{};
+
+  /// The guests tapped whose visits are on their way: each opens with them, and after [OnceItLasts.unseen] without
+  /// (docs/nothing-shifts.md, "What a tap opens").
+  final _opening = <String, Timer>{};
 
   @override
   void initState() {
@@ -161,8 +169,9 @@ class _GuestsScreenState extends State<GuestsScreen> {
       if (!mounted || ask != _asked) return;
       setState(() {
         _report = report;
-        // read again: what was read closely before may have moved too
-        _details.clear();
+        // read again: what was read closely before may have moved too. A guest who is open stays as they were read
+        // until the hub has said them again, or their row fell shut and opened once more under the finger.
+        _details.removeWhere((phone, _) => !_open.contains(phone));
         _detailErrors.clear();
         _reshow();
       });
@@ -176,7 +185,6 @@ class _GuestsScreenState extends State<GuestsScreen> {
   }
 
   Future<void> _loadDetail(String phone) async {
-    if (_details.containsKey(phone)) return;
     setState(() => _detailErrors.remove(phone));
     try {
       final detail = await widget.api.guestDetail(widget.token, phone);
@@ -188,16 +196,28 @@ class _GuestsScreenState extends State<GuestsScreen> {
       final gone = err.status == 404 && err.word == Refusal.noGuest;
       setState(
         () => _detailErrors[phone] = gone
-            ? (err.detail?['message'] as String?) ?? 'No visit from this number in the last year.'
-            : reportError(err, 'the guest list'),
+            ? Unread((err.detail?['message'] as String?) ?? 'No visit from this number in the last year.')
+            : unread(err, 'The visits', hour: 'Location'),
       );
     }
   }
 
   void _toggle(Guest guest) {
-    final opening = !_open.contains(guest.phone);
-    setState(() => opening ? _open.add(guest.phone) : _open.remove(guest.phone));
-    if (opening) _loadDetail(guest.phone);
+    final phone = guest.phone;
+    if (_opening.remove(phone) case final patience?) {
+      patience.cancel(); // tapped again before it was open: it stays closed
+    } else if (_open.contains(phone) || _details.containsKey(phone)) {
+      setState(() => _open.remove(phone) || _open.add(phone));
+    } else {
+      _opening[phone] = Timer(OnceItLasts.unseen, () => _unfold(phone));
+      unawaited(_loadDetail(phone).whenComplete(() => _unfold(phone)));
+    }
+  }
+
+  /// Opens the guest who was tapped, unless they were tapped once more meanwhile, or are open already.
+  void _unfold(String phone) {
+    final patience = _opening.remove(phone)?..cancel();
+    if (patience != null && mounted) setState(() => _open.add(phone));
   }
 
   /// The tags and the note of [guest], for a manager to change, and where the hub keeps them the guest's
@@ -474,11 +494,12 @@ class _GuestsScreenState extends State<GuestsScreen> {
           '${pointsWords(report.points!.earning.back)} for coming back',
   };
 
-  Widget _chips(GuestsReport? report) {
-    final totals = report?.totals;
-    Widget chip(GuestList one, String key, int? count) => ChoiceChip(
+  /// The lists, each with how many are in it: with the report, as nothing is known to choose from before it.
+  Widget _chips(GuestsReport report) {
+    final totals = report.totals;
+    Widget chip(GuestList one, String key, int count) => ChoiceChip(
       key: ValueKey('guests:$key'),
-      label: Text(count == null ? one.words : '${one.words} ${_many(count)}'),
+      label: Text('${one.words} ${_many(count)}'),
       selected: _list == one,
       onSelected: (_) => _relay(() => _list = one),
     );
@@ -490,13 +511,13 @@ class _GuestsScreenState extends State<GuestsScreen> {
           spacing: 8,
           runSpacing: 6,
           children: [
-            chip(GuestList.all, 'all', report?.shown),
-            chip(GuestList.regulars, 'regulars', totals?.regulars),
-            chip(GuestList.lapsed, 'lapsed', totals?.lapsed),
-            chip(GuestList.fresh, 'new', totals?.fresh),
+            chip(GuestList.all, 'all', report.shown),
+            chip(GuestList.regulars, 'regulars', totals.regulars),
+            chip(GuestList.lapsed, 'lapsed', totals.lapsed),
+            chip(GuestList.fresh, 'new', totals.fresh),
             // who a bonus for coming back waits for, once the owner set one: the ones to ring up
-            if (report != null && report.saysBackWaiting)
-              chip(GuestList.backWaiting, 'back-waiting', totals?.backWaiting),
+            if (totals.backWaiting case final waiting? when report.saysBackWaiting)
+              chip(GuestList.backWaiting, 'back-waiting', waiting),
           ],
         ),
       ),
@@ -548,7 +569,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           key: const ValueKey('guests-days'),
           style: theme.textTheme.titleMedium,
         ),
-        Text(
+        UnbrokenText(
           // the days run over two years, so each says its own
           'Everyone who ordered with a phone number, ${local.formatShortDate(report.first)} to '
           '${local.formatShortDate(report.last)}${_andWho(report)}.',
@@ -756,11 +777,14 @@ class _GuestsScreenState extends State<GuestsScreen> {
 
     final reachedSaid = [
       if (reached?.by('name') != null)
-        Text('Name: ${guest.name}${typedBy('name')}', key: ValueKey('guest-name:${listed.phone}')),
+        UnbrokenText('Name: ${guest.name}${typedBy('name')}', key: ValueKey('guest-name:${listed.phone}')),
       if (reached != null && reached.email.isNotEmpty)
-        Text('E-mail: ${reached.email}${typedBy('email')}', key: ValueKey('guest-email:${listed.phone}')),
+        UnbrokenText('E-mail: ${reached.email}${typedBy('email')}', key: ValueKey('guest-email:${listed.phone}')),
       if (reached != null && reached.address.isNotEmpty)
-        Text('Address: ${reached.address}${typedBy('address')}', key: ValueKey('guest-address:${listed.phone}')),
+        UnbrokenText(
+          'Address: ${reached.address}${typedBy('address')}',
+          key: ValueKey('guest-address:${listed.phone}'),
+        ),
     ];
 
     Widget label(String words) => Padding(
@@ -778,7 +802,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           if (guest.tags.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
+              child: UnbrokenText(
                 'Tags: ${guest.tags.join(', ')}${tagsBy.isEmpty ? '' : ' ($tagsBy)'}',
                 key: ValueKey('guest-tags:${listed.phone}'),
               ),
@@ -786,7 +810,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           if (guest.note.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
+              child: UnbrokenText(
                 'Note: ${guest.note}${noteBy.isEmpty ? '' : ' ($noteBy)'}',
                 key: ValueKey('guest-note:${listed.phone}'),
               ),
@@ -816,7 +840,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           if (!guest.ordered)
             // in the list for their tags, or as a customer from before this POS: there is no visit, dish
             // or money of the year to show
-            Text(
+            UnbrokenText(
               guest.ordersEver > 0
                   ? [
                       since,
@@ -836,13 +860,13 @@ class _GuestsScreenState extends State<GuestsScreen> {
             ),
           // a guest with no visit has no points but the ones a manager gave them
           if (!guest.ordered && report.handRules != null && guest.points > 0)
-            Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
+            UnbrokenText(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
           // but a bonus waits for them too, where they were here before the year
           if (!guest.ordered) ?_backWaits(guest, report, small),
           if (!guest.ordered && report.handRules != null) ..._handed(context, listed, guest, detail, report),
           if (!guest.ordered) ...reachedLines,
           if (guest.ordered) ...[
-            Text(since, key: ValueKey('guest-since:${listed.phone}'), style: small),
+            UnbrokenText(since, key: ValueKey('guest-since:${listed.phone}'), style: small),
             Text(
               [
                 if (guest.perVisit != null) '${dollars(guest.perVisit!)} a visit',
@@ -853,12 +877,12 @@ class _GuestsScreenState extends State<GuestsScreen> {
               style: small,
             ),
             if (report.hasPoints)
-              Text(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
+              UnbrokenText(_pointsOf(guest, detail), key: ValueKey('guest-points:${listed.phone}'), style: small),
             ?_backWaits(guest, report, small),
             ..._handed(context, listed, guest, detail, report),
             ...reachedLines,
             if (guest.favourites.isNotEmpty) ...[
-              label('Favourite dishes'),
+              label('Favorite dishes'),
               for (final dish in guest.favourites)
                 ReportLine(
                   key: ValueKey('guest-dish:${listed.phone}:${dish.name}'),
@@ -869,13 +893,10 @@ class _GuestsScreenState extends State<GuestsScreen> {
             label('Latest visits'),
           ],
           if (failed != null)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(failed, key: ValueKey('guest-error:${listed.phone}'), style: small),
-                ),
-                TextButton(onPressed: () => _loadDetail(listed.phone), child: const Text('Try again')),
-              ],
+            NotRead.line(
+              failed,
+              wordsKey: ValueKey('guest-error:${listed.phone}'),
+              onAgain: () => _loadDetail(listed.phone),
             )
           else if (detail == null && guest.ordered)
             Padding(
@@ -1074,7 +1095,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
                       out: open,
                       size: 22,
                       color: scheme.onSurfaceVariant,
-                      semanticLabel: open ? 'Close' : 'Tags, note, favourite dishes and visits',
+                      semanticLabel: open ? 'Close' : 'Tags, note, favorite dishes and visits',
                     ),
                   ),
                 ),
@@ -1092,8 +1113,8 @@ class _GuestsScreenState extends State<GuestsScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = SpanError(prefix: 'guests', message: _error!, onRetry: _load);
+    if (report == null && _error != null) {
+      body = SpanError(prefix: 'guests', why: _error!, onRetry: _load);
     } else if (report == null) {
       body = const SpanReading(prefix: 'guests', many: true);
     } else {
@@ -1151,9 +1172,13 @@ class _GuestsScreenState extends State<GuestsScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Guests'),
-        actions: [
+      appBar: readBar(
+        context,
+        'Guests',
+        prefix: 'guests',
+        failed: report == null ? null : _error,
+        onRead: _load,
+        first: [
           // a guest nobody ordered from yet, typed in: where the hub keeps one
           if (report != null && report.types)
             IconButton(
@@ -1162,12 +1187,6 @@ class _GuestsScreenState extends State<GuestsScreen> {
               icon: const Icon(Icons.person_add_alt_1_outlined),
               onPressed: _add,
             ),
-          IconButton(
-            key: const ValueKey('guests-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
         ],
       ),
       body: Center(
@@ -1175,7 +1194,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
           constraints: const BoxConstraints(maxWidth: ReportPage.columnAtMost),
           child: Column(
             children: [
-              _chips(report),
+              if (report != null) _chips(report),
               Expanded(child: body),
             ],
           ),

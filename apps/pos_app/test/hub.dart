@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -23,6 +24,7 @@ import 'package:pos_app/printers.dart' show PrinterConfig;
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/restaurant.dart';
 import 'package:pos_app/screens/home_bar.dart';
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
@@ -58,6 +60,10 @@ http.Response json(Object body, [int status = 200]) {
   );
 }
 
+/// What a call runs into that finds no way to the hub at all (the pretend hub's `…Down`): it never left, so what it
+/// was to change is as it was. An answer that is lost on its way back is another thing ([Hub.deaf]).
+const noWay = SocketException('No route to host');
+
 /// What a hub answers a manager's call it turns away with [status]: its word for who must sign in (401) or
 /// who may not (403), and for anything else its words alone, as a hub's fault or a line of text comes.
 http.Response turnedAway(int status, String? message) => json({
@@ -80,8 +86,19 @@ Map<String, dynamic> table(String id, Map<String, dynamic> lines) => {
   'status': 'open',
   'fields': {'table': 'A1', 'guests': 2, 'order_type': 'dine_in'},
   'lines': lines,
-  'fired': {},
+  'fired': <String, dynamic>{},
+  'payments': <String, dynamic>{},
 };
+
+/// An order as a hub answers it: what a test left out of its own ([Hub.orders]) is there all the same, and empty.
+Map<String, dynamic> answeredOrder(Map<String, dynamic> order) => {
+  for (final part in const ['fields', 'lines', 'fired', 'discounts', 'charges', 'payments']) part: <String, dynamic>{},
+  'allergies': const [],
+  ...order,
+};
+
+/// An order as the app has it from a hub ([answeredOrder]).
+Order readOrder(Map<String, dynamic> order) => Order.fromJson(answeredOrder(order));
 
 /// A line as the hub lists it. [sentMs] is when the kitchen got it, as a hub that tells the time says;
 /// with it the line is sent whatever [fired] says. A line that is `fired` with no time is an older hub's.
@@ -229,7 +246,7 @@ class Hub {
   Future<http.Response> _matchNumbers(http.Request request) async {
     final known = numbers;
     if (known == null) return json({'detail': 'Method Not Allowed'}, 405);
-    if (numbersDown) throw const SocketException('down');
+    if (numbersDown) throw noWay;
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     numberAsks.add(body);
     numberAuths.add(request.headers['authorization']);
@@ -789,6 +806,17 @@ class Hub {
   final pricePrints = <Map<String, dynamic>>[];
   String? pricePrinter = 'Takeout';
   Completer<void>? pricePrintHeld;
+
+  /// The menu's history in words (docs/menu-editor-look.md; `GET /admin/menu/history`): every save the hub has,
+  /// newest first, and null is a hub older than it (404). It hands out [menuHistoryPage] of them at a time (a real
+  /// one 30), those before the save `before` names where a read asks for them ([menuHistoryAsks]), and says whether
+  /// there are older ones. [menuHistoryDown] fails a read as if no hub answered, and while [menuHistoryHeld] is set
+  /// no answer to one goes out.
+  List<Map<String, dynamic>>? menuHistory = [];
+  int menuHistoryPage = 30;
+  final menuHistoryAsks = <String?>[];
+  bool menuHistoryDown = false;
+  Completer<void>? menuHistoryHeld;
 
   /// Putting the old prices of a save back (`POST /admin/menu/price-changes/{save}/back`): the list says
   /// the menu's revision with its saves ([priceRevision]; null is a hub from before this, whose list says
@@ -1501,7 +1529,7 @@ class Hub {
     final had = points;
     if (had == null) return json({'detail': 'Not Found'}, 404);
     if (request.method != 'PUT') return json(had);
-    if (pointsDown) throw const SocketException('down');
+    if (pointsDown) throw noWay;
     pointsAuth = request.headers['authorization'];
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     pointsSaves.add(body);
@@ -1613,7 +1641,7 @@ class Hub {
   Future<http.Response> _suggest(http.Request request) async {
     final lists = addressLists;
     if (lists == null) return json({'detail': 'Not Found'}, 404);
-    if (addressesDown) throw const SocketException('down');
+    if (addressesDown) throw noWay;
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     addressAsks.add(body);
     await addressWaits?.future;
@@ -2155,7 +2183,7 @@ class Hub {
   http.Response _byHand(http.Request request, String phone) {
     final sent = jsonDecode(request.body) as Map<String, dynamic>;
     handPosts.add((phone, sent));
-    if (handDown) throw const SocketException('down');
+    if (handDown) throw noWay;
     http.Response no(int status, Map<String, dynamic> detail) => json({'detail': detail}, status);
     if (refuseHand case (final status, final code, final words)?) return no(status, {'error': code, 'message': words});
     pins.add(sent['pin'] as String? ?? '');
@@ -2223,7 +2251,7 @@ class Hub {
   }
 
   http.Response _tagBox(http.Request request) {
-    if (tagBoxDown) throw const SocketException('down');
+    if (tagBoxDown) throw noWay;
     final digits = phoneDigits(request.url.queryParameters['phone']);
     tagBoxAsks.add((digits, request.headers['authorization']));
     if (refuseTagBox != null) {
@@ -2273,7 +2301,7 @@ class Hub {
 
   http.Response _paid(http.Request request, String path) {
     paidAuth = request.headers['authorization'];
-    if (paidDown) throw const SocketException('down');
+    if (paidDown) throw noWay;
     if (path == '/reports/guests/payers') {
       paidListAsks++;
       return json({'first': '2025-11-17', 'last': '2026-11-16', 'now_ms': clockNow, 'checks': _waitingChecks()});
@@ -2833,7 +2861,7 @@ class Hub {
   Future<http.Response> _shipday(http.Request request) async {
     final picture = shipday;
     if (picture == null) return json({'detail': 'Not Found'}, 404);
-    if (shipdayDown) throw const SocketException('down');
+    if (shipdayDown) throw noWay;
     if (request.url.path == '/shipday' && request.method == 'GET') {
       shipdayAsks += 1;
       if (request.url.queryParameters['looking'] == 'true') shipdayLooks += 1;
@@ -3719,9 +3747,7 @@ class Hub {
       contestBoardAuth = request.headers['authorization'];
       contestBoardAsks.add(whole);
       if (contestBoardAuth == null || refuseContestBoard != null) {
-        return json({
-          'detail': {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
-        }, refuseContestBoard ?? 401);
+        return turnedAway(refuseContestBoard ?? 401, 'sign in with a manager PIN');
       }
       final contest = contests!.where((c) => c['id'] == whole).firstOrNull;
       if (contest == null) {
@@ -4091,32 +4117,36 @@ class Hub {
     List<Map<String, dynamic>> look = const [],
     List<Map<String, dynamic>> trouble = const [],
     List<Map<String, dynamic>>? accounts,
-  }) => {
-    'accounts': ?accounts,
-    'configured': asks,
-    'source': asks ? 'gloriafood' : null,
-    'running': asks && running,
-    'writable': writable,
-    'asked_ms': answeredMs,
-    'answered_ms': answeredMs,
-    'last_failure': null,
-    'push': {'configured': pushes, 'pushed_ms': pushedMs, 'refused': null},
-    'today': {
-      'came': came,
-      'by_push': byPush,
-      'by_poll': came - byPush,
-      'placed': placed,
-      'booked': booked, // tables booked on the website that went into the reservation book
-      'kept': kept,
-      'failed': failed,
-      'unread': unread,
-    },
-    'waiting': waiting,
-    'look': look,
-    'seen_ms': 0,
-    'news': look.where((row) => row['new'] == true).length,
-    'trouble': trouble,
-  };
+  }) {
+    // (as the real one does: a made-up hub that counts one and lists none has the screen say two things at once)
+    assert(failed == 0 || look.any((row) => row['state'] == 'failed'), 'a hub lists what it could not put on');
+    return {
+      'accounts': ?accounts,
+      'configured': asks,
+      'source': asks ? 'gloriafood' : null,
+      'running': asks && running,
+      'writable': writable,
+      'asked_ms': answeredMs,
+      'answered_ms': answeredMs,
+      'last_failure': null,
+      'push': {'configured': pushes, 'pushed_ms': pushedMs, 'refused': null},
+      'today': {
+        'came': came,
+        'by_push': byPush,
+        'by_poll': came - byPush,
+        'placed': placed,
+        'booked': booked, // tables booked on the website that went into the reservation book
+        'kept': kept,
+        'failed': failed,
+        'unread': unread,
+      },
+      'waiting': waiting,
+      'look': look,
+      'seen_ms': 0,
+      'news': look.where((row) => row['new'] == true).length,
+      'trouble': trouble,
+    };
+  }
 
   /// One of the restaurant's accounts as the status lists it: whether the hub has its key, when GloriaFood
   /// last answered for it, why it does not ([reason]) and how many orders it brought today.
@@ -4171,7 +4201,7 @@ class Hub {
   http.Response _online(http.Request request) {
     final status = online;
     if (status == null) return json({'detail': 'Not Found'}, 404);
-    if (onlineDown) throw const SocketException('down');
+    if (onlineDown) throw noWay;
     if (request.url.path == '/online/status' && request.method == 'GET') {
       onlineAsks += 1;
       return json(status);
@@ -4300,6 +4330,9 @@ class Hub {
   /// method and path and what it carried. [refuseBook] answers the next change with a status and a reason,
   /// and [bookDown] fails every call of the book as if no hub answered, while the rest of the hub goes on.
   List<Map<String, dynamic>>? bookings;
+
+  /// Holds the answer to a change of the book back until it completes.
+  Completer<void>? bookHeld;
   String bookToday = '2026-11-16';
   final bookAsks = <String?>[];
   final bookPosts = <(String, Map<String, dynamic>)>[];
@@ -4317,6 +4350,12 @@ class Hub {
     final on = DateTime.parse(day);
     final hour = int.parse(time.split(':')[0]), minute = int.parse(time.split(':')[1]);
     return DateTime(on.year, on.month, on.day + (hour < 4 ? 1 : 0), hour, minute).millisecondsSinceEpoch;
+  }
+
+  /// The time of a reservation at [ms] as the hub says it, to 24 hours: "18:30".
+  static String timeAt(int ms) {
+    final at = DateTime.fromMillisecondsSinceEpoch(ms);
+    return '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
   }
 
   /// A standing reservation as the hub answers it.
@@ -4446,7 +4485,8 @@ class Hub {
   /// A check's history (docs/check-history.md). [histories] answers `GET /orders/<id>/history` by the order
   /// asked for; one it has nothing for is `unknown_id`, and null is a hub older than the history. Each ask
   /// is in [historyAsks] and the token of the last one in [historyAuth]; [refuseHistory] answers with a
-  /// status instead. [eventPhotos] answers `GET /events/photos/<id>` with a picture's bytes, 404 otherwise.
+  /// status instead. [eventPhotos] answers `GET /events/photos/<id>` with a picture's bytes, 404 otherwise, and
+  /// [photoAuthOver] refuses them all: the manager's hour ended since the history was read.
   Map<String, Map<String, dynamic>>? histories = {};
   final historyAsks = <String>[];
   String? historyAuth;
@@ -4460,6 +4500,7 @@ class Hub {
   };
   int? refuseHistory;
   final eventPhotos = <String, List<int>>{};
+  bool photoAuthOver = false;
 
   /// An order's recorded calls (docs/call-recordings.md). [calls] answers `GET /orders/<id>/calls` by the
   /// order asked for, each call as the hub lists it ([recorded] makes one); an order it has nothing for has
@@ -4500,6 +4541,17 @@ class Hub {
 
   /// It takes what it is sent and the answer never arrives: the cable pulled after the request left.
   bool deaf = false;
+
+  /// It takes what it is sent and says nothing this app can read, as a hub of another version may.
+  bool garbled = false;
+
+  /// The paths this hub fails on, with everything else as it was: the fault is its own (500), and it says no more.
+  final failsOn = <String>{};
+  final failed = <String>[]; // the paths of the calls it failed on, one for each
+
+  /// The paths whose next call is cut on its way: one answer lost on the Wi-Fi, with the hub there. (Not for a call
+  /// that would be a terminal's first: that one is an outage at once.)
+  final cut = <String>{};
 
   /// What each new thing a screen named was made as (`pos.api.once`): a party, a reservation, a note, an
   /// entry of the log or of the waste log, by the `id` its call carried. A call that carries one of these
@@ -4833,6 +4885,10 @@ class Hub {
   /// the menu since the sheet opened. Null prices every dish.
   String? refusePrice;
 
+  /// What it says of a dish that still waits for a choice, by the group's id ("rice": "Choose rice"), for as long as
+  /// nothing of the group is picked.
+  final mustChoose = <String, String>{};
+
   /// The dishes it describes that have no fixture (`GET /menu/items/<code>`), by code, and every line it was
   /// asked to price (`POST /menu/price`). Like the real hub, it prices a dish that came with a typed price
   /// at that price and calls it what was typed for it.
@@ -4844,7 +4900,7 @@ class Hub {
   List<Map<String, dynamic>> board = [];
   final boardChanges = <Map<String, dynamic>>[];
 
-  /// The check it serves for every order (it prices nothing itself), and its pricing rules. One that says
+  /// The check it serves for every order (where a test gave none: [_addedUp]), and its pricing rules. One that says
   /// `exempts` is a hub that can mark a check tax exempt; [refuseExempt] is a code and the words it refuses
   /// the next mark with, whatever PIN came.
   Map<String, dynamic>? check;
@@ -5524,7 +5580,7 @@ class Hub {
             ),
             fSpec('ticket_number', 'Ticket #', '#3412'),
             fSpec('order_type', 'Order type', 'dine in / takeout / delivery'),
-            fSpec('ticket_time', 'Sent time', '18:42', align: 'right'),
+            fSpec('ticket_time', 'Sent time', '6:42 PM', align: 'right'),
             fSpec('order_number', 'Order #', '#42', size: 'large', bold: true),
             fSpec('customer_name', 'Customer / tab name', 'LINDA P.', size: 'large', bold: true),
             fSpec('table_name', 'Table', 'Table 12', bold: true),
@@ -5657,7 +5713,7 @@ class Hub {
             fSpec('pack_header', 'PACK SHEET heading', 'PACK SHEET', size: 'large', bold: true, align: 'center'),
             fSpec('order_number', 'Order #', '#54', size: 'large', bold: true),
             fSpec('customer_name', 'Customer name', 'HARBOR TECH OFFICE', size: 'large', bold: true),
-            fSpec('promised_time', 'Promised event time', 'FOR 12:00', bold: true),
+            fSpec('promised_time', 'Promised event time', 'FOR 12:00 PM', bold: true),
             fSpec('handover_mode', 'Pickup / delivery mode', 'DELIVERY', size: 'large', bold: true),
             fSpec('delivery_address', 'Delivery address', 'Address', bold: true),
             fSpec('channel', 'Order channel', 'Catering', bold: true),
@@ -6095,11 +6151,75 @@ class Hub {
   /// as hubs do since 2026-11-12. Off, it is an older hub: every read comes in full.
   bool namesAnswers = true;
 
+  /// The price at which it sells every dish of a check that a screen opened. With one it keeps such a check, as a real
+  /// hub does, and numbers it where it is to go (No. 62); null, for a test that looks at what was sent alone, it has no
+  /// such order.
+  String? sellsNewAt;
+
+  /// What becomes of the body of an answer, by its path, before it goes out: a test's own numbers in what this hub
+  /// says anyway.
+  String Function(String path, String body)? retold;
+
+  /// What the check of the order [id] says where a test gave none: every dish on it, as a real hub lists them, at the
+  /// price the order carries for it (one without a price at 0.00), and what they come to with the tax.
+  Map<String, dynamic> _addedUp(String id) {
+    final order = orders.where((order) => order['order_id'] == id).firstOrNull;
+    int cents(Object? price) => (double.parse('${price ?? 0}') * 100).round();
+    String said(int cents) => (cents / 100).toStringAsFixed(2);
+    var subtotal = 0;
+    final lines = [
+      for (final MapEntry(key: id, value: line as Map) in ((order?['lines'] as Map?) ?? const {}).entries)
+        if (line case {'item': final String name} when (line['status'] ?? 'active') == 'active')
+          () {
+            final priced = line['priced'] as Map? ?? const {}, qty = line['qty'] as int? ?? 1;
+            final total = cents(priced['unit_price']) * qty;
+            subtotal += total;
+            return {
+              'line_id': id,
+              'name': priced['name'] ?? name,
+              'qty': qty,
+              'seat': line['seat'],
+              'unit_price': priced['unit_price'] ?? '0',
+              'total': said(total),
+              'modifiers': priced['modifiers'] ?? const <Object>[],
+              'tax_class': priced['tax_class'],
+            };
+          }(),
+    ];
+    final tax = (subtotal * 7 / 100).round(), total = subtotal + tax;
+    final payments = [
+      for (final MapEntry(key: id, value: payment as Map) in ((order?['payments'] as Map?) ?? const {}).entries)
+        {'payment_id': id, ...payment},
+    ];
+    final paid = payments.fold(0, (sum, payment) => sum + cents(payment['amount']));
+    return {
+      'lines': lines,
+      'subtotal': said(subtotal),
+      'tax_rate_pct': '7.00',
+      'tax': said(tax),
+      'total': said(total),
+      'payments': payments,
+      'paid': said(paid),
+      'due': said(max(0, total - paid)),
+    };
+  }
+
   /// The hub as the terminal reaches it: [answer], with every read named like the real hub names them.
   Future<http.Response> handle(http.Request request) async {
     if (down) throw http.ClientException('connection refused', request.url);
+    if (cut.remove(request.url.path)) {
+      throw http.ClientException('Connection closed before full header was received', request.url);
+    }
+    if (failsOn.contains(request.url.path)) {
+      failed.add(request.url.path);
+      return json({'detail': 'Internal Server Error'}, 500);
+    }
     requests.add('${request.method} ${request.url.path}${request.url.hasQuery ? '?${request.url.query}' : ''}');
-    final answered = _screenGate(request) ?? await answer(request);
+    var answered = _screenGate(request) ?? await answer(request);
+    if (retold case final told?) {
+      final body = told(request.url.path, utf8.decode(answered.bodyBytes));
+      answered = http.Response.bytes(utf8.encode(body), answered.statusCode, headers: answered.headers);
+    }
     // a key made again rides on the answer to a good key, whatever the answer (`pos.api.screens.ScreenGate`)
     final renewed = renewScreenKey;
     final response = renewed == null || _screenOf(request).$1 != 'ok'
@@ -6110,6 +6230,7 @@ class Hub {
             headers: {...answered.headers, 'x-pos-screen-renewed': renewed},
           );
     if (deaf) throw http.ClientException('no answer came back', request.url);
+    if (garbled) return http.Response('not what this app knows', 200);
     if (!namesAnswers || request.method != 'GET' || response.statusCode != 200) return response;
     final etag = 'W/"${base64Encode(response.bodyBytes).hashCode}-${response.bodyBytes.length}"';
     if (request.headers['if-none-match'] == etag) {
@@ -6258,7 +6379,7 @@ class Hub {
       'quotes': [5, 10, 15, 20, 30, 45, 60, 90],
       'most': 60,
       'most_guests': 60,
-      'name_max': 24,
+      'name_max': 40,
       'note_max': 60,
       'party': ?party,
     };
@@ -6268,7 +6389,7 @@ class Hub {
   http.Response _waitlist(http.Request request) {
     final path = request.url.path;
     if (parties == null) return json({'detail': 'Not Found'}, 404);
-    if (waitDown) throw const SocketException('down');
+    if (waitDown) throw noWay;
     http.Response refused(int status, String error, String message) => json({
       'detail': {'error': error, 'message': message},
     }, status);
@@ -6440,7 +6561,7 @@ class Hub {
       'hold_minutes': 90,
       'most_guests': 60,
       'most_ahead_days': 366,
-      'name_max': 24,
+      'name_max': 40,
       'note_max': 80,
       'booking': ?(changed == null ? null : out(changed)),
     };
@@ -6450,10 +6571,10 @@ class Hub {
   Map<String, dynamic> bookFor(String day) => _bookOut(day);
 
   /// The reservation book: a day of it, and each change to a reservation.
-  http.Response _reservations(http.Request request) {
+  Future<http.Response> _reservations(http.Request request) async {
     final path = request.url.path;
     if (bookings == null) return json({'detail': 'Not Found'}, 404);
-    if (bookDown) throw const SocketException('down');
+    if (bookDown) throw noWay;
     http.Response refused(int status, String error, String message) => json({
       'detail': {'error': error, 'message': message},
     }, status);
@@ -6475,6 +6596,7 @@ class Hub {
     }
     final body = (jsonDecode(request.body) as Map).cast<String, dynamic>();
     bookPosts.add(('${request.method} $path', body));
+    await bookHeld?.future;
     final refuse = refuseBook;
     if (refuse != null) {
       refuseBook = null;
@@ -6778,9 +6900,12 @@ class Hub {
   /// how often the count for the button was asked for. [textSend] is what a text typed here can carry
   /// (`pictures` true once Twilio can fetch them from the hub); null is a hub from before pictures in the
   /// staff's texts, which says nothing of it. One that says nothing of `files` is a hub from before files
-  /// in the staff's texts ([sendsFiles] is what a hub that knows of them says once it can be reached).
+  /// in the staff's texts ([sendsFiles] is what a hub that knows of them says once it can be reached). What it finds of
+  /// words looked for comes once [textsFoundHeld] is done. [textsNotFor] are the people it will not count them for.
   List<Map<String, dynamic>>? textThreads;
+  Completer<void>? textsFoundHeld;
   final textsOf = <String, List<Map<String, dynamic>>>{};
+  final textsNotFor = <String>{};
   bool textsOn = true;
   String textsNumber = '+17815550100';
   Map<String, dynamic> textsListening = {'ok': true, 'at_ms': 0, 'said': ''};
@@ -6828,7 +6953,8 @@ class Hub {
   /// the first page it makes of a PDF sent from a screen);
   /// [textCardRefusals] what it refuses one with instead (status, error, words). [textMade] is a file as the
   /// hub makes it for a screen, by text, place and what (`t1/0/sound`, `t1/0/page/2`); one it has none of is
-  /// refused as a file it cannot read. [textLinks] is what a link leads to, by text and place, and
+  /// refused as a file it cannot read, and while [textMadeHeld] is set no answer to one goes out until a test
+  /// completes it. [textLinks] is what a link leads to, by text and place, and
   /// [textLinkImages] the picture that goes with it. [textFileAsks] is every such call, in order
   /// (`card t1/0`, `sound t1/0`, `link t1/0`, `image t1/0`). [textPreviews] is the location's setting; null
   /// is a hub older than it, which says nothing of previews. [textFilesOld] is a hub from before all this:
@@ -6838,6 +6964,7 @@ class Hub {
   final textSentPages = <String, List<int>>{};
   final textCardRefusals = <String, (int, String, String)>{};
   final textMade = <String, List<int>>{};
+  Completer<void>? textMadeHeld;
   final textLinks = <String, Map<String, dynamic>>{};
   final textLinkImages = <String, List<int>>{};
   final textFileAsks = <String>[];
@@ -6977,6 +7104,11 @@ class Hub {
     final unread = threads.where((thread) => (thread['unread'] as int) > 0).length;
     if (path == '/texts/unread') {
       textAsks += 1;
+      if (textsNotFor.contains(request.url.queryParameters['staff_id'])) {
+        return json({
+          'detail': {'error': 'not_allowed', 'role': 'server', 'power': 'texts'},
+        }, 403);
+      }
       return json({'on': textsOn, 'unread': unread});
     }
     if (path == '/texts') {
@@ -7309,7 +7441,7 @@ class Hub {
     final listed = pricesAhead;
     if (listed == null) return json({'detail': 'Not Found'}, 404);
     if (path == '/admin/menu/prices-ahead' && request.method == 'GET') {
-      if (pricesAheadDown) throw const SocketException('down');
+      if (pricesAheadDown) throw noWay;
       pricesAheadAsks++;
       pricesAheadAuths.add(auth);
       if (pricesAheadHeld != null) await pricesAheadHeld!.future;
@@ -7372,7 +7504,7 @@ class Hub {
     }
     final toName = _aheadName.firstMatch(path);
     if (toName != null && request.method == 'PUT') {
-      if (pricesNameDown) throw const SocketException('down');
+      if (pricesNameDown) throw noWay;
       pricesNamedAuths.add(auth);
       if (pricesNameHeld != null) await pricesNameHeld!.future;
       if (pricesNoName) return json({'detail': 'Not Found'}, 404);
@@ -7693,19 +7825,23 @@ class Hub {
 
   Future<http.Response> answer(http.Request request) async {
     final path = request.url.path;
-    if (path == '/orders') return json({'orders': orders});
+    if (path == '/orders') return json({'orders': orders.map(answeredOrder).toList()});
     if (path.startsWith('/admin/menu/prices-ahead')) return _pricesAhead(request);
     if (_priceBack.firstMatch(path) case final back? when request.method == 'POST') {
       return _putPricesBack(request, int.parse(back.group(1)!));
     }
-    if (path.startsWith('/texts')) return _texts(request);
+    if (path.startsWith('/texts')) {
+      if ((request.url.queryParameters['q'] ?? '').isNotEmpty) await textsFoundHeld?.future;
+      if ((request.url.queryParameters['as'] ?? '').isNotEmpty) await textMadeHeld?.future;
+      return _texts(request);
+    }
     if (path == '/customers/lookup') {
       final known = customers[phoneDigits(request.url.queryParameters['phone'])];
       if (known != null) return json(known);
     }
     if (path == '/customers/match') return _matchNumbers(request);
     if (path == '/customers/tags' && ringTags != null) {
-      if (tagsDown) throw const SocketException('down');
+      if (tagsDown) throw noWay;
       final digits = phoneDigits(request.url.queryParameters['phone']);
       tagAsks.add(digits);
       return json({'phone': digits, 'tags': ringTags![digits] ?? const <String>[]});
@@ -7719,7 +7855,7 @@ class Hub {
     final whoSits = _seatedOn.firstMatch(path);
     if (whoSits != null) {
       if (!seatedCall || (bookings == null && parties == null)) return json({'detail': 'Not Found'}, 404);
-      if (tableTagsDown) throw const SocketException('down');
+      if (tableTagsDown) throw noWay;
       final id = whoSits.group(1)!;
       seatedAsks.add(id);
       return json(_whoSits(id));
@@ -7727,7 +7863,7 @@ class Hub {
     final whoPays = _payerOf.firstMatch(path);
     if (whoPays != null && request.method == 'POST') {
       if (!payerCall) return json({'detail': 'Not Found'}, 404);
-      if (payerDown) throw const SocketException('down');
+      if (payerDown) throw noWay;
       final id = whoPays.group(1)!;
       final body = (jsonDecode(request.body) as Map).cast<String, dynamic>();
       final party = body['party'] as String? ?? '';
@@ -7754,7 +7890,7 @@ class Hub {
     final seatedOn = _tableTags.firstMatch(path);
     if (seatedOn != null) {
       if (ringTags == null) return json({'detail': 'Not Found'}, 404);
-      if (tableTagsDown) throw const SocketException('down');
+      if (tableTagsDown) throw noWay;
       final id = seatedOn.group(1)!;
       tableTagAsks.add(id);
       final tags = <String, String>{};
@@ -7970,9 +8106,7 @@ class Hub {
         'printed_at': _billAt(asked),
       }, 202);
     }
-    if (_check.hasMatch(path)) {
-      return json(check ?? {'lines': [], 'subtotal': '0.00', 'tax_rate_pct': '7.00', 'tax': '0.00', 'total': '0.00'});
-    }
+    if (_check.hasMatch(path)) return json(check ?? _addedUp(_check.firstMatch(path)!.group(1)!));
     if (path.startsWith('/menu/items/')) {
       final code = path.split('/').last;
       return json(items[code] ?? fixture('item_${code.toLowerCase()}'));
@@ -8109,7 +8243,7 @@ class Hub {
     if (_order.hasMatch(path)) {
       final id = _order.firstMatch(path)!.group(1)!;
       final order = orders.where((o) => o['order_id'] == id).firstOrNull;
-      return order == null ? json({'detail': 'not found'}, 404) : json(order);
+      return order == null ? json({'detail': 'not found'}, 404) : json(answeredOrder(order));
     }
     if (_calls.hasMatch(path)) {
       if (calls == null) return json({'detail': 'Not Found'}, 404);
@@ -8182,7 +8316,8 @@ class Hub {
     }
     if (_photo.hasMatch(path) && request.method == 'GET') {
       photoAuth = request.headers['authorization'];
-      if (photoAuth == null) return json(_signIn, 401); // as the hub: a session of whoever holds `history`
+      // as the hub: a session of whoever holds `history`
+      if (photoAuth == null || photoAuthOver) return json(_signIn, 401);
       final picture = eventPhotos[_photo.firstMatch(path)!.group(1)!];
       return picture == null ? json({'detail': 'no such photo'}, 404) : http.Response.bytes(picture, 200);
     }
@@ -8211,7 +8346,8 @@ class Hub {
       final asked = request.url.queryParameters['day'] ?? '';
       dayAsks.add(asked);
       final day = asked.isEmpty ? dayRunning : asked;
-      return json(days![asked] ?? {'day': day, 'today': day == dayRunning, 'now_ms': clockNow});
+      final none = {'day': day, 'today': day == dayRunning, 'now_ms': clockNow, 'sales': const {}, 'money': const {}};
+      return json(days![asked] ?? none);
     }
     if (path == '/reports/guests') {
       if (guests == null) return json({'detail': 'Not Found'}, 404);
@@ -8675,7 +8811,7 @@ class Hub {
       case '/addresses/whole':
         final wholes = addressWholes;
         if (wholes == null) return json({'detail': 'Not Found'}, 404);
-        if (addressesDown) throw const SocketException('down');
+        if (addressesDown) throw noWay;
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         wholeAsks.add(body);
         await wholeWaits?.future;
@@ -8724,7 +8860,7 @@ class Hub {
           foodCostAsks++;
           return json(foodCost!);
         }
-        if (foodCostDown) throw const SocketException('down');
+        if (foodCostDown) throw noWay;
         foodCostSaveAuths.add(foodCostAuth);
         if (foodCostHeld != null) await foodCostHeld!.future;
         if (_noManager(foodCostAuth) case final refused?) return refused;
@@ -8755,7 +8891,7 @@ class Hub {
         final whose = ofDish ? 'dish' : 'category', all = ofDish ? 'dishes' : 'categories';
         final older = foodCost == null || (ofDish ? noDishFoodCost : noCategoryFoodCost);
         if (older || request.method != 'PUT') return json({'detail': 'Not Found'}, 404);
-        if (dishFoodCostDown) throw const SocketException('down');
+        if (dishFoodCostDown) throw noWay;
         final auth = request.headers['authorization'];
         (ofDish ? dishFoodCostAuths : categoryFoodCostAuths).add(auth);
         if (dishFoodCostHeld != null) await dishFoodCostHeld!.future;
@@ -8779,15 +8915,25 @@ class Hub {
         onDishFoodCost?.call(sent);
         return json(foodCost!);
       case '/admin/menu':
-        if (adminMenuDown) throw const SocketException('down');
+        if (adminMenuDown) throw noWay;
         adminMenuAsks++;
         adminMenuAuths.add(request.headers['authorization']);
         if (adminMenuHeld != null) await adminMenuHeld!.future;
         if (_noManager(request.headers['authorization']) case final refused?) return refused;
         if (adminMenu == null) return json({'detail': 'Internal Server Error'}, 500);
         return json(adminMenu!);
+      case '/admin/menu/history':
+        if (menuHistoryDown) throw noWay;
+        final saves = menuHistory;
+        if (saves == null) return json({'detail': 'Not Found'}, 404);
+        if (menuHistoryHeld != null) await menuHistoryHeld!.future;
+        if (_noManager(request.headers['authorization']) case final refused?) return refused;
+        final before = request.url.queryParameters['before'];
+        menuHistoryAsks.add(before);
+        final left = saves.where((save) => before == null || (save['save'] as int) < int.parse(before)).toList();
+        return json({'saves': left.take(menuHistoryPage).toList(), 'older': left.length > menuHistoryPage});
       case '/admin/menu/price-changes':
-        if (priceChangesDown) throw const SocketException('down');
+        if (priceChangesDown) throw noWay;
         if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
         priceChangeAsks.add(request.url.queryParameters['saves'] ?? '');
         // (an answer that is held back says the list as it was when it was asked for, as a hub's does)
@@ -8817,7 +8963,7 @@ class Hub {
           'printed_at': {'id': 'front', 'name': pricePrinter},
         }, 202);
       case '/admin/menu/changes':
-        if (menuSaveDown) throw const SocketException('down');
+        if (menuSaveDown) throw noWay;
         final auth = request.headers['authorization'];
         menuSaveAuths.add(auth);
         if (menuSaveHeld != null) await menuSaveHeld!.future;
@@ -8946,7 +9092,7 @@ class Hub {
         if (report == null) return json({'detail': 'Not Found'}, 404);
         reportAuth = request.headers['authorization'];
         if (reportAuth == null) return json(_signIn, 401); // as the hub: a session of whoever holds `reports`
-        return json(report!);
+        return json({'discounts': <Object>[], 'charges': <Object>[], ...report!});
       case '/settings/desk_phones':
         if (request.method == 'PUT') {
           deskPhonesAuth = request.headers['authorization'];
@@ -9039,6 +9185,7 @@ class Hub {
             'logos': asked['logos'] ?? printLayouts!['logos'],
           };
         }
+        // (as the hub says a ticket in one line: what it is, how much, the first two dishes, and who has it)
         final autoTickets = [
           for (final o in orders)
             if ((o['lines'] as Map?)?.isNotEmpty == true)
@@ -9057,11 +9204,20 @@ class Hub {
                   for (final l in ls)
                     if (l['station'] is String && (l['station'] as String).isNotEmpty) l['station'] as String,
                 }.toList();
+                final names = [for (final l in ls) '${(l['priced'] as Map?)?['name'] ?? l['item']}'];
+                final many = ls.fold<int>(0, (sum, l) => sum + ((l['qty'] as int?) ?? 1));
                 return {
                   'order_id': o['order_id'],
-                  'title': title.isEmpty ? 'Order' : title,
-                  'subtitle':
-                      '${dlv ? 'Delivery' : (tbl.isNotEmpty ? 'Dine-in' : 'To-go')} · ${ls.map((l) => l['item']).join(', ')}',
+                  'title': title.isEmpty ? 'To-go order' : title,
+                  'subtitle': [
+                    dlv ? 'Delivery' : (tbl.isNotEmpty ? 'Dine-in' : 'To-go'),
+                    '$many ${many == 1 ? 'dish' : 'dishes'}',
+                    '${names.take(2).join(', ')}${names.length > 2 ? ' +${names.length - 2}' : ''}',
+                    if (dlv && f['address'] != null)
+                      '${f['address']}'
+                    else if (f['server'] != null)
+                      'Server ${f['server']}',
+                  ].join(' · '),
                   'order_type': otype,
                   'status': o['status'] ?? 'open',
                   'stations': stations,
@@ -9513,9 +9669,17 @@ class Hub {
         priced.add(asked);
         if (refusePrice != null) return json({'detail': refusePrice}, 409);
         if (asked['price'] != null) {
-          return json({'name': asked['name'] ?? 'Market fish', 'unit_price': asked['price']});
+          return json({'name': asked['name'] ?? 'Market fish', 'unit_price': asked['price'], 'problems': const []});
         }
-        return json({'name': "General Tso's Chicken (Quart)", 'unit_price': '26.95'});
+        final picked = {for (final choice in asked['selections'] as List? ?? const []) (choice as Map)['group_id']};
+        return json({
+          'name': "General Tso's Chicken (Quart)",
+          'unit_price': '26.95',
+          'problems': [
+            for (final MapEntry(key: group, value: words) in mustChoose.entries)
+              if (!picked.contains(group)) {'code': 'min_select', 'message': words},
+          ],
+        });
       case '/pricing/rules':
         return json(rules ?? {'discounts': [], 'charges': []});
       case '/events/photos' when request.method == 'POST':
@@ -9702,6 +9866,22 @@ class Hub {
   ];
 
   void _apply(String orderId, List<Map<String, dynamic>> ops) {
+    if (sellsNewAt != null && !orders.any((o) => o['order_id'] == orderId)) {
+      for (final op in ops) {
+        if (op case {'kind': 'create', 'data': final Map data}) {
+          orders.add({
+            'order_id': orderId,
+            'status': 'open',
+            'fields': <String, dynamic>{
+              ...data.cast<String, dynamic>(),
+              if (data['order_type'] == 'takeout') 'order_no': 62,
+            },
+            'lines': <String, dynamic>{},
+            'fired': <String, dynamic>{},
+          });
+        }
+      }
+    }
     final order = orders.where((o) => o['order_id'] == orderId).firstOrNull;
     if (order == null) return;
     final lines = (order['lines'] as Map).cast<String, dynamic>();
@@ -9717,6 +9897,10 @@ class Hub {
         };
       }
       switch (op['kind']) {
+        case 'close' when order['status'] == 'open':
+          order['status'] = 'closed';
+        case 'reopen' when order['status'] == 'closed':
+          order['status'] = 'open';
         case 'add_line':
           final ranks = [for (final l in lines.values) ((l as Map)['rank'] as num? ?? 0).toDouble()];
           // a dish that comes from another check is filled in from there: what it is, and whether it was sent
@@ -9738,6 +9922,8 @@ class Hub {
             'fired': source?['fired'] == true,
             'sent_ms': ?source?['sent_ms'], // it keeps the time it was sent at its old table
             'moved_from': ?from,
+            if (sellsNewAt case final price? when source == null)
+              'priced': {'name': data['item'], 'unit_price': price, 'modifiers': <Object>[]},
             'rank': data['rank'] ?? (ranks.isEmpty ? 1.0 : ranks.reduce(max) + 1),
           };
         case 'pay':
@@ -9766,8 +9952,11 @@ class Hub {
           // how the table pays: the one field of an order these tests read back
           (order['fields'] as Map)['split'] = data['split'];
         case 'set_field' when data.containsKey('guests'):
-          // the party's size: the seats of the order screen, or the party alone where a table has no seats
-          (order['fields'] as Map)['guests'] = data['guests'];
+          // the party's size: the seats of the order screen, or the party alone where a table has no seats; a
+          // number that comes with no word of a guess was counted, and ends the guess
+          final fields = (order['fields'] as Map)..['guests'] = data['guests'];
+          final guessed = data['guests_guessed'];
+          guessed == null ? fields.remove('guests_guessed') : fields['guests_guessed'] = guessed;
         case 'set_field' when data.containsKey('table') || data.containsKey('merged_into'):
           // the check moved to another table, or was emptied into another check
           for (final field in const ['table', 'merged_into']) {
@@ -9891,18 +10080,20 @@ class Terminal {
 const wholeSettings = Size(900, 4000);
 
 /// A terminal and the pretend hub it talks to; with [keys], on a device that has a keychain for its secrets.
-Future<Terminal> terminal(WidgetTester tester, {String role = 'manager', DeviceKeys? keys}) async {
+/// The hub answers at once; one that is only [near] takes the time its answers take.
+Future<Terminal> terminal(WidgetTester tester, {String role = 'manager', DeviceKeys? keys, Near? near}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs, keys: keys);
-  final hub = Hub();
-  // over https (docs/tls.md) the same hub answers: what came that way is written down
+  final hub = near?.hub ?? Hub();
+  final answer = near?.answer ?? hub.handle;
+  // over https (docs/tls.md) the same hub answers, from the same distance: what came that way is written down
   final api = PosApi(
     settings,
-    client: MockClient(hub.handle),
+    client: MockClient(answer),
     encrypted: (_) => MockClient((request) {
       hub.overHttps.add(request.url.path);
-      return hub.handle(request);
+      return answer(request);
     }),
   )..offThread = atOnce;
   final session = Session(api)..staff = Staff(staffId: 's3', name: 'Mike', role: role, method: 'pin');
@@ -9913,6 +10104,40 @@ Future<Terminal> terminal(WidgetTester tester, {String role = 'manager', DeviceK
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   return Terminal(hub, api, outbox, photos, session, settings);
+}
+
+/// A hub on the restaurant's network: an answer takes [took], and what [lost] names gets none at all.
+class Near {
+  Near([Hub? hub]) : hub = hub ?? Hub();
+  final Hub hub;
+  Duration Function(String path) took = (_) => const Duration(milliseconds: 10);
+  final lost = <String>{};
+
+  /// What it says of a path in the place of the hub's own answer: a refusal ([turnedAway]).
+  final says = <String, http.Response>{};
+
+  /// How long a call that is [lost] is out before it fails: the usual wait, or less where the connection was cut.
+  Duration lostAfter = const Duration(seconds: 2);
+
+  /// What was asked, in its order, how many calls are on their way, and how many were at once at the most.
+  final asked = <String>[];
+  int out = 0, most = 0;
+
+  Future<http.Response> answer(http.Request request) async {
+    final path = request.url.path;
+    asked.add(path);
+    most = max(most, ++out);
+    try {
+      if (lost.contains(path)) {
+        await Future<void>.delayed(lostAfter);
+        throw http.ClientException('Connection closed before full header was received');
+      }
+      await Future<void>.delayed(took(path));
+      return says[path] ?? await hub.handle(request);
+    } finally {
+      out--;
+    }
+  }
 }
 
 /// A big answer read where the test stands ([PosTransport.offThread]). A worker started in a widget test
@@ -9951,6 +10176,37 @@ Future<void> pumpOrdersOn(WidgetTester tester, Terminal t, {PhoneClient? phone, 
 }
 
 Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox()); // stops the refresh timers
+
+/// Lets [seconds] go by, a second at a time: what a frame starts (a wait before something is asked for again) is over
+/// by a later one. One long pump goes over all of it, since its frame comes at its end.
+Future<void> goBy(WidgetTester tester, int seconds) async {
+  for (var i = 0; i < seconds; i++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+}
+
+/// The tab that shows the check on a phone, where the check and the menu are two: the first. (Not found by its words:
+/// where it has little room it says the sum alone.)
+final theCheckTab = find.byType(Tab).first;
+
+/// A hub is back, or the one that was there has been updated: every place it had not filled asks again by itself
+/// (`NotRead`). For a screen's own tests, which say what comes then; that each such place hears of it is
+/// back_by_itself_test.dart's.
+void hubIsBack(WidgetTester tester) {
+  final places = tester.widgetList<NotRead>(find.byType(NotRead)).toList();
+  expect(places, isNotEmpty);
+  for (final place in places) {
+    place.onAgain!();
+  }
+}
+
+/// What the bar over the check calls the order: the longest of its forms that the bar has the room for.
+String titleWords(WidgetTester tester) => tester
+    .renderObject<RenderParagraph>(
+      find.descendant(of: find.byKey(const ValueKey('order-title')), matching: find.byType(RichText)),
+    )
+    .text
+    .toPlainText();
 
 /// Taps one of the home screen's ways out by its id ("location", docs/home-screen.md): its button in the
 /// bar where it stands there, its tile in the menu behind More otherwise. What it opens is the test's to
@@ -9998,14 +10254,25 @@ class LiveHub {
   http.BaseRequest? asked;
   int? refuse;
 
-  /// Unreachable: every call fails, the feed's included.
+  /// Unreachable: every call fails, the feed's included. How many did is [missed], and their paths are [unheard].
   bool down = false;
+  int missed = 0;
+  final unheard = <String>[];
+
+  /// The paths whose next call is cut on its way, with the hub and its feed there: one answer lost on the Wi-Fi. A
+  /// screen knows of it at once, or [cutAfter] a while.
+  final cut = <String>{};
+  Duration cutAfter = Duration.zero;
   Timer? _beats;
 
   http.Client get client => MockClient.streaming(handle);
 
   Future<http.StreamedResponse> handle(http.BaseRequest request, http.ByteStream body) async {
-    if (down) throw const SocketException('down');
+    if (down) {
+      missed += 1;
+      unheard.add(request.url.path);
+      throw noWay;
+    }
     if (request.url.path == '/live') {
       asked = request;
       hub.requests.add('GET /live');
@@ -10020,6 +10287,10 @@ class LiveHub {
       );
       open.add(stream);
       return http.StreamedResponse(stream.stream, 200, headers: {'content-type': 'text/event-stream; charset=utf-8'});
+    }
+    if (cut.remove(request.url.path)) {
+      if (cutAfter > Duration.zero) await Future<void>.delayed(cutAfter);
+      throw http.ClientException('Connection reset by peer', request.url);
     }
     final copy = http.Request(request.method, request.url)
       ..headers.addAll(request.headers)

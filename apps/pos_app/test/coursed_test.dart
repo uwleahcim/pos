@@ -56,7 +56,7 @@ Map<String, dynamic> lindasTab() => tab(
   },
 );
 
-Order orderOf(Map<String, dynamic> json) => Order.fromJson(json);
+Order orderOf(Map<String, dynamic> json) => readOrder(json);
 
 /// The order screen on [order] with Amy, a server, signed in, where servers void with a reason alone.
 Future<Terminal> pumpCheck(WidgetTester tester, Map<String, dynamic> order, {Size size = const Size(1100, 800)}) async {
@@ -242,6 +242,11 @@ void main() {
       expect(find.text('Fire Appetizers'), findsNothing);
       expect(find.text('Fire everything'), findsOneWidget);
       expect(find.text('Fire everything and leave'), findsOneWidget);
+      // each row begins with its sign, so their words begin at one edge
+      expect(
+        tester.getTopLeft(find.text('Fire everything')).dx,
+        tester.getTopLeft(find.text('Fire everything and leave')).dx,
+      );
       await tester.tap(find.text('Fire everything'));
       await tester.pumpAndSettle();
       expect(dataOf(t.hub.opsFor('b1').single)['course'], '*');
@@ -270,7 +275,7 @@ void main() {
       await pumpCheck(tester, lindasTab(), size: const Size(390, 844));
       expect(find.text('Course  '), findsNothing);
       expect(find.widgetWithText(ChoiceChip, 'Appetizers'), findsNothing);
-      await tester.tap(find.textContaining('Check'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       expect(find.descendant(of: header(''), matching: find.text('Items')), findsOneWidget);
       expect(header('1'), findsNothing);
@@ -316,7 +321,8 @@ void main() {
       final t = await pumpCheck(tester, toGo({'L1': gtc()..remove('seat')}));
       await tester.tap(find.text("General Tso's Chicken (Quart)").last);
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 200)); // the sheet prices the dish as it opens
+      await tester.tap(find.byKey(const ValueKey('choice:rice:white@0')));
+      await tester.pump(const Duration(milliseconds: 200)); // the sheet prices the dish as it changes
       await tester.pumpAndSettle();
       await tester.tap(find.text('Update'));
       await tester.pumpAndSettle();

@@ -94,13 +94,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
     );
     if (token == null || !mounted) return;
     final current = _quotes?.rushAt(DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs())) ?? 0;
-    final minutes = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => RushSheet(current: current),
-    );
+    final minutes = await showSheet<int>(context, builder: (_) => RushSheet(current: current));
     if (minutes == null || minutes == current || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -119,7 +113,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
         ),
       );
     } on ApiException catch (err) {
-      messenger.say(SnackBar(content: Text('The rush was not changed: ${err.message}')));
+      messenger.say(SnackBar(content: Text(notDone(err, 'the rush is as it was'))));
     }
   }
 

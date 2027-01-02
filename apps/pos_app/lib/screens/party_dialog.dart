@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../made_once.dart';
 import '../phone_list.dart';
 import '../waitlist.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'guests_picker.dart';
 import 'phone_box.dart';
+import 'unbroken_text.dart';
 import 'under_a_box.dart';
 
 /// A party for the waitlist (docs/waitlist.md): asked when one is put on the list, and again to put right
@@ -123,14 +127,12 @@ class _PartyDialogState extends State<PartyDialog> {
               quotedMinutes: quoted,
               note: note,
             );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = err.status == null
-            ? 'The hub cannot be reached, and the list is kept there. Try again in a moment.'
-            : err.detail?['message'] as String? ?? err.message;
+        _message = notDone(err, 'nothing was saved');
       });
     }
   }
@@ -147,9 +149,8 @@ class _PartyDialogState extends State<PartyDialog> {
     final suggested = _suggested.forSize(_size);
     return AlertDialog(
       title: Text(party == null ? 'Add to the waitlist' : 'Change ${party.name}'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 4, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
@@ -192,7 +193,7 @@ class _PartyDialogState extends State<PartyDialog> {
                   for (final minutes in quotes)
                     ChoiceChip(
                       key: ValueKey('party-quote:$minutes'),
-                      label: Text(waitWords(minutes)),
+                      label: Text(lengthWords(minutes)),
                       visualDensity: VisualDensity.compact,
                       showCheckmark: false,
                       selected: _quoted == minutes,
@@ -214,7 +215,7 @@ class _PartyDialogState extends State<PartyDialog> {
                       ? const SizedBox.shrink()
                       : Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text.rich(
+                          child: UnbrokenText.rich(
                             TextSpan(
                               children: [
                                 TextSpan(
@@ -232,8 +233,8 @@ class _PartyDialogState extends State<PartyDialog> {
               if (waited != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Counted from when they came, ${waitWords(waited)} ago.',
+                  child: UnbrokenText(
+                    'Counted from when they came, ${lengthWords(waited)} ago.',
                     style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),

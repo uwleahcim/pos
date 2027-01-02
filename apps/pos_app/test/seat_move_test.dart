@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
@@ -5,7 +6,9 @@ import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/seat_sheet.dart';
 import 'package:pos_app/session.dart';
 
+import 'every_look.dart' show longDish;
 import 'hub.dart';
+import 'look_leftovers_test.dart' show whole;
 import 'lot_test.dart' as lot show check;
 import 'lot_test.dart' show dataOf, dropOn, pickUp, target;
 import 'move_lines_test.dart' show inCheck, inList, settleRows;
@@ -97,7 +100,7 @@ Map<String, dynamic> seated(String lineId, int? seat) => {
 
 /// The one message on the screen.
 String said(WidgetTester tester) =>
-    tester.widget<Text>(find.descendant(of: find.byType(SnackBar), matching: find.byType(Text)).first).data!;
+    tester.widget<Text>(find.descendant(of: find.byType(SnackBar), matching: find.bySubtype<Text>()).first).data!;
 
 Map<String, dynamic> allergy(int? seat, String note) => {'seat': seat, 'allergens': <String>[], 'note': note};
 
@@ -220,6 +223,29 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a long name and a long allergy stand whole, and no seat moves as the tick is set', (tester) async {
+    const all = 'no peanuts, no sesame, no shellfish, no milk, no eggs, no wheat, no soy, no nuts'; // (as long as a note may be)
+    final a1 = table('o1', {
+      'L1': dish('Egg roll', 1, rank: 1),
+      'L9': dish(longDish, 1, fired: true, rank: 2), // (a line the hub has not priced yet goes by its own name)
+      'L3': dish('Hot tea', 2, rank: 3),
+    })..['allergies'] = [allergy(2, all)];
+    (a1['fields'] as Map)['guests'] = 3;
+    await pumpTable(tester, order: a1, size: const Size(390, 844));
+    await tap(tester, theCheckTab);
+    await toSeat(tester, longDish);
+    expect(whole(tester.renderObject<RenderParagraph>(find.text('Move $longDish to'))), isTrue);
+    expect(whole(tester.renderObject<RenderParagraph>(on(2, all))), isTrue);
+    List<Rect> places() => [
+      for (final seat in const <Object>['table', 1, 2, 3, 'new']) tester.getRect(place(seat)),
+    ];
+    final before = places();
+    await tap(tester, find.byKey(allOfSeat));
+    expect(find.text("Move seat 1's 2 dishes to"), findsOneWidget);
+    expect(places(), before);
+    await stop(tester);
+  });
+
   testWidgets('a guest who joins the table gets a seat of their own, and the party is one more', (tester) async {
     final t = await pumpTable(tester);
     await toSeat(tester, 'Hot tea');
@@ -324,7 +350,7 @@ void main() {
   for (final (size, type) in const [(Size(320, 568), 1.0), (Size(320, 568), 1.6), (Size(390, 844), 1.3)]) {
     testWidgets('on a phone of ${size.width.round()} at type $type every place and seat is in reach', (tester) async {
       await pumpTable(tester, size: size, type: type, allergies: [allergy(2, 'no peanuts, no sesame, no shellfish')]);
-      await tap(tester, find.textContaining('Check')); // a phone shows the check and the menu as two tabs
+      await tap(tester, theCheckTab); // a phone shows the check and the menu as two tabs
       await tester.ensureVisible(inCheck('Egg roll')); // the smallest one shows a row and a half of the check
       await tester.pumpAndSettle();
       final (gesture, from) = await pickUp(tester, 'Egg roll');

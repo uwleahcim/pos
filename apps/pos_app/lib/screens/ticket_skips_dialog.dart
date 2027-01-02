@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../printers.dart';
+import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// A device name as the app keeps it: letters and digits only.
@@ -123,12 +125,12 @@ class _TicketSkipsDialogState extends State<TicketSkipsDialog> {
     });
     try {
       final saved = await widget.api.saveTicketSkips(widget.token, next);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = err.detail?['message'] as String? ?? err.message;
+        _message = notDone(err, 'nothing was saved');
       });
     }
   }
@@ -142,11 +144,10 @@ class _TicketSkipsDialogState extends State<TicketSkipsDialog> {
     final toAdd = _toAdd;
     return AlertDialog(
       title: const Text('Screens that skip a station'),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 580),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

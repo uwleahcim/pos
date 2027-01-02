@@ -275,7 +275,8 @@ void main() {
   ) async {
     final t = await pump(tester);
     await holdPrice(tester, 'L1');
-    expect(find.text('Egg roll · 3.00'), findsOneWidget);
+    final head = find.ancestor(of: find.text(' · 3.00'), matching: find.byType(Row)).first;
+    expect(find.descendant(of: head, matching: find.text('Egg roll')), findsOneWidget);
     expect(reason('comp'), findsOneWidget);
     expect(reason('happy_hour'), findsNothing);
     expect(find.text('free'), findsOneWidget);
@@ -435,7 +436,8 @@ void main() {
     final rows = [inTile(gtc, 'Brown rice'), inTile(gtc, 'Comped · Manager comp'), inTile(gtc, 'not sent yet')];
     final tops = [for (final r in rows) tester.getTopLeft(r).dy];
     expect(tops, [...tops]..sort());
-    expect(find.text('Manager comp · on $gtc · Mike approved'), findsOneWidget);
+    // and its row stands under the dishes (by its name alone, in a test's letters twice as wide as a device's)
+    expect(find.text('Manager comp'), findsOneWidget);
     expect(t.hub.pins, isEmpty);
   });
 

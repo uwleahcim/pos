@@ -386,7 +386,7 @@ void main() {
       await tester.tap(find.byKey(save));
       await tester.pump();
       expect(settings.endpoints, isEmpty, reason: 'not the good line alone either: the person meant two');
-      expect(find.text('Not saved: line 2 of the backend addresses is not an address'), findsOneWidget);
+      expect(find.text('Not saved: line 2 of the hub addresses is not an address'), findsOneWidget);
       expect(find.text('Saved'), findsNothing);
 
       // put right, it is kept

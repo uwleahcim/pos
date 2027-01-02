@@ -79,7 +79,7 @@ def render_labels(labels: BagLabels, *, dots: int = 576, font: str | None = None
             # as the ticket says it: the day too when it is not the day the label prints
             p = labels.promised
             day = "" if p.date() == labels.at.date() else f"  {p:%a %b} {p.day}".upper()
-            b.line(f"READY BY {p:%H:%M}{day}", bold=True)
+            b.line(f"READY BY {localtime.clock_words(p)}{day}", bold=True)
         b.line(f"{labels.order_id[-8:]}  {labels.at.strftime('%Y-%m-%d %H:%M:%S')}")
         b.feed(1).cut()
         return bytes(b)

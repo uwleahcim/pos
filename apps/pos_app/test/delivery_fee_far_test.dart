@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/check_history.dart';
 import 'package:pos_app/delivery_fee.dart';
 import 'package:pos_app/screens/delivery_fee_dialog.dart';
@@ -134,7 +133,7 @@ void main() {
       expect(OrderFee.of({...customFee('12.50'), 'measured': map})?.measured?.words, '9.3 mi · 21 min');
       // a custom fee of nothing is no fee
       expect(OrderFee.of(customFee('0.00'))?.none, isTrue);
-      expect(Order.fromJson(delivery(fee: customFee('12.50'))).deliveryFee, OrderFee.of(customFee('12.50')));
+      expect(readOrder(delivery(fee: customFee('12.50'))).deliveryFee, OrderFee.of(customFee('12.50')));
     });
 
     test('only what changed is sent', () {

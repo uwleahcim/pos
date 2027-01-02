@@ -7,6 +7,7 @@ import 'package:pos_app/outbox.dart';
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/screens/check_history_screen.dart';
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/session.dart';
 
@@ -156,8 +157,9 @@ Future<Terminal> pumpHistory(
   Size size = const Size(1100, 2000),
   void Function(Hub hub)? before,
   String orderId = 'o1',
+  Near? near,
 }) async {
-  final t = await terminal(tester);
+  final t = await terminal(tester, near: near);
   t.hub.histories = older ? null : (histories ?? {'o1': dinner()});
   t.hub.eventPhotos
     ..['ph-sent'] = picture
@@ -166,6 +168,7 @@ Future<Terminal> pumpHistory(
   tester.view.physicalSize = size;
   await tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) => HubLink(api: t.api, child: child!),
       home: CheckHistoryScreen(api: t.api, token: 'tok-admin', orderId: orderId),
     ),
   );
@@ -176,7 +179,7 @@ Future<Terminal> pumpHistory(
 /// The texts inside a row of the history, top to bottom.
 List<String> row(WidgetTester tester, int i) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey('history-step:$i')), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey('history-step:$i')), matching: find.bySubtype<Text>()),
   ))
     text.data ?? '',
 ];
@@ -313,8 +316,8 @@ void main() {
       );
       expect(words('sent', {'course': 'Entrees', 'dishes': <Object>[]}), ['Sent Entrees to the kitchen']);
       expect(words('closed'), ['Closed the check']);
-      expect(words('closed', {'owed': '45.01', 'reason': 'Left without paying'}), [
-        r'Closed the check with $45.01 owed',
+      expect(words('closed', {'owed': '1245.01', 'reason': 'Left without paying'}), [
+        r'Closed the check with $1,245.01 owed',
         'Left without paying',
       ]);
       expect(words('reopened'), ['Reopened the check']);
@@ -446,7 +449,7 @@ void main() {
       final history = CheckHistory.fromJson(dinner());
       expect((history.order.where, history.order.standing, history.steps.length), ('Table 14', 'Closed', 11));
       expect(history.steps[4].photo, 'ph-void');
-      expect(CheckHistory.fromJson(const {}).steps, isEmpty);
+      expect(CheckHistory.fromJson(const {'order': <String, dynamic>{}, 'steps': <Object>[]}).steps, isEmpty);
     });
   });
 
@@ -549,6 +552,70 @@ void main() {
       expect(t.hub.requests.where((r) => r.contains('/events/photos/')).length, 3);
     });
 
+    /// Whether the picture of the voided egg rolls stands in its place, and how often it was asked for.
+    bool shown(WidgetTester tester) => find
+        .descendant(of: find.byKey(const ValueKey('history-photo:4')), matching: find.byType(Image))
+        .evaluate()
+        .isNotEmpty;
+    int asked(Terminal t) => t.hub.requests.where((r) => r.contains('/events/photos/ph-void')).length;
+    final unread = find.byTooltip('The picture could not be read. Tap to try again');
+
+    testWidgets('one that is on its way is an empty place: nothing says that it could not be read', (tester) async {
+      final near = Near()..took = (path) => Duration(milliseconds: path.startsWith('/events/photos/') ? 1500 : 10);
+      await pumpHistory(tester, near: near);
+      await tester.pump(const Duration(milliseconds: 500));
+      final place = find.byKey(const ValueKey('history-photo:4'));
+      expect(place, findsOneWidget);
+      expect(find.descendant(of: place, matching: find.byType(Icon)), findsNothing);
+      expect(unread, findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isTrue);
+      await stop(tester);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    // It stood there as "no longer kept" for as long as the page was open.
+    testWidgets('a picture whose answer was lost on its way comes by itself two seconds later', (tester) async {
+      final t = await pumpHistory(tester, before: (hub) => hub.cut.add('/events/photos/ph-void'));
+      expect((shown(tester), asked(t)), (false, 0), reason: 'the one call for it never reached the hub');
+      expect(unread, findsOneWidget);
+      expect(find.byTooltip('The picture is no longer kept'), findsOneWidget, reason: 'that is the third one alone');
+      final place = tester.getRect(find.byKey(const ValueKey('history-photo:4')));
+      await tester.pump(AsksAgain.soon);
+      await tester.pumpAndSettle();
+      expect((shown(tester), asked(t)), (true, 1));
+      expect(unread, findsNothing);
+      expect(tester.getRect(find.byKey(const ValueKey('history-photo:4'))), place);
+      // the one that is gone was asked for once and never again
+      expect(t.hub.requests.where((r) => r.contains('/events/photos/ph-gone')), hasLength(1));
+      await stop(tester);
+    });
+
+    testWidgets('one the hub failed on says so, and a tap asks for it again', (tester) async {
+      final t = await pumpHistory(tester, before: (hub) => hub.failsOn.add('/events/photos/ph-void'));
+      expect(shown(tester), isFalse);
+      expect(unread, findsOneWidget);
+      final before = asked(t);
+      await tester.pump(AsksAgain.soon);
+      await tester.pumpAndSettle();
+      expect(asked(t), before, reason: 'the hub would say the same');
+      t.hub.failsOn.remove('/events/photos/ph-void');
+      await tester.tap(find.byKey(const ValueKey('history-photo:4')));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isTrue);
+      expect(find.byKey(const ValueKey('history-picture')), findsNothing, reason: 'that tap asked, and opened nothing');
+      await stop(tester);
+    });
+
+    testWidgets('one asked for after the manager\'s hour is not called gone either', (tester) async {
+      final t = await pumpHistory(tester, before: (hub) => hub.photoAuthOver = true);
+      expect((shown(tester), asked(t)), (false, 1));
+      expect(find.byTooltip('The picture is no longer kept'), findsNothing);
+      expect(unread, findsNWidgets(3));
+      await stop(tester);
+    });
+
     testWidgets('a dish that went to another check opens that check\'s history', (tester) async {
       final other = {
         'order': {'order_id': 'o2', 'status': 'open', 'table': '9', 'order_type': 'dine_in'},
@@ -622,7 +689,7 @@ void main() {
       expect(find.text('This hub is older than the check history. Update the hub to see it here.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await pumpHistory(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text("This check's history could not be read. The hub is not answering."), findsOneWidget);
     });
 
     testWidgets('on a small phone every row fits', (tester) async {

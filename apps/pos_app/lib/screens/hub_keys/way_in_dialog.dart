@@ -40,7 +40,7 @@ class _WayInDialogState extends State<WayInDialog> {
     });
     try {
       final saved = await widget.api.savePushAddress(widget.token, address);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -62,6 +62,7 @@ class _WayInDialogState extends State<WayInDialog> {
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,7 +84,6 @@ class _WayInDialogState extends State<WayInDialog> {
                             'use. Leave it empty to try the push door alone'
                       : "The name you gave the tunnel's route at Cloudflare. Leave it empty to try the push door "
                             'alone',
-                  helperMaxLines: 4,
                 ),
               ),
               const SizedBox(height: 10),
