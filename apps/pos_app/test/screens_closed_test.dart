@@ -55,8 +55,8 @@ void main() {
       return gate;
     }
 
-    testWidgets('after Sold out was switched: the answer finds nothing to change', (tester) async {
-      final gate = await open(tester, tap: 'out:DUCK:whole');
+    testWidgets('after Stays out was tapped: the answer finds nothing to change', (tester) async {
+      final gate = await open(tester, tap: 'stays:DUCK:whole');
       gate.complete();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

@@ -408,7 +408,7 @@ void main() {
       expect(find.byKey(const ValueKey('today-86-none')), findsOneWidget);
       await tapKey(tester, 'today-86-add');
       expect(find.byType(DishFinderDialog), findsOneWidget);
-      expect(find.text('86 a dish'), findsNWidgets(2)); // the button behind, and the box's title
+      expect(find.text('86 a dish or a choice'), findsNWidgets(2)); // the button behind, and the box's title
       expect(find.byType(ListTile), findsNothing); // nothing is offered before something is typed
 
       await tester.enterText(find.byKey(const ValueKey('dish-finder-typed')), 'zzzz');
@@ -428,7 +428,7 @@ void main() {
       expect(find.byType(EightySixDialog), findsOneWidget);
       expect(find.text("86 General Tso's Chicken"), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('out:GTC:pint')));
+      await tester.tap(find.byKey(const ValueKey('stays:GTC:pint')));
       await tester.pumpAndSettle();
       expect(t.hub.boardChanges.last, {'target_id': 'GTC:pint', 'status': 'sold_out', 'by': 'Mike'});
       t.hub.board = [
@@ -438,6 +438,91 @@ void main() {
       await tester.pumpAndSettle();
       // the card reads the board again when the sheet closes
       expect(row(tester, 'today-86:GTC:pint'), ["General Tso's Chicken (Pint)", 'Sold out · Mike', 'Bring back']);
+      await stop(tester);
+    });
+
+    testWidgets('a choice that is out says where and until when, and comes back everywhere at once', (tester) async {
+      final t = await pumpToday(
+        tester,
+        before: (hub) => hub.board = [
+          {
+            'target_id': 'rice:brown',
+            'name': 'Brown rice',
+            'status': 'sold_out',
+            'by': 'Amy',
+            'until': Hub.nightOver,
+            'groups': ['Choice of rice', 'Roll style'],
+            'also': ['roll_style:brown_rice'],
+          },
+        ],
+      );
+      expect(row(tester, 'today-86:rice:brown'), [
+        'Brown rice',
+        'Sold out, back tomorrow · in Choice of rice, Roll style · Amy',
+        'Bring back',
+      ]);
+      await tapKey(tester, 'today-86-back:rice:brown');
+      expect(t.hub.boardChanges.single, {
+        'target_id': 'rice:brown',
+        'also': ['roll_style:brown_rice'],
+        'status': 'available',
+        'by': 'Mike',
+      });
+      expect(find.byKey(const ValueKey('today-86-none')), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('86es a choice found by its name, in every group it stands in', (tester) async {
+      final t = await pumpToday(tester);
+      Future<void> type(String words) async {
+        await tester.enterText(find.byKey(const ValueKey('dish-finder-typed')), words);
+        await tester.pumpAndSettle();
+      }
+
+      String under(String id) => tester
+          .widget<Text>(find.descendant(of: find.byKey(ValueKey('dish-found:$id')), matching: find.byType(Text)).at(1))
+          .data!;
+
+      await tapKey(tester, 'today-86-add');
+      expect(said(tester, 'dish-finder-hint'), 'The dishes and choices that match show here.');
+      await type('zzzz');
+      expect(said(tester, 'dish-finder-none'), 'Nothing on the menu is called that.');
+      await type('rice');
+      // the dish of that name, and each choice once
+      expect(find.byKey(const ValueKey('dish-found:PFR:regular')), findsOneWidget);
+      expect(find.text('Brown rice'), findsOneWidget);
+      expect(under('roll_style:brown_rice'), 'A choice in Roll style, Choice of rice');
+      expect(under('rice:white'), 'A choice in Choice of rice');
+      await tester.tap(find.text('Brown rice'));
+      await tester.pumpAndSettle();
+      expect(find.text('86 Brown rice'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('today:all')));
+      await tester.pumpAndSettle();
+      expect(t.hub.boardChanges.single, {
+        'target_id': 'roll_style:brown_rice',
+        'also': ['rice:brown'],
+        'status': 'sold_out',
+        'until': 'tonight',
+        'by': 'Mike',
+      });
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      // looked up again it says that it is out, and where once it is back in one of them
+      await tapKey(tester, 'today-86-add');
+      await type('brown');
+      expect(under('roll_style:brown_rice'), 'Sold out · A choice in Roll style, Choice of rice');
+      await tester.tap(find.text('Brown rice'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('onSale:rice:brown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'today-86-add');
+      await type('brown');
+      expect(under('roll_style:brown_rice'), 'Sold out in 1 of 2 · A choice in Roll style, Choice of rice');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
       await stop(tester);
     });
 

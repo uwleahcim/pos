@@ -21,7 +21,8 @@
          "name": "2 pc",
          "price": "3.50",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -44,7 +45,8 @@
          "name": "2 pc",
          "price": "3.25",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -66,7 +68,8 @@
          "name": "6 pc",
          "price": "8.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -86,7 +89,8 @@
          "name": "Regular",
          "price": "16.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -116,14 +120,16 @@
          "name": "Pint",
          "price": "13.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         },
         {
          "variant_id": "GTC:quart",
          "name": "Quart",
          "price": "24.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -149,7 +155,8 @@
          "name": "Regular",
          "price": "14.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -179,7 +186,8 @@
          "name": "Regular",
          "price": "14.50",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -203,7 +211,8 @@
          "name": "Regular",
          "price": "9.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [
@@ -234,7 +243,8 @@
          "name": "Roll",
          "price": "8.50",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -254,7 +264,8 @@
          "name": "Roll",
          "price": "9.50",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -276,7 +287,8 @@
          "name": "2 pieces",
          "price": "7.00",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -298,7 +310,8 @@
          "name": "Roll",
          "price": "15.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -326,7 +339,8 @@
          "name": "Bottle",
          "price": "6.50",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -348,14 +362,16 @@
          "name": "Pint",
          "price": "7.00",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         },
         {
          "variant_id": "DRAFT:pitcher",
          "name": "Pitcher",
          "price": "22.00",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -377,7 +393,8 @@
          "name": "Glass",
          "price": "12.00",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -399,7 +416,8 @@
          "name": "Carafe",
          "price": "9.00",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -421,7 +439,8 @@
          "name": "2 oz",
          "price": "14.00",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -450,7 +469,8 @@
          "name": "Pot",
          "price": "2.50",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -470,7 +490,8 @@
          "name": "Glass",
          "price": "2.95",
          "price_source": "variant_base",
-         "status": "available"
+         "status": "available",
+         "until": null
         }
        ],
        "contains": [],
@@ -482,6 +503,120 @@
      "sections": []
     }
    ]
+  }
+ ],
+ "choices": [
+  {
+   "option_id": "roll_style:brown_rice",
+   "name": "Brown rice",
+   "group": "Roll style",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "roll_style:inside_out",
+   "name": "Inside out",
+   "group": "Roll style",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "roll_style:soy_paper",
+   "name": "Soy paper",
+   "group": "Roll style",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "spice:mild",
+   "name": "Mild",
+   "group": "Spice level",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "spice:medium",
+   "name": "Medium",
+   "group": "Spice level",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "spice:extra",
+   "name": "Extra spicy",
+   "group": "Spice level",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "spirit_style:neat",
+   "name": "Neat",
+   "group": "Served",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "spirit_style:rocks",
+   "name": "On the rocks",
+   "group": "Served",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "spirit_style:up",
+   "name": "Up",
+   "group": "Served",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "rice:white",
+   "name": "White rice",
+   "group": "Choice of rice",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "rice:brown",
+   "name": "Brown rice",
+   "group": "Choice of rice",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "rice:none",
+   "name": "No rice",
+   "group": "Choice of rice",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "addons:shrimp",
+   "name": "Add shrimp",
+   "group": "Add-ons",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "addons:sauce",
+   "name": "Extra sauce",
+   "group": "Add-ons",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "addons:nomsg",
+   "name": "No MSG",
+   "group": "Add-ons",
+   "status": "available",
+   "until": null
+  },
+  {
+   "option_id": "addons:sauceside",
+   "name": "Sauce on side",
+   "group": "Add-ons",
+   "status": "available",
+   "until": null
   }
  ]
 }

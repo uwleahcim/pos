@@ -114,6 +114,7 @@ mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _Me
       builder: (_) => ItemSheet(
         api: widget.api,
         entry: entry,
+        by: widget.by,
         onEightySix: () => _eightySix(entry, over: over),
       ),
     );

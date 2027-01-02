@@ -17,9 +17,10 @@ import 'row_card.dart';
 /// a list").
 const _backBeside = RowCard.leastWords + 16 + 96;
 
-/// The 86 board for the manager: what is sold out, then every dish with a number left, the fewest first, so
-/// what is about to run out is at the top. A row can be brought back here (a number taken off leaves the
-/// dish on sale). Putting a dish on the board is done where the dish is: hold it on the order screen.
+/// The 86 board for the manager: what is sold out, a dish or a choice, and when it is back; then every dish with a
+/// number left, the fewest first, so what is about to run out is at the top. A row can be brought back here (a
+/// number taken off leaves the dish on sale). Putting one on the board is done where it is rung: hold the dish, or
+/// the choice, on the order screen.
 class EightySixBoard extends StatefulWidget {
   const EightySixBoard({super.key, required this.api, this.rows, this.by});
 
@@ -81,14 +82,15 @@ class _EightySixBoardState extends State<EightySixBoard> {
     }
   }
 
-  /// Back on sale with no number: a sold-out dish comes back, a counted one is no longer counted.
+  /// Back on sale with no number: a sold-out dish comes back, a choice everywhere it was out, and a counted dish is
+  /// no longer counted.
   Future<void> _back(BoardRow row) async {
     setState(() {
       _busy = true;
       _problems.clear();
     });
     try {
-      await widget.api.set86(row.targetId, soldOut: false, by: widget.by);
+      await widget.api.set86(row.targetId, Standing.onSale, also: row.also, by: widget.by);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -202,8 +204,8 @@ class _EightySixBoardState extends State<EightySixBoard> {
                       ),
                     const SizedBox(height: 8),
                     Text(
-                      'To mark a dish sold out or type how many are left, hold the dish on the order screen. '
-                      'Numbers clear overnight.',
+                      'To mark a dish or a choice sold out, or to type how many are left of a dish, hold it on the '
+                      'order screen. Numbers clear overnight.',
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],

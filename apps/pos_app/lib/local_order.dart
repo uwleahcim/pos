@@ -629,7 +629,8 @@ Priced localPrice(String name, List<VariantOffer> variants, ItemDetail? detail, 
 }
 
 /// What the choices add to one of a dish, in cents, down through the choices on any chosen dish; a problem
-/// goes on [problems] for each required group still short ("Choose sauce for Kappa Maki" one level down).
+/// goes on [problems] for each required group still short ("Choose sauce for Kappa Maki" one level down), and for
+/// each choice that is sold out, in the hub's words.
 int choicesPrice(List<GroupDetail> groups, Choices choices, List<String> problems, {String? on}) {
   var total = 0;
   for (final g in groups) {
@@ -639,6 +640,7 @@ int choicesPrice(List<GroupDetail> groups, Choices choices, List<String> problem
     }
     for (final o in g.options) {
       if (!picked.contains(o.optionId)) continue;
+      if (!o.available && choices.prefixes[o.optionId] != 'no') problems.add('${o.name} is sold out');
       total += choiceCents(g, o, choices.prefixes[o.optionId], choices.qty(o.optionId));
       if (o.groups.isNotEmpty) {
         total += choicesPrice(o.groups, choices.nested[o.optionId] ?? Choices(), problems, on: o.name);

@@ -17,42 +17,51 @@ part of '../api.dart';
 /// allergens, the food cost to aim for, and the menu editor.
 mixin _MenuApi on PosTransport {
   /// The menus open now on this channel, in the given language, and the revision they were read at; the
-  /// last ones read when nothing answers.
-  Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'}) => _repeated(
-    '/menu',
-    query: {'channel': channel, 'locale': locale},
-    remember: 'menu:$channel:$locale',
-    (json) => (
-      json['revision'] as int? ?? 0,
-      (json['menus'] as List).map((m) => Menu.fromJson(m as Map<String, dynamic>)).toList(),
-    ),
-  );
+  /// last ones read when nothing answers, with what was sold out until a time that is past on sale again.
+  Future<(int, Menus)> menus({String channel = 'pos', String locale = 'en'}) async {
+    (int, Menus) read(Map<String, dynamic> json) => (json['revision'] as int? ?? 0, Menus.fromJson(json));
+    return _menusLast = await _repeated(
+      '/menu',
+      query: {'channel': channel, 'locale': locale},
+      remember: 'menu:$channel:$locale',
+      parseSaved: (json) => read(asOf(json, nowMs())),
+      read,
+    );
+  }
+
+  /// What [menus] gave last, from a hub or from the device: what a dish saved on the device is held against.
+  (int, Menus)? _menusLast;
 
   /// [menus] as last read ([_held]): what the menu panel of a check shows from its first frame, while the
   /// hub is asked whether it still stands.
-  (int, List<Menu>)? menusHeld({String channel = 'pos', String locale = 'en'}) =>
+  (int, Menus)? menusHeld({String channel = 'pos', String locale = 'en'}) =>
       _held('/menu?${Uri(queryParameters: {'channel': channel, 'locale': locale}).query}');
 
   /// Moves whenever a manager saves the menu: a screen showing the menu reloads when it does.
   Future<int> menuRevision() async => (await _get('/menu/revision'))['revision'] as int? ?? 0;
 
   /// A dish's sizes and choices; the saved ones when nothing answers (any size of the dish, if this entry
-  /// was never read: the backend prices the line for real once it is back).
+  /// was never read: the backend prices the line for real once it is back). The dishes are saved once for
+  /// each time the menu is edited, and what runs out changes by the hour: a saved dish has its sizes and
+  /// choices sold out as the menus last read say it.
   Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'}) async {
     final name = _itemName(itemId, entryId, locale);
+    ItemDetail kept(Map<String, dynamic> json) =>
+        markedDish(ItemDetail.fromJson(json), _menusLast?.$2.onSale ?? const {});
     try {
       return await _repeated(
         '/menu/items/$itemId',
         ItemDetail.fromJson,
         query: {'entry': ?entryId, 'locale': locale},
         remember: name,
+        parseSaved: kept,
       );
     } on ApiException catch (err) {
       if (err.status != null || cache == null) rethrow;
       final any = cache!.names('item:$itemId|').firstOrNull;
       final saved = any == null ? null : await cache!.get(any);
       if (saved == null) rethrow;
-      return ItemDetail.fromJson(saved);
+      return kept(saved);
     }
   }
 
@@ -92,16 +101,21 @@ mixin _MenuApi on PosTransport {
   /// The backend's price for a configured line, before it is added.
   Future<Priced> price(LineRequest request) async => Priced.fromJson(await _post('/menu/price', request.toJson()));
 
-  /// 86 a size or option (`sold_out`), or bring it back (`available`). With [left], a size that is on sale
-  /// gets that number left instead: every one sold takes it down, one taken off a check gives it back, the
-  /// hub marks it sold out at zero and the number clears overnight. Without it a number already there is
-  /// taken off.
-  Future<void> set86(String targetId, {required bool soldOut, int? left, String? by}) => _post('/menu/86', {
-    'target_id': targetId,
-    'status': soldOut ? 'sold_out' : 'available',
-    'remaining': ?(soldOut ? null : left),
-    'by': ?by,
-  });
+  /// 86 a size or a choice ([Standing.today], back by itself once the night is over, or [Standing.stays],
+  /// until somebody brings it back), or bring it back ([Standing.onSale]), and [also] the same way in the
+  /// same moment: the other sizes of the dish, the same choice in other groups. With [left], a size that is
+  /// on sale gets that number left instead: every one sold takes it down, one taken off a check gives it
+  /// back, the hub marks it sold out at zero and the number clears overnight. Without it a number already
+  /// there is taken off.
+  Future<void> set86(String targetId, Standing standing, {List<String> also = const [], int? left, String? by}) =>
+      _post('/menu/86', {
+        'target_id': targetId,
+        if (also.isNotEmpty) 'also': also,
+        'status': standing == Standing.onSale ? 'available' : 'sold_out',
+        if (standing == Standing.today) 'until': 'tonight',
+        'remaining': ?(standing == Standing.onSale ? left : null),
+        'by': ?by,
+      });
 
   /// The 86 board: what is sold out, then every dish with a number left, the fewest first.
   Future<List<BoardRow>> board() async => [

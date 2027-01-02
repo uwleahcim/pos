@@ -251,10 +251,10 @@ void main() {
       final dish = await chicken(t);
       slow.away = board;
       await show(tester, EightySixDialog(api: t.api, entry: dish, by: 'Amy'));
-      await tester.tap(find.byKey(const ValueKey('out:GTC:quart')));
+      await tester.tap(find.byKey(const ValueKey('stays:GTC:quart')));
       await tester.pumpAndSettle();
       expect(find.text(hubAway), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('out:GTC:quart'))).value, isFalse);
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('stays:GTC:quart'))).selected, isFalse);
     });
 
     testWidgets('says what the hub said when it would not take a press, and no status number', (tester) async {
@@ -263,7 +263,7 @@ void main() {
       // as the hub refuses: its word for the app, and a sentence for whoever stands at the screen
       slow.refuse = (url) => board(url) ? turnedAway(403, 'This screen is not enrolled.') : null;
       await show(tester, EightySixDialog(api: t.api, entry: dish, by: 'Amy'));
-      await tester.tap(find.byKey(const ValueKey('out:GTC:quart')));
+      await tester.tap(find.byKey(const ValueKey('stays:GTC:quart')));
       await tester.pumpAndSettle();
       expect(find.text('This screen is not enrolled.'), findsOneWidget);
       expect(find.textContaining('403'), findsNothing);

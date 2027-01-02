@@ -8,6 +8,7 @@ import 'package:pos_app/camera.dart';
 import 'package:pos_app/dish_names.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/hub_finder.dart';
+import 'package:pos_app/menu.dart';
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/reservations.dart';
@@ -28,6 +29,7 @@ import 'package:pos_app/screens/kitchen_times_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/logbook_screen.dart';
 import 'package:pos_app/screens/menu_editor.dart';
+import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/online_orders_screen.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_ahead_screen.dart';
@@ -509,6 +511,39 @@ void drinking(Hub hub) {
     };
 }
 
+/// A rice with a long name, out in three of the menu's groups: for today, for longer, and not at all.
+final _rice = [
+  for (final (id, group, status, until) in [
+    ('dinner', 'Choice of rice', 'sold_out', DateTime(2026, 11, 17, 4)),
+    ('lunch', 'Rice or noodles with a lunch special of the week, no substitutions', 'sold_out', null),
+    ('sushi', 'Sushi options', 'available', null),
+  ])
+    MenuChoice(
+      optionId: '$id:rice',
+      name: 'Stir-fried brown rice with egg and scallion',
+      group: group,
+      status: status,
+      until: until,
+    ),
+];
+
+/// The long dish in two sizes: one with a number left, one that is out.
+final _twoSizes = MenuEntry.fromJson({
+  ..._long('1', 1),
+  'name': longDish,
+  'variants': [
+    {'variant_id': 'L:half', 'name': 'Half', 'price': '24.00', 'status': 'available', 'left': 120, 'until': null},
+    {
+      'variant_id': 'L:whole',
+      'name': 'Whole, carved at the table',
+      'price': '48.00',
+      'status': 'sold_out',
+      'left': null,
+      'until': '2026-11-17T04:00:00-05:00',
+    },
+  ],
+});
+
 Widget _orders(Terminal t) => OrdersScreen(
   api: t.api,
   outbox: t.outbox,
@@ -723,12 +758,78 @@ final scenes = <Scene>[
     'the sold-out board',
     (t) => _opens((_) => EightySixBoard(api: t.api)),
     fill: (hub) => hub.board = [
-      {'target_id': 'LONG:quart', 'name': '$longDish (Quart)', 'status': 'sold_out', 'by': 'Amy'},
-      {'target_id': 'WINGS:6pc', 'name': 'Chicken wings', 'status': 'sold_out', 'by': 'Ben', 'left': 0, 'total': 12},
-      {'target_id': 'EGGROLL:regular', 'name': 'Egg roll', 'status': 'available', 'by': null, 'left': 3, 'total': 12},
+      {'target_id': 'LONG:quart', 'name': '$longDish (Quart)', 'status': 'sold_out', 'by': 'Amy', 'until': null},
+      {
+        'target_id': 'dinner:rice',
+        'name': _rice.first.name,
+        'status': 'sold_out',
+        'by': longGuest,
+        'until': Hub.nightOver,
+        'groups': [for (final place in _rice) place.group],
+        'also': ['lunch:rice', 'sushi:rice'],
+      },
+      {
+        'target_id': 'WINGS:6pc',
+        'name': 'Chicken wings',
+        'status': 'sold_out',
+        'by': 'Ben',
+        'left': 0,
+        'total': 12,
+        'until': Hub.nightOver,
+      },
+      {
+        'target_id': 'EGGROLL:regular',
+        'name': 'Egg roll',
+        'status': 'available',
+        'by': null,
+        'left': 3,
+        'total': 12,
+        'until': Hub.nightOver,
+      },
     ],
     service: true,
     then: _open,
+  ),
+  Scene(
+    'the 86 box of a choice that stands in three groups',
+    (t) => _opens((_) => EightySixDialog.choice(api: t.api, places: _rice)),
+    service: true,
+    then: _open,
+  ),
+  Scene(
+    'the 86 box of a dish of two sizes, with a number that is none',
+    (t) => _opens((_) => EightySixDialog(api: t.api, entry: _twoSizes)),
+    service: true,
+    then: (tester) async {
+      await _open(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('left:L:half')));
+      await tester.enterText(find.byKey(const ValueKey('left:L:half')), '0');
+      await tester.ensureVisible(find.byKey(const ValueKey('left-set:L:half')));
+      await _tap(tester, find.byKey(const ValueKey('left-set:L:half')));
+      expect(find.textContaining('from 1 to 999'), findsOneWidget);
+    },
+  ),
+  Scene(
+    'a dish whose brown rice ran out after it was picked',
+    (t) => _opens(
+      (_) => ItemSheet(
+        api: t.api,
+        entry: MenuEntry.fromDetail(ItemDetail.fromJson(fixture('item_gtc'))),
+        initial: ChosenLine(
+          name: "General Tso's Chicken",
+          request: LineRequest(variantId: 'GTC:pint')..selections['rice'] = ['rice:brown'],
+          qty: 1,
+          note: '',
+        ),
+        onEightySix: () {},
+      ),
+    ),
+    fill: (hub) => hub.marks['rice:brown'] = Hub.nightOver,
+    service: true,
+    then: (tester) async {
+      await _open(tester);
+      expect(find.text('Brown rice is sold out'), findsOneWidget);
+    },
   ),
   Scene(
     'why a dish is voided',

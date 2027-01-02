@@ -419,7 +419,8 @@ abstract class PosTransport {
   ///
   /// A new answer goes to [fresh] first. With [remember], it is also saved under that name in the
   /// [ReadCache], as the text it came as, and read back from there when no backend answers (a backend that
-  /// answers and refuses is not papered over: the saved answer would be wrong).
+  /// answers and refuses is not papered over: the saved answer would be wrong). A copy that is to be read
+  /// otherwise than an answer, because time has gone on since it was saved, is parsed by [parseSaved].
   ///
   /// In an outage that is already known (the last call found no backend, and the bar says so), a read with
   /// a saved copy is answered from it at once, and the backends are asked behind the answer ([_behind]).
@@ -433,6 +434,7 @@ abstract class PosTransport {
     T Function(Map<String, dynamic> json) parse, {
     Map<String, String>? query,
     String? remember,
+    T Function(Map<String, dynamic> json)? parseSaved,
     Future<void> Function(Map<String, dynamic> json)? fresh,
   }) async {
     if (remember != null && connection.value.endpoint == null && connection.value.error != null) {
@@ -440,14 +442,14 @@ abstract class PosTransport {
       if (saved != null) {
         T? value;
         try {
-          value = parse(saved);
+          value = (parseSaved ?? parse)(saved);
         } on Object {
           // A saved copy this app can make nothing of is no copy: the backends are asked, and waited for.
         }
         if (value != null) {
           if (_behind.add(remember)) {
             unawaited(
-              _asked(path, parse, query: query, remember: remember, fresh: fresh)
+              _asked(path, parse, query: query, remember: remember, parseSaved: parseSaved, fresh: fresh)
                   .then<void>((_) {}, onError: (Object _) {}) // still away, or it refuses: the next read hears it
                   .whenComplete(() => _behind.remove(remember)),
             );
@@ -456,7 +458,7 @@ abstract class PosTransport {
         }
       }
     }
-    return _asked(path, parse, query: query, remember: remember, fresh: fresh);
+    return _asked(path, parse, query: query, remember: remember, parseSaved: parseSaved, fresh: fresh);
   }
 
   /// The saved reads a backend is being asked for behind an answer from the saved copy: one call each at a
@@ -469,6 +471,7 @@ abstract class PosTransport {
     T Function(Map<String, dynamic> json) parse, {
     Map<String, String>? query,
     String? remember,
+    T Function(Map<String, dynamic> json)? parseSaved,
     Future<void> Function(Map<String, dynamic> json)? fresh,
   }) async {
     final key = query == null || query.isEmpty ? path : '$path?${Uri(queryParameters: query).query}';
@@ -485,7 +488,7 @@ abstract class PosTransport {
       final saved = remember == null ? null : await cache?.get(remember);
       if (saved == null) rethrow;
       try {
-        return parse(saved);
+        return (parseSaved ?? parse)(saved);
       } on Object {
         // A saved copy this app can make nothing of is no copy: the call failed as it did.
         Error.throwWithStackTrace(away, trace);

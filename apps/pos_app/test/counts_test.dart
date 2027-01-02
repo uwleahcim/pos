@@ -42,6 +42,9 @@ Map<String, dynamic> size(String id, {int? left, bool counts = true, bool out = 
   if (counts) 'left': left,
 };
 
+/// Whether a button of the 86 box is the one that is lit.
+bool lit(WidgetTester tester, String key) => tester.widget<ChoiceChip>(find.byKey(ValueKey(key))).selected;
+
 void main() {
   test('a size says how many are left, and whether the hub keeps numbers at all', () {
     final counted = VariantOffer.fromJson(size('DUCK:whole', left: 3));
@@ -185,8 +188,8 @@ void main() {
     expect(tester.widget<TextField>(pint).controller!.text, '');
     expect(find.byKey(const ValueKey('left-off:GTC:pint')), findsNothing);
 
-    // sold out by hand is still one switch
-    await tester.tap(find.byKey(const ValueKey('out:GTC:quart')));
+    // sold out by hand is still one tap
+    await tester.tap(find.byKey(const ValueKey('stays:GTC:quart')));
     await tester.pumpAndSettle();
     expect(t.hub.boardChanges.last, {'target_id': 'GTC:quart', 'status': 'sold_out', 'by': 'Amy'});
 
@@ -209,15 +212,19 @@ void main() {
     await tester.pumpAndSettle();
     final number = find.byKey(const ValueKey('left:DUCK:whole'));
     expect(tester.widget<TextField>(number).controller!.text, '4');
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('out:DUCK:whole'))).value, isFalse);
+    expect(lit(tester, 'onSale:DUCK:whole'), isTrue);
     expect(find.byKey(const ValueKey('left-off:DUCK:whole')), findsOneWidget);
+    // it is on sale: the lit button asks for nothing, and leaves the number alone
+    await tester.tap(find.byKey(const ValueKey('onSale:DUCK:whole')));
+    await tester.pumpAndSettle();
+    expect(t.hub.boardChanges, isEmpty);
     await tester.enterText(number, '9');
     await tester.testTextInput.receiveAction(TextInputAction.done); // Enter sets it too
     await tester.pumpAndSettle();
     expect(t.hub.boardChanges.single, {'target_id': 'DUCK:whole', 'status': 'available', 'remaining': 9});
 
     // marking it sold out by hand drops the number
-    await tester.tap(find.byKey(const ValueKey('out:DUCK:whole')));
+    await tester.tap(find.byKey(const ValueKey('stays:DUCK:whole')));
     await tester.pumpAndSettle();
     expect(t.hub.boardChanges.last, {'target_id': 'DUCK:whole', 'status': 'sold_out'});
     expect(tester.widget<TextField>(number).controller!.text, '');
@@ -235,17 +242,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('out:DUCK:whole'))).value, isTrue);
+    expect(lit(tester, 'onSale:DUCK:whole'), isFalse);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('left:DUCK:whole'))).controller!.text, '0');
     // the kitchen made six more
     await tester.enterText(find.byKey(const ValueKey('left:DUCK:whole')), '6');
     await tester.tap(find.byKey(const ValueKey('left-set:DUCK:whole')));
     await tester.pumpAndSettle();
     expect(t.hub.boardChanges.single, {'target_id': 'DUCK:whole', 'status': 'available', 'remaining': 6});
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('out:DUCK:whole'))).value, isFalse);
+    expect(lit(tester, 'onSale:DUCK:whole'), isTrue);
   });
 
-  testWidgets('a hub from before the numbers offers the switch alone', (tester) async {
+  testWidgets('a hub from before the numbers offers the two buttons alone', (tester) async {
     final t = await terminal(tester);
     final duck = dish('DUCK', [size('DUCK:whole', counts: false)]);
     await tester.pumpWidget(
@@ -256,7 +263,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('out:DUCK:whole')), findsOneWidget);
+    expect(tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).map((chip) => chip.key), const [
+      ValueKey('onSale:DUCK:whole'),
+      ValueKey('stays:DUCK:whole'),
+    ]);
     expect(find.byType(TextField), findsNothing);
     expect(find.textContaining('With a number'), findsNothing);
   });
@@ -301,6 +311,41 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.descendant(of: card, matching: find.text('1 sold out')), findsOneWidget);
+  });
+
+  testWidgets('the manager sees when each is back, and brings a choice back wherever it was out', (tester) async {
+    final t = await terminal(tester);
+    t.hub.board = [
+      {
+        'target_id': 'rice:brown',
+        'name': 'Brown rice',
+        'status': 'sold_out',
+        'by': 'Amy',
+        'until': Hub.nightOver,
+        'groups': ['Choice of rice', 'Roll style'],
+        'also': ['roll_style:brown_rice'],
+      },
+      {'target_id': 'DUCK:whole', 'name': 'Peking duck', 'status': 'sold_out', 'by': 'Ben', 'until': null},
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EightySixBoard(api: t.api, by: 'Mike'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sold out, back tomorrow · in Choice of rice, Roll style · Amy'), findsOneWidget);
+    expect(find.text('Sold out until brought back · Ben'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('board-back:rice:brown')));
+    await tester.pumpAndSettle();
+    expect(t.hub.boardChanges.single, {
+      'target_id': 'rice:brown',
+      'also': ['roll_style:brown_rice'],
+      'status': 'available',
+      'by': 'Mike',
+    });
+    expect(find.byKey(const ValueKey('board:rice:brown')), findsNothing);
   });
 
   testWidgets('an empty board says so', (tester) async {

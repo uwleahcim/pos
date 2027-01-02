@@ -2,8 +2,9 @@ part of '../menu_panel.dart';
 
 /// The tray that asks a dish's size and required choices under the dishes: an answer tapped, a choice that
 /// is a dish held, and the dish going on the order once nothing is left to ask.
-mixin _MenuChoosing on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith {
-  (_PendingItemSelection, int, int, double, Widget)? _trayBuilt; // the choices tray as last built: see [_trayFor]
+mixin _MenuChoosing on _MenuPanelCore, _MenuMenus, _MenuFocus, _MenuTrays, _MenuGoesWith, _MenuLoading {
+  // the choices tray as last built: see [_trayFor]
+  (_PendingItemSelection, int, int, double, Menus?, Widget)? _trayBuilt;
   var _answered = 0; // goes up with every answer given in the choices tray
   final _trayScroll = ScrollController();
 
@@ -16,22 +17,40 @@ mixin _MenuChoosing on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith {
 
   void _togglePendingOption(_Ask ask, OptionDetail option) {
     final pending = _pending;
-    if (pending == null || !option.available) return;
+    if (pending == null || !ask.taps(option)) return;
     pending.toggle(ask, option);
     _settlePending(pending, answered: ask.answered);
+  }
+
+  /// What a hold on a choice opens, as it does in a dish's sheet ([ChoicesEditor]): the sheet of a dish that can
+  /// be sold, else the 86 box where there is one to open.
+  VoidCallback? _holdPendingOption(_Ask ask, OptionDetail option) {
+    if (option.isDish && option.available) return () => _longPressPendingOption(ask, option);
+    return (_menus?.marks(option) ?? false) ? () => _eightySixOption(option) : null;
+  }
+
+  /// The 86 box of a choice. The tray stays up, and has the choice as it was marked once the menu is read again
+  /// ([_PendingItemSelection.stand]).
+  Future<void> _eightySixOption(OptionDetail option) async {
+    await eightySixChoice(context, widget.api, option, by: widget.by);
+    await _load();
   }
 
   /// A hold on a choice that is a dish: that dish's own sheet, every choice on it and a note to the kitchen,
   /// as a hold on its menu tile would open it. Done chooses the dish with what was picked there.
   Future<void> _longPressPendingOption(_Ask ask, OptionDetail option) async {
     final pending = _pending;
-    if (pending == null || !option.available || !option.isDish) return;
+    if (pending == null) return;
     final inside = await showDialog<Choices>(
       context: context,
       builder: (_) => DishChoicesSheet(
+        api: widget.api,
         option: option,
         initial: ask.choices.nested[option.optionId],
         kitchenNotes: widget.api.kitchenNotesKnown,
+        by: widget.by,
+        onMarked: (_) => _load(),
+        onEightySix: (_menus?.marks(option) ?? false) ? () => _eightySixOption(option) : null,
       ),
     );
     if (inside == null || !mounted || _pending != pending) return;
@@ -67,16 +86,18 @@ mixin _MenuChoosing on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith {
     if (next != null) _want(_focusOf('tray', next.$1), scroll: _trayScroll, index: next.$2);
   }
 
-  /// The tray that asks a dish's size and choices, the same widget until an answer changes what it shows:
-  /// every roll of the maki combination is a button in it, and none of them changes while the tray opens.
+  /// The tray that asks a dish's size and choices, the same widget until an answer changes what it shows, or the
+  /// menu what is sold out: every roll of the maki combination is a button in it, and none of them changes while
+  /// the tray opens.
   Widget _trayFor(_PendingItemSelection pending, int crossAxisCount, double tileHeight) {
     final last = _trayBuilt;
     if (last != null &&
         identical(last.$1, pending) &&
         last.$2 == _answered &&
         last.$3 == crossAxisCount &&
-        last.$4 == tileHeight) {
-      return last.$5;
+        last.$4 == tileHeight &&
+        identical(last.$5, _menus)) {
+      return last.$6;
     }
     final tray = _RequiredSelectionsSection(
       pending: pending,
@@ -84,12 +105,12 @@ mixin _MenuChoosing on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith {
       tileHeight: tileHeight,
       onSelectVariant: _selectPendingVariant,
       onToggleOption: _togglePendingOption,
-      onLongPressOption: _longPressPendingOption,
+      holdOf: _holdPendingOption,
       onClose: _closePending,
       scroll: _trayScroll,
       focusOf: (tile) => _focusOf('tray', tile),
     );
-    _trayBuilt = (pending, _answered, crossAxisCount, tileHeight, tray);
+    _trayBuilt = (pending, _answered, crossAxisCount, tileHeight, _menus, tray);
     return tray;
   }
 }
@@ -151,13 +172,13 @@ class _PendingItemSelection {
   }
 
   final MenuEntry entry;
-  final ItemDetail? detail;
-  final List<VariantOffer> availableVariants;
+  ItemDetail? detail;
+  List<VariantOffer> availableVariants;
   final bool needsVariant;
   String? selectedVariantId;
 
   /// The dish's own required groups that its defaults do not answer.
-  final List<GroupDetail> requiredGroups;
+  List<GroupDetail> requiredGroups;
   final Choices choices;
 
   /// For each chosen choice that is a dish (by its path of option ids): that dish's required groups its
@@ -194,10 +215,28 @@ class _PendingItemSelection {
   void _askInside(OptionDetail option, Choices choices, String key) {
     final inside = choices.inside(option.optionId);
     if (inside.selections.isEmpty) fillDefaults(option.groups, inside);
-    _nestedAsks[key] = [
-      for (final g in option.groups)
-        if (g.required && inside.units(g.groupId) < g.minSelect) g,
-    ];
+    _nestedAsks[key] = _asked(option.groups, inside, _nestedAsks[key] ?? const []);
+  }
+
+  /// Which of [groups] the tray asks: those it asked [before], and every required one still without its picks.
+  static List<GroupDetail> _asked(List<GroupDetail> groups, Choices choices, List<GroupDetail> before) => [
+    for (final g in groups)
+      if (before.any((b) => b.groupId == g.groupId) || (g.required && !_Ask(g, choices, path: '').answered)) g,
+  ];
+
+  /// The dish as it stands now that something was sold out or brought back ([onSale], by the id of a size or a
+  /// choice): here, or at another screen while the tray was up. What was picked and is gone is asked again, and a
+  /// question its default had answered is asked where that is gone.
+  void stand(Map<String, bool> onSale) {
+    availableVariants = [for (final size in availableVariants) markedSize(size, onSale)];
+    if (needsVariant && !availableVariants.any((v) => v.available && v.variantId == selectedVariantId)) {
+      selectedVariantId = null;
+    }
+    final read = detail;
+    if (read == null) return;
+    final now = detail = markedDish(read, onSale);
+    requiredGroups = _asked(now.groups, choices, requiredGroups);
+    _askPicked(now.groups, choices, '');
   }
 
   /// A tap on a choice in the tray: a single-pick group takes it, a multi-pick group adds or removes it up to
@@ -209,7 +248,8 @@ class _PendingItemSelection {
     if (group.single) {
       choices.selections[group.groupId] = [option.optionId];
     } else if (current.contains(option.optionId)) {
-      // where the group takes several of one choice, a tap on a chosen one adds another while there is room
+      // where the group takes several of one choice, a tap on a chosen one adds another while there is room; one
+      // sold out since it was picked comes off
       if (!choices.addOne(group, option)) {
         choices.selections[group.groupId] = [...current]..remove(option.optionId);
       }
@@ -286,8 +326,15 @@ class _Ask {
   final String? under;
 
   String get label => under == null ? group.name : '$under · ${group.name}';
-  int get count => choices.units(group.groupId);
+
+  /// How many are picked that can be sold: one sold out since it was picked answers nothing.
+  int get count => group.options
+      .where((o) => o.available && choices.picked(group.groupId, o.optionId))
+      .fold(0, (n, o) => n + choices.qty(o.optionId));
   bool get answered => count >= group.minSelect;
+
+  /// Whether a tap on [option] does something: one sold out since it was picked can be taken off.
+  bool taps(OptionDetail option) => option.available || choices.picked(group.groupId, option.optionId);
 }
 
 class _RequiredSelectionsSection extends StatelessWidget {
@@ -297,7 +344,7 @@ class _RequiredSelectionsSection extends StatelessWidget {
     required this.tileHeight,
     required this.onSelectVariant,
     required this.onToggleOption,
-    required this.onLongPressOption,
+    required this.holdOf,
     required this.onClose,
     required this.scroll,
     required this.focusOf,
@@ -309,8 +356,8 @@ class _RequiredSelectionsSection extends StatelessWidget {
   final ValueChanged<VariantOffer> onSelectVariant;
   final void Function(_Ask ask, OptionDetail option) onToggleOption;
 
-  /// A hold on a choice that is a dish: the dish's own sheet.
-  final void Function(_Ask ask, OptionDetail option) onLongPressOption;
+  /// What a hold on a choice opens: a dish's own sheet, or the 86 box.
+  final VoidCallback? Function(_Ask ask, OptionDetail option) holdOf;
   final VoidCallback onClose;
   final ScrollController scroll;
 
@@ -362,9 +409,10 @@ class _RequiredSelectionsSection extends StatelessWidget {
                   priceLabel: o.free ? null : '+${o.price}',
                   available: o.available,
                   selected: ask.choices.picked(ask.group.groupId, o.optionId),
+                  taps: ask.taps(o),
                   dish: o.isDish,
                   onTap: () => onToggleOption(ask, o),
-                  onLongPress: o.isDish ? () => onLongPressOption(ask, o) : null,
+                  onLongPress: holdOf(ask, o),
                 ),
           ],
         ),

@@ -1,7 +1,11 @@
 /// The menu as the backend shows it. The app displays it and sends choices back; it never prices anything.
 library;
 
+import 'dart:convert';
+
 import 'money.dart';
+
+export 'eighty_six.dart';
 
 class VariantOffer {
   const VariantOffer({
@@ -11,6 +15,8 @@ class VariantOffer {
     required this.status,
     this.left,
     this.counts = false,
+    this.until,
+    this.timed = false,
   });
 
   factory VariantOffer.fromJson(Map<String, dynamic> json) => VariantOffer(
@@ -20,6 +26,8 @@ class VariantOffer {
     status: json['status'] as String? ?? 'available',
     left: json['left'] as int?,
     counts: json.containsKey('left'),
+    until: DateTime.tryParse(json['until'] as String? ?? ''),
+    timed: json.containsKey('until'),
   );
 
   final String variantId;
@@ -35,42 +43,15 @@ class VariantOffer {
   /// hub says nothing, and the 86 sheet then offers no number to type.
   final bool counts;
 
+  /// When it is on sale again by itself, or its number clears; null where somebody has to bring it back, and
+  /// for a size nothing was marked on.
+  final DateTime? until;
+
+  /// The hub can mark a size sold out for today only: it says `until` for every size. An older hub says
+  /// nothing, and a size marked there stays out until it is brought back.
+  final bool timed;
+
   bool get available => status == 'available';
-}
-
-/// A row of the 86 board: a size or a choice that is sold out, or a dish with a number left.
-class BoardRow {
-  const BoardRow({required this.targetId, required this.name, required this.status, this.by, this.left, this.total});
-
-  factory BoardRow.fromJson(Map<String, dynamic> json) => BoardRow(
-    targetId: json['target_id'] as String,
-    name: json['name'] as String? ?? '',
-    status: json['status'] as String? ?? 'sold_out',
-    by: json['by'] as String?,
-    left: json['left'] as int?,
-    total: json['total'] as int?,
-  );
-
-  final String targetId;
-  final String name;
-  final String status;
-
-  /// Who set it, when the screen that did said so.
-  final String? by;
-
-  /// How many are left of the [total] that was typed; both null for a dish that was marked sold out by hand.
-  final int? left;
-  final int? total;
-
-  bool get soldOut => status != 'available';
-  bool get counted => left != null;
-
-  /// What the board says about it: "Sold out", "Sold out · all 12 sold", "3 of 12 left".
-  String get said {
-    if (!counted) return 'Sold out';
-    if (soldOut) return total == null ? 'Sold out' : 'Sold out · all $total sold';
-    return total == null ? '$left left' : '$left of $total left';
-  }
 }
 
 /// What a tile and a size button show in place of a price for a dish whose price is typed when it is rung.
@@ -270,6 +251,7 @@ class OptionDetail {
     required this.isDefault,
     required this.status,
     this.linkedItem,
+    this.linkedVariant,
     this.groups = const [],
     this.maxQty,
   });
@@ -282,6 +264,7 @@ class OptionDetail {
     isDefault: json['is_default'] as bool? ?? false,
     status: json['status'] as String? ?? 'available',
     linkedItem: json['linked_item'] as String?,
+    linkedVariant: json['linked_variant'] as String?,
     groups: (json['groups'] as List? ?? const []).map((g) => GroupDetail.fromJson(g as Map<String, dynamic>)).toList(),
   );
 
@@ -295,6 +278,9 @@ class OptionDetail {
 
   /// The dish this choice is (the soup with a lunch special, a roll of the maki combination), when it is one.
   final String? linkedItem;
+
+  /// And the size of it: what is sold out when this choice is.
+  final String? linkedVariant;
 
   /// That dish's own choices, asked one level down once the option is chosen.
   final List<GroupDetail> groups;
@@ -472,9 +458,11 @@ class Choices {
   bool room(GroupDetail group) => group.maxSelect == null || taken(group.groupId) < group.maxSelect!;
 
   /// Whether one more of [option], already on the line, can go on it: the group takes quantities, has room,
-  /// the option is under its own limit, and it is not marked "no" (none of it, however many).
+  /// the option is under its own limit, it is not sold out since, and it is not marked "no" (none of it,
+  /// however many).
   bool canAddOne(GroupDetail group, OptionDetail option) =>
       group.allowQuantity &&
+      option.available &&
       picked(group.groupId, option.optionId) &&
       prefixes[option.optionId] != 'no' &&
       (option.maxQty == null || qty(option.optionId) < option.maxQty!) &&
@@ -628,6 +616,17 @@ class LineRequest extends Choices {
     'price': ?price,
     'name': ?name,
   };
+}
+
+/// Whether two requests are for the same dish made the same way, in whatever order they name the choices: what the
+/// hub goes by where a line takes the place of another at its price (`same_choices`).
+bool sameDish(LineRequest one, LineRequest other) {
+  Object? inOrder(Object? said) => switch (said) {
+    final List<dynamic> list => [for (final each in list) jsonEncode(inOrder(each))]..sort(),
+    final Map<String, dynamic> map => {for (final MapEntry(:key, :value) in map.entries) key: inOrder(value)},
+    _ => said,
+  };
+  return jsonEncode(inOrder(one.toJson())) == jsonEncode(inOrder(other.toJson()));
 }
 
 /// The price somebody typed for a dish, as the hub wants it ("18.50"), or null when it is not one the hub

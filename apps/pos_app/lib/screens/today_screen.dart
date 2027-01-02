@@ -29,7 +29,7 @@ import 'theme.dart';
 
 /// Today (docs/today.md): the night as it stands, on one screen made for a phone. What was sold so far and
 /// whether that is ahead of or behind the same weekday a week ago at this time, the checks still open, what
-/// came off, who is on the clock, what is sold out (and a way to 86 a dish from here), the kitchen rush, and
+/// came off, who is on the clock, what is sold out (and a way to 86 more from here), the kitchen rush, and
 /// the night hour by hour beside last week's. Where the location aims for a food cost, the food cost of the
 /// seven days before today and the categories over their number, with the way to the list of them.
 ///
@@ -184,11 +184,12 @@ class _TodayScreenState extends State<TodayScreen> {
 
   void _open(Widget screen) => Navigator.of(context).push(PosPageRoute<void>(builder: (_) => screen));
 
-  /// A dish back on sale with no number: a sold-out dish comes back, a counted one is no longer counted.
+  /// Back on sale with no number: a sold-out dish comes back, a choice everywhere it was out, and a counted dish is
+  /// no longer counted.
   Future<void> _bringBack(BoardRow row) async {
     setState(() => _busy = true);
     try {
-      await widget.api.set86(row.targetId, soldOut: false, by: widget.by);
+      await widget.api.set86(row.targetId, Standing.onSale, also: row.also, by: widget.by);
       await _readBoard();
     } on ApiException catch (err) {
       if (mounted) _say('Could not bring it back: ${err.message}');
@@ -197,16 +198,19 @@ class _TodayScreenState extends State<TodayScreen> {
     }
   }
 
-  /// 86 a dish from here: find it by name, then the same sheet a held dish opens on the order screen.
+  /// 86 a dish or a choice from here: find it by name, then the same box it opens when it is held on the order
+  /// screen.
   Future<void> _eightySix() async {
-    final entry = await showDialog<MenuEntry>(
+    final found = await showDialog<Object>(
       context: context,
-      builder: (_) => DishFinderDialog(api: widget.api, title: '86 a dish'),
+      builder: (_) => DishFinderDialog(api: widget.api, title: '86 a dish or a choice', choices: true),
     );
-    if (entry == null || !mounted) return;
+    if (found == null || !mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (_) => EightySixDialog(api: widget.api, entry: entry, by: widget.by),
+      builder: (_) => found is MenuEntry
+          ? EightySixDialog(api: widget.api, entry: found, by: widget.by)
+          : EightySixDialog.choice(api: widget.api, places: found as List<MenuChoice>, by: widget.by),
     );
     await _readBoard();
   }
@@ -716,7 +720,7 @@ class _TodayScreenState extends State<TodayScreen> {
           key: const ValueKey('today-86-add'),
           onPressed: _busy ? null : _eightySix,
           icon: const Icon(Icons.block),
-          label: const Text('86 a dish'),
+          label: const Text('86 a dish or a choice'),
         ),
       ),
     ], foot: 8);

@@ -49,6 +49,8 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
       final (revision, menus) = await widget.api.menus();
       if (mounted) {
         setState(() {
+          // a dish being asked its choices is asked them as they stand now
+          if (!identical(menus, _menus)) _pending?.stand(menus.onSale);
           _menus = menus;
           _revision = revision;
           _loadedAt = DateTime.now();

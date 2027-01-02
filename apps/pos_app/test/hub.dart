@@ -4840,9 +4840,37 @@ class Hub {
   final priced = <Map<String, dynamic>>[];
 
   /// The 86 board it lists (`GET /menu/86`) and every change a terminal asked for (`POST /menu/86`), which
-  /// also takes the row off the board when it brings the dish back with no number.
+  /// also takes the row off the board when it brings the dish back with no number. [marks] is what was marked sold
+  /// out at it, by id, with when it is back by itself (null: when somebody brings it back): the menu, and a dish
+  /// that is asked for, say so wherever they have that size or that choice, as the real hub does.
   List<Map<String, dynamic>> board = [];
   final boardChanges = <Map<String, dynamic>>[];
+  final marks = <String, String?>{};
+
+  /// When the night is over at it: what is marked for today is back then.
+  static const nightOver = '2026-11-16T09:00:00+00:00';
+
+  Object? _asMarked(Object? said) => switch (said) {
+    final List<dynamic> list => [for (final one in list) _asMarked(one)],
+    final Map<String, dynamic> map => {
+      for (final MapEntry(:key, :value) in map.entries) key: _asMarked(value),
+      for (final id in [map['variant_id'], map['option_id'], map['linked_variant']])
+        if (marks.containsKey(id)) ...{'status': 'sold_out', if (map.containsKey('until')) 'until': marks[id]},
+    },
+    _ => said,
+  };
+
+  /// What keeps a dish it is asked the price of from being sold: each choice on it that was marked sold out at it
+  /// ([marks]), in the real hub's words.
+  List<Map<String, String>> _outOn(List<dynamic>? picks) => [
+    for (final pick in (picks ?? const []).cast<Map<String, dynamic>>())
+      if (pick['prefix'] != 'no') ...[
+        if (marks.containsKey(pick['option_id']))
+          for (final choice in (menu ?? fixture('menu'))['choices'] as List? ?? const [])
+            if (choice['option_id'] == pick['option_id']) {'message': '${choice['name']} is sold out'},
+        ..._outOn(pick['children'] as List?),
+      ],
+  ];
 
   /// The check it serves for every order (it prices nothing itself), and its pricing rules. One that says
   /// `exempts` is a hub that can mark a check tax exempt; [refuseExempt] is a code and the words it refuses
@@ -7975,7 +8003,8 @@ class Hub {
     }
     if (path.startsWith('/menu/items/')) {
       final code = path.split('/').last;
-      return json(items[code] ?? fixture('item_${code.toLowerCase()}'));
+      final dish = items[code] ?? fixture('item_${code.toLowerCase()}');
+      return json(marks.isEmpty ? dish : _asMarked(dish)!);
     }
     if (_prefs.hasMatch(path) && request.method == 'PUT') {
       final id = _prefs.firstMatch(path)!.group(1)!;
@@ -9491,17 +9520,24 @@ class Hub {
         ];
         return json({'turn': turn});
       case '/menu':
-        return json({...menu ?? fixture('menu'), if (revision != 0) 'revision': revision});
+        final said = {...menu ?? fixture('menu'), if (revision != 0) 'revision': revision};
+        return json(marks.isEmpty ? said : _asMarked(said)!);
       case '/menu/revision':
         return json({'revision': revision});
       case '/menu/86':
         if (request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           boardChanges.add(body);
+          final ids = [body['target_id'], ...?body['also'] as List?];
+          for (final id in ids.cast<String>()) {
+            body['status'] == 'available'
+                ? marks.remove(id)
+                : marks[id] = body['until'] == 'tonight' ? nightOver : null;
+          }
           if (body['status'] == 'available' && body['remaining'] == null) {
             board = [
               for (final row in board)
-                if (row['target_id'] != body['target_id']) row,
+                if (!ids.contains(row['target_id'])) row,
             ];
           }
         }
@@ -9515,7 +9551,12 @@ class Hub {
         if (asked['price'] != null) {
           return json({'name': asked['name'] ?? 'Market fish', 'unit_price': asked['price']});
         }
-        return json({'name': "General Tso's Chicken (Quart)", 'unit_price': '26.95'});
+        final out = _outOn(asked['selections'] as List?);
+        return json({
+          'name': "General Tso's Chicken (Quart)",
+          'unit_price': '26.95',
+          if (out.isNotEmpty) 'problems': out,
+        });
       case '/pricing/rules':
         return json(rules ?? {'discounts': [], 'charges': []});
       case '/events/photos' when request.method == 'POST':

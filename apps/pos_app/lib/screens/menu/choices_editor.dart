@@ -3,18 +3,29 @@ part of '../menu_panel.dart';
 /// The choices on a dish as chips, group by group: a tap picks one, the kitchen's words mark one ("No
 /// peanuts"), and a chosen choice that is a dish shows the questions its defaults leave open in a block right
 /// under it. A hold on a choice that is a dish opens that dish's own sheet, with every choice on it and a note
-/// to the kitchen, as a hold on its menu tile would. The item sheet and a dish's own sheet share it, so a dish
-/// inside a dish reads the same at every level.
+/// to the kitchen, as a hold on its menu tile would; a hold on any other choice opens its 86 box. The item sheet
+/// and a dish's own sheet share it, so a dish inside a dish reads the same at every level.
 class ChoicesEditor extends StatefulWidget {
   const ChoicesEditor({
     super.key,
+    required this.api,
     required this.groups,
     required this.choices,
     required this.onChanged,
+    required this.onMarked,
     this.kitchenNotes = const [],
+    this.by,
   });
 
+  final PosApi api;
   final List<GroupDetail> groups;
+
+  /// Who is at the screen, by name: the 86 board says who marked what is held here.
+  final String? by;
+
+  /// Told when something held here was marked sold out or brought back ([EightySixDialog.onMarked]): whoever gave
+  /// [groups] gives them again as they stand now ([marked]).
+  final ValueChanged<Map<String, bool>> onMarked;
 
   /// The location's one-tap notes, for the sheet of a dish opened from here.
   final List<String> kitchenNotes;
@@ -29,6 +40,10 @@ class ChoicesEditor extends StatefulWidget {
 
 class _ChoicesEditorState extends State<ChoicesEditor> {
   String? _armed; // No, Extra, On the side or Light, waiting for the choice it is about
+
+  // the menus as they were read last: what a hold can mark. Looked up once, so that the words under the buttons are
+  // the same for as long as the sheet is up
+  late final _menus = widget.api.menusHeld()?.$2;
 
   /// A tap on a choice, on the dish or on a chosen dish one level down ([choices] is that level's).
   void _toggle(Choices choices, GroupDetail group, OptionDetail option) {
@@ -45,6 +60,8 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
         if (!full) {
           if (choices.prefixes[option.optionId] == armed) {
             choices.prefixes.remove(option.optionId);
+            // without its "no", one that is sold out is not there to be had
+            if (!option.available) choices.selections[group.groupId] = [...current]..remove(option.optionId);
           } else {
             choices.prefixes[option.optionId] = armed;
           }
@@ -54,7 +71,7 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
         }
       } else if (group.single) {
         choices.selections[group.groupId] = chosen && !group.required ? [] : [option.optionId];
-      } else if (chosen && group.allowQuantity) {
+      } else if (chosen && group.allowQuantity && option.available) {
         // several of the same choice: a tap on a chosen one adds another; its minus takes one off
         choices.addOne(group, option);
       } else if (chosen) {
@@ -73,12 +90,28 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
     widget.onChanged();
   }
 
+  /// What a hold on a choice opens: the sheet of a dish that can be sold, else the 86 box where there is one to open.
+  VoidCallback? _hold(Choices choices, GroupDetail group, OptionDetail option) {
+    if (option.isDish && option.available) return () => _openDish(choices, group, option);
+    return (_menus?.marks(option) ?? false) ? () => _eightySix(option) : null;
+  }
+
+  Future<void> _eightySix(OptionDetail option) =>
+      eightySixChoice(context, widget.api, option, by: widget.by, onMarked: widget.onMarked);
+
   /// A hold on a choice that is a dish: its own sheet. Done takes the choices made there and chooses the dish.
   Future<void> _openDish(Choices choices, GroupDetail group, OptionDetail option) async {
     final inside = await showDialog<Choices>(
       context: context,
-      builder: (_) =>
-          DishChoicesSheet(option: option, initial: choices.nested[option.optionId], kitchenNotes: widget.kitchenNotes),
+      builder: (_) => DishChoicesSheet(
+        api: widget.api,
+        option: option,
+        initial: choices.nested[option.optionId],
+        kitchenNotes: widget.kitchenNotes,
+        by: widget.by,
+        onMarked: widget.onMarked,
+        onEightySix: (_menus?.marks(option) ?? false) ? () => _eightySix(option) : null,
+      ),
     );
     if (inside == null || !mounted) return;
     setState(() {
@@ -153,13 +186,15 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
               groupLabel: g.name,
               name: _optionLabel(choices, o),
               priceLabel: _optionPrice(choices, g, o),
-              available: o.available,
+              // (a choice left off is as good as one there is: "No brown rice" asks the kitchen for nothing)
+              available: o.available || choices.prefixes[o.optionId] == 'no',
               selected: choices.picked(g.groupId, o.optionId),
+              taps: o.available || _armed == 'no' || (_armed == null && choices.picked(g.groupId, o.optionId)),
               dish: o.isDish,
               changed: o.isDish && _changed(choices, o),
               onTap: () => _toggle(choices, g, o),
-              onLongPress: o.isDish ? () => _openDish(choices, g, o) : null,
-              onRemove: g.allowQuantity && o.available && choices.picked(g.groupId, o.optionId)
+              onLongPress: _hold(choices, g, o),
+              onRemove: g.allowQuantity && choices.picked(g.groupId, o.optionId)
                   ? () => _removeOne(choices, g, o)
                   : null,
             ),
@@ -208,9 +243,11 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
         ),
         const SizedBox(height: 4),
         Text(
-          _armed == null
-              ? 'To mark a choice, tap a word and then the choice. Hold a dish to open it.'
-              : 'Now tap the choice to mark “${instructions[_armed]}”.',
+          _armed != null
+              ? 'Now tap the choice to mark “${instructions[_armed]}”.'
+              : (_menus?.choices.isNotEmpty ?? false)
+              ? 'To mark a choice, tap a word and then the choice. Hold a choice to 86 it, or a dish to open it.'
+              : 'To mark a choice, tap a word and then the choice. Hold a dish to open it.',
           style: theme.textTheme.bodySmall?.copyWith(color: _armed == null ? scheme.onSurfaceVariant : scheme.primary),
         ),
       ],
@@ -235,8 +272,18 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
 /// sheet shows them, and a note to the kitchen that prints with it. Done hands the choices back, and the dish
 /// is chosen with them; Cancel changes nothing.
 class DishChoicesSheet extends StatefulWidget {
-  const DishChoicesSheet({super.key, required this.option, this.initial, this.kitchenNotes = const []});
+  const DishChoicesSheet({
+    super.key,
+    required this.api,
+    required this.option,
+    this.initial,
+    this.kitchenNotes = const [],
+    this.by,
+    this.onMarked,
+    this.onEightySix,
+  });
 
+  final PosApi api;
   final OptionDetail option;
 
   /// The choices already on the dish, when it was chosen before.
@@ -245,11 +292,19 @@ class DishChoicesSheet extends StatefulWidget {
   /// The location's one-tap notes: the buttons over this dish's note.
   final List<String> kitchenNotes;
 
+  /// Who is at the screen, and who is told what was marked here: see [ChoicesEditor].
+  final String? by;
+  final ValueChanged<Map<String, bool>>? onMarked;
+
+  /// 86 the dish itself, as its own sheet does ([ItemSheet.onEightySix]).
+  final VoidCallback? onEightySix;
+
   @override
   State<DishChoicesSheet> createState() => _DishChoicesSheetState();
 }
 
 class _DishChoicesSheetState extends State<DishChoicesSheet> {
+  late List<GroupDetail> _groups = widget.option.groups;
   late final Choices _choices = _start();
   late final _note = TextEditingController(text: widget.initial?.notes ?? '');
 
@@ -280,10 +335,16 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ChoicesEditor(
-                groups: option.groups,
+                api: widget.api,
+                groups: _groups,
                 choices: _choices,
                 kitchenNotes: widget.kitchenNotes,
+                by: widget.by,
                 onChanged: () => setState(() {}),
+                onMarked: (marks) {
+                  if (mounted) setState(() => _groups = marked(_groups, marks));
+                  widget.onMarked?.call(marks);
+                },
               ),
               KitchenNoteChips(notes: widget.kitchenNotes, controller: _note),
               TextField(
@@ -300,9 +361,10 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
         ),
       ),
       actions: [
+        if (widget.onEightySix != null) _EightySixButton(option.name, widget.onEightySix!),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
-          onPressed: choicesComplete(option.groups, _choices)
+          onPressed: choicesComplete(_groups, _choices)
               ? () {
                   final note = _note.text.trim();
                   Navigator.of(context).pop(_choices..notes = note.isEmpty ? null : note);

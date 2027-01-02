@@ -3,7 +3,15 @@ part of '../menu_panel.dart';
 /// Size, choices, quantity and a note for one dish, with the backend's price shown as they change.
 /// With [initial] it reopens a line already on the order, to change it.
 class ItemSheet extends StatefulWidget {
-  const ItemSheet({super.key, required this.api, required this.entry, this.initial, this.warning, this.onEightySix});
+  const ItemSheet({
+    super.key,
+    required this.api,
+    required this.entry,
+    this.initial,
+    this.warning,
+    this.onEightySix,
+    this.by,
+  });
 
   final PosApi api;
   final MenuEntry entry;
@@ -13,6 +21,9 @@ class ItemSheet extends StatefulWidget {
   final String? warning;
   final VoidCallback? onEightySix;
 
+  /// Who is at the screen, by name: the 86 board says who marked a choice that is held here.
+  final String? by;
+
   @override
   State<ItemSheet> createState() => _ItemSheetState();
 }
@@ -20,6 +31,7 @@ class ItemSheet extends StatefulWidget {
 class _ItemSheetState extends State<ItemSheet> {
   ItemDetail? _detail;
   late final LineRequest _request;
+  LineRequest? _opened; // a line reopened: how it was made before anything was tapped here
   Priced? _priced;
   late int _qty = widget.initial?.qty ?? 1;
   late final _note = TextEditingController(text: widget.initial?.note ?? '');
@@ -97,6 +109,7 @@ class _ItemSheetState extends State<ItemSheet> {
         fillDefaults(detail.groups, _request);
       } else {
         _fillInside(detail.groups, _request); // a line reopened: the dishes it chose come with their defaults
+        _opened = _request.copy();
       }
       if (mounted) setState(() => _detail = detail);
       _reprice();
@@ -182,15 +195,28 @@ class _ItemSheetState extends State<ItemSheet> {
     return entry.variants.length > 1 ? '${entry.secondName} (${variant.name})' : entry.secondName;
   }
 
+  /// A line reopened with something on it that was sold out since: it is on the check and the kitchen makes it, so
+  /// made the same way, and no more of it, it stands at the price it was sold at. Its note can change, and how many
+  /// of it there are can go down; the hub takes both (docs/eighty-six.md). Null where it cannot: then it is what
+  /// the hub says of it ([_priced]).
+  Priced? get _stands {
+    final priced = _priced, line = widget.initial, opened = _opened;
+    final was = line?.unitPrice;
+    if (priced == null || priced.ok || was == null || opened == null) return null;
+    if (_qty > line!.qty || !sameDish(opened, _request)) return null;
+    return Priced(name: priced.name, unitPrice: was, problems: const [], taxClass: priced.taxClass);
+  }
+
   /// The line as it stands, handed back to whoever opened the sheet; nothing while it cannot be sold.
   void _done() {
-    final priced = _priced;
+    final stands = _stands;
+    final priced = stands ?? _priced;
     if (priced == null || !priced.ok || !_typed) return;
     Navigator.of(context).pop(
       ChosenLine(
         name: _lineName,
         zhName: _zhLineName,
-        request: _request,
+        request: stands == null ? _request : widget.initial!.request,
         qty: _qty,
         note: _note.text.trim(),
         unitPrice: priced.unitPrice,
@@ -269,7 +295,7 @@ class _ItemSheetState extends State<ItemSheet> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final detail = _detail;
-    final priced = _priced;
+    final priced = _stands ?? _priced;
     final total = priced == null ? null : money(cents(priced.unitPrice) * _qty);
     final (name, second) = namesShown(
       widget.entry.name,
@@ -345,11 +371,18 @@ class _ItemSheetState extends State<ItemSheet> {
                       const SizedBox(height: 14),
                     ],
                     ChoicesEditor(
+                      api: widget.api,
                       groups: detail.groups,
                       choices: _request,
                       kitchenNotes: _kitchenNotes,
+                      by: widget.by,
                       onChanged: () {
                         setState(() {});
+                        _reprice();
+                      },
+                      onMarked: (marks) {
+                        if (!mounted) return; // (the sheet was closed before the hub had answered)
+                        setState(() => _detail = markedDish(_detail!, marks));
                         _reprice();
                       },
                     ),
@@ -466,18 +499,7 @@ class _ItemSheetState extends State<ItemSheet> {
               ),
       ),
       actions: [
-        if (widget.onEightySix != null)
-          Tooltip(
-            message: '86 ${widget.entry.name}',
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.block, size: 16),
-              label: const Text('86'),
-              onPressed: () {
-                Navigator.of(context).pop();
-                widget.onEightySix!();
-              },
-            ),
-          ),
+        if (widget.onEightySix != null) _EightySixButton(widget.entry.name, widget.onEightySix!),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           onPressed: priced != null && priced.ok && _typed ? _done : null,

@@ -110,9 +110,11 @@ void main() {
     test('a size that is sold out is told apart from the other sizes of the same wine', () {
       final wine = entry('Merlot', tax: 'alcohol', sizes: [('glass', 'sold_out'), ('bottle', 'available')]);
       expect(
-        soldOutOf([
-          menu('drinks', [wine], inside: [entry('Tsingtao', tax: 'alcohol')]),
-        ]),
+        soldOutOf(
+          Menus([
+            menu('drinks', [wine], inside: [entry('Tsingtao', tax: 'alcohol')]),
+          ]),
+        ),
         {'Merlot:glass'},
       );
     });

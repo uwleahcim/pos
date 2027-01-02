@@ -216,6 +216,7 @@ void main() {
     });
 
     testWidgets('a dish chosen inside another dish has the buttons over its own note', (tester) async {
+      final t = await terminal(tester);
       final plate = ItemDetail.fromJson(fixture('item_c5'));
       final entree = plate.groups.first.options.firstWhere((o) => o.optionId == 'entree_slot:gtc');
       Choices? result;
@@ -227,7 +228,8 @@ void main() {
             builder: (context) => TextButton(
               onPressed: () async => result = await showDialog<Choices>(
                 context: context,
-                builder: (_) => DishChoicesSheet(option: entree, kitchenNotes: const ['Rush', 'Split for 2']),
+                builder: (_) =>
+                    DishChoicesSheet(api: t.api, option: entree, kitchenNotes: const ['Rush', 'Split for 2']),
               ),
               child: const Text('open'),
             ),

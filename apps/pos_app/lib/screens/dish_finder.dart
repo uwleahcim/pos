@@ -11,13 +11,17 @@ import 'not_read.dart';
 /// Finds one dish of the menu by what is typed, away from the order screen: its name in any word order, its
 /// number, or what the kitchen calls it, the best match first ([MenuSearch]). Pops the dish tapped. A dish
 /// that is on two menus (lunch and dinner) is offered once.
+///
+/// With [choices], what a dish only comes with is found too (brown rice), by its name, and pops as the list of the
+/// places it stands in ([Menus.places]).
 class DishFinderDialog extends StatefulWidget {
-  const DishFinderDialog({super.key, required this.api, required this.title, this.offered = 6});
+  const DishFinderDialog({super.key, required this.api, required this.title, this.choices = false, this.offered = 6});
 
   final PosApi api;
 
-  /// What the dish is looked up for: "86 a dish".
+  /// What the dish is looked up for: "Which dish counts?".
   final String title;
+  final bool choices;
 
   /// The most dishes offered under what is typed: the keyboard leaves a phone room for no more.
   final int offered;
@@ -28,7 +32,7 @@ class DishFinderDialog extends StatefulWidget {
 
 class _DishFinderDialogState extends State<DishFinderDialog> {
   final _typed = TextEditingController();
-  MenuSearch<MenuEntry>? _menu;
+  MenuSearch<Object>? _menu; // a [MenuEntry] each, or a choice's places
 
   /// That the menu could not be read, in the words a place says it in ([notRead]); null while it is read
   /// and once it is here.
@@ -60,9 +64,16 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
               if (!entry.asksName && entry.variants.isNotEmpty && seen.add(_sizes(entry))) entry,
       ];
       setState(() {
-        _menu = MenuSearch<MenuEntry>(
-          dishes,
-          (e) => SearchText(number: e.number, names: [e.name, e.secondName], labels: [e.kitchenName]),
+        _menu = MenuSearch<Object>(
+          [...dishes, if (widget.choices) ...menus.choicesByName],
+          (found) => switch (found) {
+            MenuEntry(:final number, :final name, :final secondName, :final kitchenName) => SearchText(
+              number: number,
+              names: [name, secondName],
+              labels: [kitchenName],
+            ),
+            _ => SearchText(names: [(found as List<MenuChoice>).first.name]),
+          },
         );
       });
     } on ApiException catch (err) {
@@ -77,7 +88,7 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
   /// What tells two entries of one dish apart from two dishes: the sizes it is sold in.
   static String _sizes(MenuEntry entry) => entry.variants.map((v) => v.variantId).join('|');
 
-  List<MenuEntry> get _found {
+  List<Object> get _found {
     final typed = _typed.text.trim();
     final menu = _menu;
     if (menu == null || typed.isEmpty) return const [];
@@ -98,41 +109,57 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
     return '${left.first} left';
   }
 
+  /// What a row says under the name of a choice: that it is one, where, and whether it is sold out.
+  static String _where(List<MenuChoice> places) {
+    final out = places.where((place) => !place.available).length;
+    return [
+      if (out == places.length) 'Sold out' else if (out > 0) 'Sold out in $out of ${places.length}',
+      'A choice in ${places.map((place) => place.group).join(', ')}',
+    ].join(' · ');
+  }
+
+  Widget _row(Object found) {
+    final entry = found is MenuEntry ? found : null;
+    final places = found is List<MenuChoice> ? found : const <MenuChoice>[];
+    final said = entry == null ? _where(places) : _state(entry);
+    return ListTile(
+      key: ValueKey('dish-found:${entry?.variants.first.variantId ?? places.first.optionId}'),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      title: Text(switch (entry) {
+        null => places.first.name,
+        MenuEntry(number: null, :final name) => name,
+        MenuEntry(:final number, :final name) => '$number · $name',
+      }),
+      subtitle: said.isEmpty ? null : Text(said),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).pop(found),
+    );
+  }
+
   /// What stands under the box: the dishes found, or why there are none (docs/one-look.md). Words that a
   /// narrow phone with large type makes taller than the room scroll in it ([MiddleWords]).
-  Widget _under(List<MenuEntry> found) {
+  Widget _under(List<Object> found) {
     if (_notRead != null) {
       return NotRead(words: _notRead!, wordsKey: const ValueKey('dish-finder-not-read'), onAgain: _readMenu);
     }
     if (_menu == null) return const Center(child: ExpressiveLoadingIndicator());
     if (found.isEmpty) {
       return _typed.text.trim().isEmpty
-          ? const MiddleWords(
+          ? MiddleWords(
               icon: Icons.restaurant_menu,
-              words: 'The dishes that match show here.',
-              wordsKey: ValueKey('dish-finder-hint'),
+              words: widget.choices
+                  ? 'The dishes and choices that match show here.'
+                  : 'The dishes that match show here.',
+              wordsKey: const ValueKey('dish-finder-hint'),
             )
-          : const MiddleWords(
+          : MiddleWords(
               icon: Icons.search_off,
-              words: 'No dish on the menu is called that.',
-              wordsKey: ValueKey('dish-finder-none'),
+              words: widget.choices ? 'Nothing on the menu is called that.' : 'No dish on the menu is called that.',
+              wordsKey: const ValueKey('dish-finder-none'),
             );
     }
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        for (final entry in found)
-          ListTile(
-            key: ValueKey('dish-found:${entry.variants.first.variantId}'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(entry.number == null ? entry.name : '${entry.number} · ${entry.name}'),
-            subtitle: _state(entry).isEmpty ? null : Text(_state(entry)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).pop(entry),
-          ),
-      ],
-    );
+    return ListView(padding: EdgeInsets.zero, children: [for (final each in found) _row(each)]);
   }
 
   @override
@@ -152,10 +179,10 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
               controller: _typed,
               autofocus: true,
               textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                labelText: 'Dish',
+              decoration: InputDecoration(
+                labelText: widget.choices ? 'Dish or choice' : 'Dish',
                 hintText: 'A name or a number',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
                 isDense: true,
               ),
               onChanged: (_) => setState(() {}),

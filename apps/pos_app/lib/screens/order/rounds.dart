@@ -5,10 +5,10 @@ part of '../order_screen.dart';
 mixin _OrderRounds on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
   /// The menus as this screen read them itself: what there is to go by where no hub has given them since the app
   /// started, which is a device that was started again during an outage.
-  List<Menu>? _menusRead;
+  Menus? _menusRead;
 
   /// The menus as they were read last: which dishes are drinks, and which are sold out.
-  List<Menu> get _menusNow => widget.api.menusHeld()?.$2 ?? _menusRead ?? const [];
+  Menus get _menusNow => widget.api.menusHeld()?.$2 ?? _menusRead ?? Menus(const []);
 
   /// Reads the menus again, behind whatever is being done: as the Fire menu opens, since a phone on its Check tab
   /// has no menu up that would, and a beer may have run out (or come in) meanwhile. Nothing waits for it.

@@ -8,7 +8,8 @@
    "name": "Regular",
    "price": "14.50",
    "price_source": "variant_base",
-   "status": "available"
+   "status": "available",
+   "until": null
   }
  ],
  "groups": [

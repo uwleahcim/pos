@@ -47,7 +47,8 @@ class RoundSheet extends StatefulWidget {
   /// What time it is, for how long ago a round was sent.
   final int nowMs;
 
-  /// The sizes that are sold out, by the id a dish is rung in with: a drink of one is shown, and not had again.
+  /// The sizes and choices that are sold out, by the id each is rung in with ([soldOutOf]): a drink of one is shown,
+  /// and not had again.
   final Set<String> soldOut;
 
   @override
@@ -71,7 +72,10 @@ class _RoundSheetState extends State<RoundSheet> {
     _ => 'Add 00 and fire all 00',
   };
 
-  bool _isOut(RoundDrink drink) => widget.soldOut.contains(drink.line.request?.variantId);
+  bool _isOut(RoundDrink drink) => switch (drink.line.request) {
+    null => false,
+    final request => needsOf(request).any(widget.soldOut.contains),
+  };
 
   Iterable<RoundDrink> _offered(Round round) => round.drinks.where((drink) => !_isOut(drink));
 

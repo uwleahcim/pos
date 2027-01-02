@@ -212,7 +212,14 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       builder: (_) => ItemSheet(
         api: widget.api,
         entry: MenuEntry.fromDetail(detail, entryId: entryId),
-        initial: ChosenLine(name: line.item, request: line.request!, qty: line.qty, note: line.note),
+        by: _staffName,
+        initial: ChosenLine(
+          name: line.item,
+          request: line.request!,
+          qty: line.qty,
+          note: line.note,
+          unitPrice: line.unitPrice,
+        ),
         warning: line.fired ? 'Already sent to the kitchen: updating voids it and fires the new one.' : null,
       ),
     );

@@ -13,13 +13,14 @@ class ChoiceTile extends StatelessWidget {
     this.priceLabel,
     required this.available,
     required this.selected,
+    bool? taps,
     this.dish = false,
     this.changed = false,
     required this.onTap,
     this.onLongPress,
     this.onRemove,
     this.focusNode,
-  });
+  }) : taps = taps ?? available;
 
   /// The button that takes one off, and the sign in its middle.
   static const _fewer = 44.0;
@@ -53,6 +54,10 @@ class ChoiceTile extends StatelessWidget {
   final bool available;
   final bool selected;
 
+  /// A tap does something: on every button that can be sold, and on one that is sold out where that is so (one
+  /// picked before it was comes off, and "No" goes on one).
+  final bool taps;
+
   /// The choice is a dish of the menu: marked, since a hold opens it.
   final bool dish;
 
@@ -69,15 +74,16 @@ class ChoiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final bg = !available
-        ? scheme.surfaceContainerHighest
-        : (selected ? scheme.primaryContainer : scheme.surfaceContainerLowest);
-    final borderColor = !available
-        ? scheme.outlineVariant.withValues(alpha: 0.5)
-        : (selected ? scheme.primary : scheme.outlineVariant);
+    // one that is picked is lit, and stays lit when it is sold out meanwhile: it is on the dish until it is taken off
+    final bg = selected
+        ? scheme.primaryContainer
+        : (available ? scheme.surfaceContainerLowest : scheme.surfaceContainerHighest);
+    final borderColor = selected
+        ? scheme.primary
+        : (available ? scheme.outlineVariant : scheme.outlineVariant.withValues(alpha: 0.5));
     final radius = BorderRadius.circular(selected ? 10 : 18);
     return PressableScale(
-      enabled: available,
+      enabled: taps,
       child: AnimatedContainer(
         duration: PosMotion.fastDuration,
         curve: PosMotion.fastSpatial,
@@ -91,8 +97,8 @@ class ChoiceTile extends StatelessWidget {
           child: InkWell(
             borderRadius: radius,
             focusNode: focusNode,
-            onTap: available ? onTap : null,
-            onLongPress: available ? onLongPress : null,
+            onTap: taps ? onTap : null,
+            onLongPress: onLongPress,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -153,9 +159,9 @@ class ChoiceTile extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   decoration: available ? null : TextDecoration.lineThrough,
-                                  color: !available
-                                      ? scheme.onSurfaceVariant
-                                      : (selected ? scheme.onPrimaryContainer : scheme.onSurface),
+                                  color: selected
+                                      ? scheme.onPrimaryContainer
+                                      : (available ? scheme.onSurface : scheme.onSurfaceVariant),
                                   fontWeight: selected ? FontWeight.w700 : null,
                                   height: _nameLine,
                                 ),
