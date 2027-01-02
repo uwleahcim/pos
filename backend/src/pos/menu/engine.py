@@ -350,7 +350,7 @@ class MenuEngine(Board):
             # Its number left is at zero. Said under its own code: whether one is left for this line is
             # settled against what the checks hold (the last one, sent and now being changed, gives its
             # own back), which the hub does when the line arrives (pos.orders.counts).
-            ctx.problems.append(Problem("none_left", f"{self.target_name(variant_id)} has none left"))
+            ctx.problems.append(Problem("none_left", f"No {self.target_name(variant_id)} left"))
         elif status != "available":
             message = f"{self.target_name(variant_id)} is {status.replace('_', ' ')}"  # sold out, or hidden
             ctx.problems.append(Problem("sold_out", message))

@@ -4,6 +4,7 @@ it stands in one go; and a dish that comes with something the kitchen is out of 
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -89,6 +90,13 @@ def test_a_dish_marked_for_tonight_is_back_by_itself_when_the_night_is_over():
     assert (offer(c, ROLL)["status"], offer(c, ROLL)["until"]) == ("available", None)
     assert c.get("/menu/86").json() == {"items": []}
     assert add(c, "o1", "L2", 2)["refused"] == []
+
+
+def test_when_it_is_back_is_text_wherever_the_menu_says_it():
+    _, service, _ = client()
+    service.set_availability("GTC:quart", "sold_out", tonight=True, also=["rice:brown"])
+    for answer in (service.menus(), service.item("GTC"), service.word_choices(), service.eighty_sixed()):
+        assert '"until": "2026-10-29T04:00:00-04:00"' in json.dumps(answer)
 
 
 def test_a_dish_marked_as_before_stays_off_until_somebody_brings_it_back():
@@ -202,6 +210,14 @@ def test_the_menu_lists_every_choice_that_is_only_a_word_with_its_group():
     groups = [row["group"] for row in listed]
     assert [g for n, g in enumerate(groups) if n == 0 or groups[n - 1] != g] == list(dict.fromkeys(groups))
     assert groups.index("Rice") < groups.index("Sauces") < groups.index("Sushi options")
+
+
+def test_the_choices_are_called_what_they_are_in_the_language_asked_for():
+    c, _, _ = client("gloriafood")
+    in_chinese = c.get("/menu", params={"locale": "zh"}).json()["choices"]
+    hot = next(row for row in in_chinese if row["option_id"] == "temperature:hot")
+    assert (hot["name"], hot["group"]) == ("热", "温度")
+    assert (choices(c)["temperature:hot"]["name"], choices(c)["temperature:hot"]["group"]) == ("Hot", "Temperature")
 
 
 def test_a_choice_nobody_can_pick_is_not_listed():

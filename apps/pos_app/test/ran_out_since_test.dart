@@ -465,6 +465,36 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a choice held in the sheet of a dish picked on it is sold out on the tray too', (tester) async {
+      final t = await plate(tester, []);
+      const roll = '${asked}roll:roll:CALROLL', soy = '${asked}roll:CALROLL/sauce:sauce:soy';
+      await tapKey(tester, roll);
+      expect(tile(tester, soy).available, isTrue);
+      await hold(tester, roll);
+      await hold(tester, 'choice:sauce:soy@0');
+      await tapKey(tester, 'stays:sauce:soy');
+      await done(tester);
+      expect(t.hub.boardChanges.single, {'target_id': 'sauce:soy', 'status': 'sold_out', 'by': 'Amy'});
+      await tester.tap(find.descendant(of: find.byType(DishChoicesSheet), matching: find.text('Cancel')));
+      await settled(tester);
+      expect((tile(tester, soy).available, tile(tester, roll).selected), (false, true));
+      await stop(tester);
+    });
+
+    testWidgets('a dish on it that is sold out opens its 86 at once, and is brought back there', (tester) async {
+      final t = await plate(tester, []);
+      const tuna = '${asked}roll:roll:SPTUNA';
+      await elsewhere(tester, t, {'SPTUNA:roll': Hub.nightOver});
+      expect(tile(tester, tuna).available, isFalse);
+      await hold(tester, tuna);
+      expect(find.byType(DishChoicesSheet), findsNothing); // nothing can be chosen on it
+      expect(allLit(tester), ['today:SPTUNA:roll']);
+      await tapKey(tester, 'onSale:SPTUNA:roll');
+      await done(tester);
+      expect(tile(tester, tuna).available, isTrue);
+      await stop(tester);
+    });
+
     testWidgets('a size sold out at another screen is no longer the one that was picked', (tester) async {
       final chosen = <ChosenLine>[];
       final t = await pumpMenu(tester, chosen: chosen);
@@ -496,6 +526,21 @@ void main() {
       expect(tile(tester, '${asked}rice:rice:brown').available, isFalse);
       await tapKey(tester, '${asked}rice:rice:white');
       expect(chosen.single.request.variantId, 'GTC:pint');
+      await stop(tester);
+    });
+
+    testWidgets('a question that was answered stays, with its answer, while another is asked', (tester) async {
+      final chosen = <ChosenLine>[];
+      final t = await pumpMenu(tester, chosen: chosen);
+      t.hub.items['GTC'] = asksRice();
+      await tester.tap(find.text(gtc));
+      await tester.pumpAndSettle();
+      await tapKey(tester, '${asked}rice:rice:white');
+      await elsewhere(tester, t, {'rice:brown': null});
+      expect(tile(tester, '${asked}rice:rice:white').selected, isTrue);
+      expect(tile(tester, '${asked}rice:rice:brown').available, isFalse);
+      await tapKey(tester, '${sized}GTC:pint');
+      expect(chosen.single.request.selections['rice'], ['rice:white']);
       await stop(tester);
     });
 
@@ -541,17 +586,26 @@ void main() {
       },
     };
 
-    /// The check of a table with [line] on it, the brown rice out since, and the line opened.
-    Future<Terminal> pumpLine(WidgetTester tester, {int qty = 2, Map<String, String?>? marks}) async {
+    /// The check of a table with [line] on it ([sold] instead, if given), the brown rice out since ([marks]), and
+    /// the line opened.
+    Future<Terminal> pumpLine(
+      WidgetTester tester, {
+      int qty = 2,
+      Map<String, String?>? marks,
+      Map<String, dynamic>? sold,
+      void Function(Hub hub)? hub,
+    }) async {
       final t = await terminal(tester);
       tester.view.physicalSize = const Size(1100, 1400);
+      final it = sold ?? line(qty: qty);
+      hub?.call(t.hub);
       t.hub
         ..marks.addAll(marks ?? {'rice:brown': Hub.nightOver})
         ..orders.add({
           'order_id': 'o1',
           'status': 'open',
           'fields': {'table': '12', 'guests': 2, 'order_type': 'dine_in'},
-          'lines': {'L1': line(qty: qty)},
+          'lines': {'L1': it},
           'fired': <String, dynamic>{},
         });
       await tester.pumpWidget(
@@ -560,7 +614,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('$gtc (Quart)'));
+      await tester.tap(find.text(it['item'] as String));
       await settled(tester);
       expect(find.byType(ItemSheet), findsOneWidget);
       return t;
@@ -591,6 +645,57 @@ void main() {
       final again = dataOf(ops.last);
       expect((again['replaces'], again['qty'], again['note']), ('L1', 2, 'well done'));
       expect(again['request'], line()['request']); // word for word as it was: the hub goes by that
+      await stop(tester);
+    });
+
+    testWidgets('a dish chosen on it that was sold as it comes is sent as it was', (tester) async {
+      final plate = fixture('item_c5');
+      (plate['groups'] as List).addAll(maki()['groups'] as List);
+      final request = {
+        'variant_id': 'C5:regular',
+        'selections': [
+          {'group_id': 'entree_slot', 'option_id': 'entree_slot:gtc'}, // and no word of the rice it comes with
+          {'group_id': 'side_slot', 'option_id': 'side_slot:eggroll'},
+          {'group_id': 'rice_slot', 'option_id': 'rice_slot:pfr'},
+          {
+            'group_id': 'roll',
+            'option_id': 'roll:CALROLL',
+            'children': [
+              {'group_id': 'sauce', 'option_id': 'sauce:soy'},
+            ],
+          },
+          {'group_id': 'roll', 'option_id': 'roll:SPTUNA'},
+        ],
+      };
+      final t = await pumpLine(
+        tester,
+        marks: {'sauce:soy': null},
+        sold: {
+          ...line(qty: 1),
+          'item': 'Combination Plate',
+          'request': request,
+          'priced': {'item': 'C5', 'variant_id': 'C5:regular', 'name': 'Combination Plate', 'unit_price': '14.50'},
+        },
+        hub: (hub) => hub
+          ..menu = makiMenu()
+          ..items['C5'] = plate,
+      );
+      expect(t.hub.priced.last['selections'], isNot(request['selections'])); // the sheet shows it with its rice
+      await tester.enterText(keyed('line-note'), 'no MSG');
+      await settled(tester);
+      await tester.tap(update());
+      await tester.pumpAndSettle();
+      expect(dataOf(t.hub.opsFor('o1').last)['request'], request);
+      await stop(tester);
+    });
+
+    testWidgets('a choice held in its sheet is marked, by whoever is at the check', (tester) async {
+      final t = await pumpLine(tester, marks: const {});
+      await hold(tester, 'choice:rice:white@0');
+      await tapKey(tester, 'today:rice:white');
+      expect(t.hub.boardChanges.single['by'], 'Mike');
+      await done(tester);
+      expect(tile(tester, 'choice:rice:white@0').available, isFalse);
       await stop(tester);
     });
 

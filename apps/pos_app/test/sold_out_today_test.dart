@@ -674,6 +674,86 @@ void main() {
       expect(t.hub.boardChanges, isEmpty);
     });
 
+    testWidgets('one that left the menu since the sheet was opened has no box', (tester) async {
+      final t = await pumpSheet(tester);
+      final menu = fixture('menu');
+      (menu['choices'] as List).removeWhere((choice) => (choice as Map)['option_id'] == 'rice:brown');
+      t.hub.menu = menu;
+      await hold(tester, 'choice:rice:brown@0');
+      expect(find.byType(EightySixDialog), findsNothing);
+      await hold(tester, 'choice:rice:white@0');
+      expect(find.text('86 White rice'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('the box and the sheets under it can be closed before the hub has answered', (tester) async {
+      final t = await terminal(tester);
+      final marks = <Completer<void>>[];
+      final api = PosApi(
+        t.settings,
+        timeout: const Duration(hours: 1), // (the hub lags; it is not away)
+        client: MockClient((request) async {
+          if (request.url.path == '/menu/86') {
+            marks.add(Completer<void>());
+            await marks.last.future;
+          }
+          return t.hub.handle(request);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MenuPanel(api: api, onChosen: (_) {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Combination Plates'));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Combination Plate'));
+      await settled(tester);
+      final sheet = find.byType(DishChoicesSheet);
+      final brown = find.descendant(of: sheet, matching: keyed('choice:rice:brown@0'));
+      Future<void> mark(String how) async {
+        if (sheet.evaluate().isEmpty) await hold(tester, 'choice:entree_slot:gtc@0');
+        await tester.ensureVisible(brown);
+        await tester.pumpAndSettle();
+        await tester.longPress(brown);
+        await settled(tester);
+        await tapKey(tester, how);
+        await done(tester);
+        expect(find.byType(EightySixDialog), findsNothing);
+      }
+
+      Future<void> cancel(Finder within) async {
+        await tester.tap(find.descendant(of: within, matching: find.widgetWithText(TextButton, 'Cancel')));
+        await settled(tester);
+      }
+
+      // the sheet the box stood over hears of it
+      await mark('today:all');
+      expect(tester.widget<ChoiceTile>(brown).available, isTrue);
+      marks.last.complete();
+      await settled(tester);
+      expect(tester.widget<ChoiceTile>(brown).available, isFalse);
+      // and where that one is closed too, the one under it
+      await mark('onSale:all');
+      await cancel(sheet);
+      marks.last.complete();
+      await settled(tester);
+      await hold(tester, 'choice:entree_slot:gtc@0');
+      expect(tester.widget<ChoiceTile>(brown).available, isTrue);
+      // and where all of them are, nobody
+      await mark('stays:all');
+      await cancel(sheet);
+      await cancel(find.byType(ItemSheet));
+      marks.last.complete();
+      await settled(tester);
+      expect([for (final change in t.hub.boardChanges) change['status']], ['sold_out', 'available', 'sold_out']);
+      await stop(tester);
+      t.outbox.dispose();
+    });
+
     testWidgets('a box whose answer came late does not open over what was opened meanwhile', (tester) async {
       final t = await terminal(tester);
       final menus = <Completer<void>>[];
@@ -803,7 +883,11 @@ void main() {
         await hold(tester, 'choice:$choice@0');
         final sheet = find.byType(DishChoicesSheet);
         expect(sheet, findsOneWidget, reason: choice);
-        expect(find.descendant(of: sheet, matching: find.text('86')), findsNothing, reason: choice);
+        expect(
+          find.descendant(of: sheet, matching: find.text('86')),
+          findsNothing,
+          reason: choice,
+        );
         await tester.tap(find.descendant(of: sheet, matching: find.text('Cancel')));
         await settled(tester);
       }
