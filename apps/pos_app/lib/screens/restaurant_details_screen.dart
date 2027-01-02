@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../restaurant.dart';
 import '../words.dart' show unbroken;
+import 'close_box.dart';
 import 'expressive.dart';
 import 'not_read.dart';
 import 'one_line.dart';
@@ -137,7 +138,7 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
     });
     try {
       final saved = await widget.api.saveRestaurantDetails(widget.token, typed);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

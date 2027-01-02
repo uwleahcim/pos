@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../food_cost_aim.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// What [DishAimDialog], [CategoryAimDialog] and [RestaurantAimDialog] close with once the hub kept what was
@@ -238,11 +239,11 @@ class _AimBoxState extends State<_AimBox> {
     });
     try {
       await widget.save(percent);
-      if (mounted) Navigator.of(context).pop<Object>((percent: percent));
+      if (mounted) closeBox(context, (percent: percent));
     } on ApiException catch (err) {
       if (!mounted) return;
       // (the session is no manager's, or its hour is over: whoever opened the box asks for the PIN)
-      if (err.status == 401 || err.status == 403) return Navigator.of(context).pop<Object>((typed: _box.text));
+      if (err.status == 401 || err.status == 403) return closeBox(context, (typed: _box.text));
       setState(() {
         _busy = false;
         _wrong = switch (err.status) {

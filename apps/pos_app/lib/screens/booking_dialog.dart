@@ -10,6 +10,7 @@ import '../takeout.dart' show dayName;
 import '../why_not.dart';
 import '../words.dart';
 import 'bar_note.dart' show firstThatFits;
+import 'close_box.dart';
 import 'compact.dart';
 import 'guests_picker.dart';
 import 'one_tap.dart';
@@ -149,7 +150,7 @@ class _BookingDialogState extends State<BookingDialog> {
       if (mounted) setState(() => _message = '${notRead(err, 'The tables')} Book without one, or try again.');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     final to = await showDialog<TableSpot?>(
       context: context,
       builder: (_) => TablePicker(
@@ -203,7 +204,7 @@ class _BookingDialogState extends State<BookingDialog> {
               note: note,
               table: table,
             );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

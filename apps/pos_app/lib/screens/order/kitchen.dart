@@ -50,7 +50,7 @@ mixin _OrderKitchen on _OrderCore, _OrderSending {
           if (line.onHold && !line.fired) _holdOp(line, false),
       fireOp(course),
     ]);
-    if (leave && mounted) Navigator.of(context).pop();
+    if (leave && mounted) closeBox(context);
   }
 
   /// A dish put on hold, or let go again, by whoever is at the screen.

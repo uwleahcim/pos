@@ -5,6 +5,7 @@ import '../api.dart';
 import '../delivery_fee.dart';
 import '../drive_lookups.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'drive_services.dart';
 
@@ -112,7 +113,7 @@ class _LiveDriveDialogState extends State<LiveDriveDialog> {
         await widget.api.saveDriveLookups(widget.token, traffic: wanted);
       }
       final saved = await widget.api.saveLiveDrive(widget.token, LiveDrive(enabled: _enabled, before: before));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

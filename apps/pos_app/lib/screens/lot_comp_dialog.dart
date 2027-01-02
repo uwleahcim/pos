@@ -11,6 +11,7 @@ import '../menu.dart';
 import '../money.dart' show dollars;
 import '../pricing.dart';
 import '../words.dart' show capital;
+import 'close_box.dart';
 import 'comp_menu.dart';
 import 'compact.dart';
 import 'menu_panel.dart' show ChoiceGrid, ChoiceTile;
@@ -98,7 +99,7 @@ class LotCompDialog extends StatelessWidget {
       builder: (_) => HowMuchDialog(rule: rule, dish: 'each of ${dishes(choice.lineIds.length)}'),
     );
     if (howMuch == null || !context.mounted) return;
-    Navigator.of(context).pop(LotComp(rule: rule, kind: howMuch.$1, value: howMuch.$2, lineIds: choice.lineIds));
+    closeBox(context, LotComp(rule: rule, kind: howMuch.$1, value: howMuch.$2, lineIds: choice.lineIds));
   }
 
   @override

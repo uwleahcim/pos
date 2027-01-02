@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../food_cost_aim.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The food cost the location aims for, as a manager types it (docs/food-cost-aim.md): the percent of its
@@ -49,7 +50,7 @@ class _FoodCostAimDialogState extends State<FoodCostAimDialog> {
     });
     try {
       final saved = await widget.api.saveFoodCostAim(widget.token, FoodCostAim(typed as int?));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

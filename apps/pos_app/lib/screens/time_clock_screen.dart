@@ -4,6 +4,7 @@ import '../api.dart';
 import '../clock.dart';
 import '../roster.dart';
 import '../timeclock.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'from_the_top.dart';
@@ -188,7 +189,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
       if (mounted) say(notRead(err, 'The staff list'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     if (roster.staff.isEmpty) return say('Nobody is on the staff list yet.');
     final saved = await showDialog<ClockShift>(
       context: context,
@@ -480,7 +481,7 @@ class _ShiftDialog extends StatelessWidget {
         builder: (_) =>
             ShiftEditDialog(api: api, token: token, device: device, shift: shift, pickDay: pickDay, pickTime: pickTime),
       );
-      if (saved != null && context.mounted) Navigator.of(context).pop(true);
+      if (saved != null && context.mounted) closeBox(context, true);
     }
 
     Future<void> takeOff() async {
@@ -488,7 +489,7 @@ class _ShiftDialog extends StatelessWidget {
         context: context,
         builder: (_) => _TakeOffDialog(api: api, token: token, device: device, shift: shift),
       );
-      if (gone == true && context.mounted) Navigator.of(context).pop(true);
+      if (gone == true && context.mounted) closeBox(context, true);
     }
 
     return AlertDialog(
@@ -610,7 +611,7 @@ class _TakeOffDialogState extends State<_TakeOffDialog> {
         reason: _reason.text.trim(),
         device: widget.device,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) closeBox(context, true);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -824,7 +825,7 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
               reason: _reason.text.trim(),
               device: widget.device,
             );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

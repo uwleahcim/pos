@@ -99,7 +99,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       );
       return null;
     }
-    if (!mounted) return null;
+    if (!mounted || !inFront(context)) return null;
     if (rules == null) {
       if (confirm && !await _confirmVoid(title: title, body: body, action: 'Void')) return null;
       return const VoidWord.none();
@@ -210,7 +210,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       _say(notRead(err, 'This dish'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     final chosen = await showDialog<ChosenLine>(
       context: context,
       builder: (_) => ItemSheet(

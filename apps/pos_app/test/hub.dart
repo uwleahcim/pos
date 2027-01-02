@@ -4330,6 +4330,9 @@ class Hub {
   /// method and path and what it carried. [refuseBook] answers the next change with a status and a reason,
   /// and [bookDown] fails every call of the book as if no hub answered, while the rest of the hub goes on.
   List<Map<String, dynamic>>? bookings;
+
+  /// Holds the answer to a change of the book back until it completes.
+  Completer<void>? bookHeld;
   String bookToday = '2026-11-16';
   final bookAsks = <String?>[];
   final bookPosts = <(String, Map<String, dynamic>)>[];
@@ -6568,7 +6571,7 @@ class Hub {
   Map<String, dynamic> bookFor(String day) => _bookOut(day);
 
   /// The reservation book: a day of it, and each change to a reservation.
-  http.Response _reservations(http.Request request) {
+  Future<http.Response> _reservations(http.Request request) async {
     final path = request.url.path;
     if (bookings == null) return json({'detail': 'Not Found'}, 404);
     if (bookDown) throw noWay;
@@ -6593,6 +6596,7 @@ class Hub {
     }
     final body = (jsonDecode(request.body) as Map).cast<String, dynamic>();
     bookPosts.add(('${request.method} $path', body));
+    await bookHeld?.future;
     final refuse = refuseBook;
     if (refuse != null) {
       refuseBook = null;

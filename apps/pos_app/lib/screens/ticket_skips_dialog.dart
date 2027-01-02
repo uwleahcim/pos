@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../printers.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// A device name as the app keeps it: letters and digits only.
@@ -124,7 +125,7 @@ class _TicketSkipsDialogState extends State<TicketSkipsDialog> {
     });
     try {
       final saved = await widget.api.saveTicketSkips(widget.token, next);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

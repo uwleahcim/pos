@@ -40,7 +40,7 @@ class _WayInDialogState extends State<WayInDialog> {
     });
     try {
       final saved = await widget.api.savePushAddress(widget.token, address);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

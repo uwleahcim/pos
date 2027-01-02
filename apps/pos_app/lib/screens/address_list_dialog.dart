@@ -4,6 +4,7 @@ import '../address_list.dart';
 import '../api.dart';
 import '../why_not.dart';
 import '../words.dart' show sentence;
+import 'close_box.dart';
 import 'compact.dart';
 import 'service_badge.dart';
 
@@ -74,7 +75,7 @@ class _AddressListDialogState extends State<AddressListDialog> {
         widget.token,
         widget.setting.turned(_on, near: _near, order: _order),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

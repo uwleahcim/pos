@@ -14,6 +14,7 @@ import '../prices_ahead.dart' show PricesAhead, WaitingFor, waitingByName, waits
 import '../printers.dart';
 import '../settings.dart';
 import 'bar_note.dart';
+import 'close_box.dart';
 import 'comes_over.dart';
 import 'compact.dart';
 import 'expressive.dart';

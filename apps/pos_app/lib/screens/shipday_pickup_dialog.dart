@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../shipday.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// What Shipday is told of the restaurant with a delivery the POS sends it (docs/shipday.md, "Sending a POS
@@ -48,7 +49,7 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
         pickupName: _name.text.trim(),
         pickupAddress: _address.text.trim(),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

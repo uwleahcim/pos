@@ -6,6 +6,7 @@ import '../drive_lookups.dart';
 import '../takeout.dart';
 import '../why_not.dart';
 import 'address_box.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'drive_services.dart';
 
@@ -188,7 +189,7 @@ class _DeliveryFeeDialogState extends State<DeliveryFeeDialog> {
           origin: widget.fees.maps == null ? widget.fees.origin : oneLine(_origin.text),
         ),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

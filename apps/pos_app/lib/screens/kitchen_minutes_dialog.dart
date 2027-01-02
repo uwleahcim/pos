@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../kitchen_screen.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'number_room.dart';
 import 'theme.dart';
@@ -55,7 +56,7 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
         widget.token,
         KitchenMinutes(warn: warn, late: late, marksReady: _marksReady),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

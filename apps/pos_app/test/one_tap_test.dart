@@ -258,6 +258,24 @@ void main() {
     }
   });
 
+  group('nothing opens, and nothing goes wrong, where the screen was left while the hub is asked:', () {
+    for (final press in presses) {
+      testWidgets(press.name, (tester) async {
+        final (near, seen) = await show(tester, press);
+        slow(near, press.asks);
+        await press.by(tester);
+        await wait(tester, 400);
+        tester.state<NavigatorState>(find.byType(Navigator)).popUntil((route) => route.isFirst); // (on a box too)
+        await tester.pumpWidget(
+          MaterialApp(theme: PosTheme.light(), navigatorObservers: [seen], home: const Text('Somewhere else')),
+        );
+        await wait(tester, 3000);
+        expect(find.text('Somewhere else'), findsOneWidget);
+        expect(seen.up, 0);
+      });
+    }
+  });
+
   group('a box this device had before is up at once, however slow the hub is:', () {
     for (final press in presses.where((press) => press.keeps)) {
       testWidgets(press.name, (tester) async {

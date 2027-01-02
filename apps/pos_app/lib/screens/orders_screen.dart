@@ -47,6 +47,7 @@ import 'booked_mark.dart';
 import 'booked_table_dialog.dart';
 import 'booking_dialog.dart';
 import 'check_search_bar.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'contests_screen.dart';
 import 'deliveries_screen.dart';

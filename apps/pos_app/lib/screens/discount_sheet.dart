@@ -5,6 +5,7 @@ import '../face_signin.dart';
 import '../menu.dart';
 import '../pricing.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'pin_prompt.dart';
 
@@ -387,7 +388,7 @@ class _ApprovalDialogState extends State<ApprovalDialog> {
         orderId: widget.orderId,
         purpose: widget.purpose,
       );
-      if (mounted) Navigator.of(context).pop(approval);
+      if (mounted) closeBox(context, approval);
       return null;
     } on ApiException catch (err) {
       return switch (err.status) {

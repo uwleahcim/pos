@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../waste.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The reasons of the waste log a manager lists for the location (docs/waste-log.md): short words, in the
@@ -69,7 +70,7 @@ class _WasteReasonsDialogState extends State<WasteReasonsDialog> {
     });
     try {
       final saved = await widget.api.saveWasteReasons(widget.token, words);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

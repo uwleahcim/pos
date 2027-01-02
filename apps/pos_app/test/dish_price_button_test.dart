@@ -243,6 +243,23 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('tapped twice while the hub says which prices wait, it opens one box', (tester) async {
+      final d = await pumpPrices(tester);
+      await weeks.openDish(tester, 'EGGROLL', weeks: false);
+      final waits = d.t.hub.pricesAheadHeld = Completer<void>();
+      for (var tap = 0; tap < 2; tap++) {
+        await tester.tap(key('dish-price:EGGROLL'));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(DishPriceDialog), findsNothing);
+      waits.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(DishPriceDialog, skipOffstage: false), findsOneWidget);
+      await cancel(tester);
+      expect(find.byType(DishPriceDialog, skipOffstage: false), findsNothing);
+      await stop(tester);
+    });
+
     testWidgets('as a price is typed the line says what it would leave, and the menu\'s price stays beside it', (
       tester,
     ) async {

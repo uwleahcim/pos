@@ -8,6 +8,7 @@ import '../clock.dart';
 import '../guests_report.dart';
 import '../phone.dart' show formatPhoneNumber;
 import '../points.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
@@ -118,7 +119,7 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
               device: widget.device,
               id: id,
             );
-            if (box.mounted) Navigator.of(box).pop(now);
+            if (box.mounted) closeBox(box, now);
             return null;
           } on ApiException catch (err) {
             switch (err.status) {
@@ -133,14 +134,14 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
             final words = err.status == null
                 ? '${whyNot(err)}. Try again: sent again as it stands, the change is made once.'
                 : whyNot(err);
-            if (box.mounted) Navigator.of(box).pop(words);
+            if (box.mounted) closeBox(box, words);
             return null;
           }
         },
       ),
     );
     if (!mounted) return;
-    if (done is GuestDetail) return Navigator.of(context).pop(done);
+    if (done is GuestDetail) return closeBox(context, done);
     if (done is String) setState(() => _refused = done);
   }
 

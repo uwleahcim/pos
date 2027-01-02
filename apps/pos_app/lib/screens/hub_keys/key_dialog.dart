@@ -112,7 +112,7 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
         },
         if (_texts) ...{'account': _account.text.trim(), 'sender': _sender.text.trim(), 'key_sid': _keySid.text.trim()},
       });
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

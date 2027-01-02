@@ -426,7 +426,8 @@ every PIN, number and note. Nobody types on that screen. So **the check and the 
 behind a box** (since 2026-12-27, on every device): they give way to the keyboard only while something on the
 screen itself is typed in (`RoomToType`, `lib/screens/room_to_type.dart`, which tells the screen's `Scaffold`
 when). What a phone held sideways does with the room is in `how-much-fits.md`, "Typing on a phone held
-sideways".
+sideways". A screen with nothing of its own to type in never gives way to it
+(`resizeToAvoidBottomInset: false`): the split screen, behind the box that takes one guest's money.
 
 ## Motion
 

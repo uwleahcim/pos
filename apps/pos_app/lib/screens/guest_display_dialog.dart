@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../guest_display.dart';
 import '../money.dart';
+import 'close_box.dart';
 import 'comes_up_whole.dart';
 import 'compact.dart';
 import 'not_read.dart';
@@ -261,7 +262,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
     });
     try {
       final saved = await widget.api.saveGuestDisplayRules(widget.token, typed);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

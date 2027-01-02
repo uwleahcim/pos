@@ -36,7 +36,7 @@ class ManagerPinDialog extends StatelessWidget {
       try {
         final session = await api.adminSession(device: device, pin: pin, power: power);
         onPowers?.call(session.powers);
-        if (context.mounted) Navigator.of(context).pop(session.token);
+        if (context.mounted) closeBox(context, session.token);
         return null;
       } on ApiException catch (err) {
         final powers = api.powers.value;

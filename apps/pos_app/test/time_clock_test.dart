@@ -626,6 +626,30 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('closed by hand in the moment it closes itself, it leaves the screen under it alone', (tester) async {
+      final t = await terminal(tester, role: 'server');
+      t.hub.timeClock = clockOn();
+      await pumpOrdersOn(tester, t);
+      await openHome(tester, 'clock');
+      await tester.pumpAndSettle();
+      final typed = tester.binding.clock.now();
+      await tester.enterText(find.byKey(const ValueKey('clock-pin')), '2222');
+      while (find.byKey(const ValueKey('clock-close')).evaluate().isEmpty) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      // half a minute untouched but for a twentieth of a second, and the box is still on its way out as it ends
+      await tester.pump(const Duration(milliseconds: 29950));
+      await tester.tap(find.byKey(const ValueKey('clock-close')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.binding.clock.now().difference(typed), greaterThan(const Duration(seconds: 30)));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(TimeClockDialog), findsNothing);
+      expect(homeIds(tester), contains('clock'));
+      await stop(tester);
+    });
+
     testWidgets('no Time clock in the menu while the clock is off', (tester) async {
       final t = await terminal(tester, role: 'server');
       t.hub.timeClock = {...clockOn(), 'enabled': false};

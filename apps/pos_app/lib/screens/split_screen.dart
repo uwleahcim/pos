@@ -6,6 +6,7 @@ import '../dish_names.dart';
 import '../local_order.dart';
 import '../menu.dart';
 import '../split.dart';
+import 'close_box.dart';
 import 'expressive.dart';
 import 'one_line.dart';
 import 'sheet.dart';
@@ -66,8 +67,8 @@ class SplitScreen extends StatefulWidget {
   /// Prints the bill of one check (by number), or of every check of the table (null).
   final Future<void> Function(int? check) onBill;
 
-  /// Takes the money for one of the checks, by number. Null where none is taken here.
-  final Future<void> Function(int check)? onPay;
+  /// Takes the money for one of the checks, by number, in a box over this screen ([from]). Null where none is taken here.
+  final Future<void> Function(BuildContext from, int check)? onPay;
 
   @override
   State<SplitScreen> createState() => _SplitScreenState();
@@ -83,8 +84,8 @@ class _SplitScreenState extends State<SplitScreen> {
 
   /// The money for check [number]. The last one closed the table: there is nothing more to split.
   Future<void> _pay(int number) async {
-    await widget.onPay!(number);
-    if (mounted && !(widget.read()?.order.isOpen ?? true)) Navigator.of(context).pop();
+    await widget.onPay!(context, number);
+    if (mounted && !(widget.read()?.order.isOpen ?? true)) closeBox(context);
   }
 
   List<Line> _inHand(Order order) => [
@@ -138,6 +139,8 @@ class _SplitScreenState extends State<SplitScreen> {
         final bagged = bagsOn(order) > 0 && order.activeLines.any((l) => bagOf(l) != null);
         final count = checksOf(order);
         return Scaffold(
+          // nothing is typed on this screen itself: it stands still behind the box that takes the money
+          resizeToAvoidBottomInset: false,
           appBar: AppBar(
             title: OneLine(
               order.isTakeout

@@ -32,7 +32,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderAllergies, _OrderKitchen, _O
       return;
     }
     final order = _order;
-    if (!mounted || order == null) return;
+    if (!mounted || order == null || !inFront(context)) return;
     if (CheckPicker.places(plan, widget.orderId).isEmpty) {
       _say('No other table has a check to move them to.');
       return;
@@ -183,7 +183,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderAllergies, _OrderKitchen, _O
       _say(notRead(err, 'The comps'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     final order = _order;
     final check = order == null ? _readCheck : _checkOf(order);
     final chosen = await showDialog<LotComp>(

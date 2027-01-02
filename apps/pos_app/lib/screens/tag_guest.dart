@@ -5,6 +5,7 @@ import '../customers.dart';
 import '../guests_report.dart';
 import '../phone.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'guest_edit_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'say.dart';
@@ -49,7 +50,7 @@ Future<List<String>?> tagGuestHere(
     say(notRead(err, 'The tags'));
     return null;
   }
-  if (!context.mounted) return null;
+  if (!context.mounted || !inFront(context)) return null;
   if (box == null) {
     say('This hub is older than tagging a guest from here. Update the hub, then tap Tags again.');
     return null;

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../printers.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The most lines the top or the foot of a bill takes, and the longest of them, as the hub holds them.
@@ -100,7 +101,7 @@ class _BillDialogState extends State<BillDialog> {
 
   Future<void> _save() => _run('nothing was saved', (header, footer) async {
     final saved = await widget.api.saveBillSettings(widget.token, printer: _printer, header: header, footer: footer);
-    if (mounted) Navigator.of(context).pop(saved);
+    if (mounted) closeBox(context, saved);
   });
 
   Future<void> _sample() => _run('nothing was printed', (header, footer) async {

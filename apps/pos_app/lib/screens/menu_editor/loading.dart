@@ -8,7 +8,7 @@ mixin _MenuEditorLoading on _MenuEditorCore {
 
   Future<void> _start() async {
     if (_token == null && !await _signIn()) {
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeBox(context);
       return;
     }
     await _load();

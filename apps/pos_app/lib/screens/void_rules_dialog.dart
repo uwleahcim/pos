@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../voids.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The most reasons a location lists, as the hub holds it: a screenful of buttons on a phone.
@@ -105,7 +106,7 @@ class _VoidRulesDialogState extends State<VoidRulesDialog> {
         widget.token,
         VoidRules(needsManager: _needsManager, reasons: _reasons.said, unpaidReasons: _unpaid?.said),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

@@ -12,8 +12,8 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
   /// came later than that would come under a finger that has gone on.
   static const _nextWaits = Duration(seconds: 1);
 
-  /// Close, or Pay on one of a split table's checks ([only]).
-  Future<void> _close(Order order, Check? check, {int? only}) => _oneTap('close', () async {
+  /// Close, or Pay on one of a split table's checks ([only]), [from] the screen that stands over this one then.
+  Future<void> _close(Order order, Check? check, {int? only, BuildContext? from}) => _oneTap('close', () async {
     final due = check?.due;
     // a to-go order that was handed over was asked for its money then (setToGoStage): it may be paid later
     final handedOver = order.isTakeout && order.fields['stage'] == 'picked_up';
@@ -34,8 +34,10 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
     int? next = only;
     while (true) {
       if (!mounted) return;
+      final asks = from ?? context;
+      if (!asks.mounted || !inFront(asks)) return;
       final choice = await showDialog<PayChoice>(
-        context: context,
+        context: asks,
         builder: (_) => PayDialog(
           due: owed,
           channel: order.channel,
@@ -72,7 +74,7 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
     if (widget.api.connection.value.isOnline) {
       await widget.outbox.flush().then((_) => _refresh()).timeout(_nextWaits, onTimeout: () {});
     }
-    if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return false;
+    if (!mounted || !inFront(context)) return false;
     final id = paid.$2['payment_id'];
     if (paymentNotAdded(widget.outbox.notAdded, id) != null) return false;
     final waits = widget.outbox.pendingOps.any((op) => (op['data'] as Map?)?['payment_id'] == id);
@@ -103,13 +105,15 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
     ),
   );
 
-  /// Pay on one of the checks of the split screen: a table's as Close asks, so the last one closes it, and
+  /// Pay on one of the checks of the split screen ([from]): a table's as Close asks, so the last one closes it, and
   /// a to-go order's as its own Pay does. That one closes as it is handed over.
-  Future<void> _payCheck(int number) async {
+  Future<void> _payCheck(BuildContext from, int number) async {
     final view = _view();
     if (view == null || !view.order.isOpen) return;
     final check = view.sums;
     if (check == null) return;
-    return view.order.isTakeout ? _pay(view.order, check, only: number) : _close(view.order, check, only: number);
+    return view.order.isTakeout
+        ? _pay(view.order, check, only: number, from: from)
+        : _close(view.order, check, only: number, from: from);
   }
 }

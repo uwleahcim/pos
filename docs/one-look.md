@@ -516,6 +516,23 @@ Twenty places open one, all of them with `showSheet` (`lib/screens/sheet.dart`):
   type "New check at this table" was out of reach where a table had two checks, and so was the last row of a
   picture for a text.
 
+## A box closes itself once the hub has it, and nothing else
+
+A box that is saved tells the hub first and closes when the hub has it: `closeBox(context, saved)`
+(`lib/screens/close_box.dart`). It closes that box, whatever happened while the hub was being told.
+
+- **Something was opened over it meanwhile**, the times of a booking say: that goes with it, with nothing
+  picked. Until 2026-12-28 the box closed what was on top. The times went, and the box stayed on the screen:
+  the table was booked, and neither Save nor Cancel could be tapped any more.
+- **It was left meanwhile**, with Cancel, the phone's Back, or somebody else's badge: nothing is closed. Until
+  then the page under it could close in its place.
+- **It was closed in the moment it closes itself.** The time clock's card goes by itself after half a minute:
+  tapped away right then it closed twice, and the second time took the screen under it.
+
+No box that waited for something, or that closes by itself, calls `Navigator.pop`; a test reads `lib/` for it.
+(A button that closes a box at once, Cancel or a pick from a list, still does.) That a box which waits for the
+hub before it opens opens once, and over nothing else, is in [a-second-tap.md](a-second-tap.md).
+
 ## One clock, one way to write a day
 
 A time is written **6:05 PM** and a day **Nov 21**, or **Sat, Nov 21** where its weekday helps. Until 2026-12-27
@@ -726,6 +743,8 @@ screen that draws the sign or writes a Try again of its own. `every_look_test.da
 and box drawn at six sizes with nothing reported, the screens of the floor in every colour, the server's
 name on a table and a ticket's minutes at 4.5 to 1 in all twenty looks, and, in the same twenty, the waste
 log's tick at 3 to 1 and the sign and the word on each round button of the list of checks at 4.5 to 1.
+`close_box_test.dart` holds a box that closes itself, with a picker over it and left meanwhile, and the scan for one
+that closes any other way.
 `look_leftovers_test.dart` holds the two lists in their column on a tablet and in a Mac window and at the
 whole width on a phone, Points by hand on a hub too old for it (the sign of an update, no Try again) and
 with nothing in it, and what the first sweep left on the board of what is sold out and in a terminal's

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../powers.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'one_line.dart';
 import 'save_bar.dart';
 
@@ -51,7 +52,7 @@ class _PowersScreenState extends State<PowersScreen> {
     });
     try {
       final saved = await widget.api.savePowers(widget.token, _now);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

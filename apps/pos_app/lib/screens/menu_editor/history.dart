@@ -7,7 +7,7 @@ mixin _MenuEditorHistory on _MenuEditorCore {
     final token = _token!;
     try {
       final newest = await widget.api.menuHistory(token);
-      if (!mounted) return;
+      if (!mounted || !inFront(context)) return;
       await showDialog<void>(
         context: context,
         builder: (_) => _HistoryBox(

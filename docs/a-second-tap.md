@@ -71,6 +71,10 @@ it is done, pressing it again does nothing.
 **And it does not wait long.** What this device read before is what the box is drawn with where the hub takes more
 than 0.15 seconds ([taps-do-not-wait.md](taps-do-not-wait.md)).
 
+**What opens first stands.** Where something else was opened while a box was still asking, that box does not come up
+over it any more, and the next tap counts as before. Until 2026-12-29 the box of a dish came up over the question why
+another one is voided, which had been tapped after it.
+
 What this costs: a cook who clears tickets faster than one every 0.3 seconds, tapping in one place without looking, has
 every other tap left out. The ticket that was not cleared is still there.
 
@@ -107,6 +111,8 @@ every other tap left out. The ticket that was not cleared is still there.
   (`lib/screens/one_tap.dart`): `Future<void> _discount() => _oneTap('discount', () async { … });`. The name is what
   may not be done twice at a time. A tap that changes something at once (one more of a dish) does not: every one of
   those counts.
+- And right before it opens the box it looks whether its screen is still the one in front:
+  `if (!mounted || !inFront(context)) return;` (`lib/screens/close_box.dart`).
 - What such a tap reads is read with `soon` (`PosTransport._repeated`), so that the box comes at the latest after
   `PosTransport.tapPatience`. Never on a page that keeps what it shows, or saves it back.
 - What opens a **check** goes through `_oneTap` of the home screen, which also shows which table was tapped
@@ -132,4 +138,5 @@ a bin at its rows, everything that is picked or shown and put away again, and th
 together. `apps/pos_app/test/turns_test.dart` looks for the next one in the code.
 `apps/pos_app/test/close_check_test.dart` has Close.
 `apps/pos_app/test/one_tap_test.dart` has every button that asks before its box comes up, pressed twice on a slow hub,
-and once on a slow hub by somebody who used it before.
+and once on a slow hub by somebody who used it before. `apps/pos_app/test/close_box_test.dart` reads `lib/` for a box
+that asks and does not look whether it is still in front, and `repeat_taps_test.dart` has one that came late.

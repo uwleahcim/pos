@@ -8,6 +8,7 @@ import '../clock.dart';
 import '../session.dart' show SignedIn;
 import '../timeclock.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'pin_prompt.dart';
 import 'theme.dart' show goodInk;
 import 'unbroken_text.dart';
@@ -363,7 +364,7 @@ class _TimeClockDialogState extends State<TimeClockDialog> {
             device: widget.device,
             pin: _pin!,
             stand: stand,
-            onClose: (_) => Navigator.of(context).pop(),
+            onClose: (_) => closeBox(context), // (its own time may be up in the moment somebody closes it)
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../menu_admin.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'menu_costs.dart';
@@ -171,7 +172,7 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
       final overtaken = _overtaken;
       // (it was this very save: the hub took it, and its answer was lost on the way)
       if (overtaken != null && read.has(overtaken.changes)) {
-        Navigator.of(context).pop<Object>(overtaken.done);
+        closeBox(context, overtaken.done);
         return false;
       }
       final dish = read.get('item', widget.dish);
@@ -194,7 +195,7 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
       if (!mounted) return false;
       // (the session is no manager's, or its hour is over: whoever opened the box asks for the PIN)
       if (err.status == 401 || err.status == 403) {
-        Navigator.of(context).pop<Object>(noManager(keep ?? const <String, String?>{}));
+        closeBox(context, noManager(keep ?? const <String, String?>{}));
         return false;
       }
       setState(() {
@@ -222,11 +223,11 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
     try {
       await widget.api.saveMenu(widget.token, changes, revision: read.revision);
       if (!mounted) return;
-      Navigator.of(context).pop<Object>(saved());
+      closeBox(context, saved());
     } on ApiException catch (err) {
       if (!mounted) return;
       final typed = _typed;
-      if (err.status == 401 || err.status == 403) return Navigator.of(context).pop<Object>(noManager(typed));
+      if (err.status == 401 || err.status == 403) return closeBox(context, noManager(typed));
       if (err.status == 409) {
         // Somebody saved the menu since the box read it. It is read again, with what was typed in its boxes:
         // a size somebody else changed meanwhile says what they typed, unless something was typed for it here.

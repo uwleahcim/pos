@@ -34,8 +34,9 @@ Future<Terminal> pumpWaste(
   Size? size,
   double textScale = 1,
   void Function(Hub hub)? hub,
+  Near? near,
 }) async {
-  final t = await terminal(tester);
+  final t = await terminal(tester, near: near);
   hub?.call(t.hub);
   if (size != null) tester.view.physicalSize = size;
   await tester.pumpWidget(
@@ -372,6 +373,23 @@ void main() {
       await tapKey(tester, 'waste-strike-yes');
       expect(t.hub.wasteStruck.single, ('w2', 's3', 'Bearer tok-admin'));
       expect(words(tester, 'waste-struck:w2'), startsWith('Struck out by Mike, '));
+    });
+
+    testWidgets('a manager who leaves while the log is read again after it breaks nothing', (tester) async {
+      final near = Near();
+      final t = await pumpWaste(tester, staffId: 's3', token: 'tok-admin', hub: night, near: near);
+      await tester.tap(find.text('Entries'));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'waste-strike:w2');
+      near.took = (path) => Duration(milliseconds: path == '/waste' ? 900 : 10);
+      near.asked.clear();
+      await tester.tap(find.byKey(const ValueKey('waste-strike-yes')));
+      await tester.pump(const Duration(milliseconds: 300)); // the box is gone
+      await tester.pump(const Duration(milliseconds: 50));
+      expect((t.hub.wasteStruck.length, near.asked.last, near.out), (1, '/waste', 1));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+      expect(near.asked.last, '/waste', reason: 'the totals are read for a page that is there');
     });
   });
 

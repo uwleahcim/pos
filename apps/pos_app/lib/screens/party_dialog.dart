@@ -6,6 +6,7 @@ import '../made_once.dart';
 import '../phone_list.dart';
 import '../waitlist.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'guests_picker.dart';
 import 'phone_box.dart';
@@ -126,7 +127,7 @@ class _PartyDialogState extends State<PartyDialog> {
               quotedMinutes: quoted,
               note: note,
             );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

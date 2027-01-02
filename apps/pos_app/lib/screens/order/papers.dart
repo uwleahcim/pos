@@ -126,7 +126,7 @@ mixin _OrderPapers on _OrderCore {
       if (mounted) _say(notRead(err, 'The printers'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     if (bill == null || bill.printers.isEmpty) {
       _say(bill == null ? 'This hub does not print bills yet: update it' : 'No printer is set up yet');
       return;

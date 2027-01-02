@@ -47,7 +47,7 @@ mixin _OrderCheck on _OrderCore, _OrderSending, _OrderPapers {
       );
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     String? approval;
     if (rules != null && rules.needsManager) {
       if (!widget.api.connection.value.isOnline) {

@@ -88,7 +88,7 @@ mixin _OrdersBooking on _OrdersCore, _OrdersReads {
       return say(notRead(err, 'The reservation book'));
     }
     if (book == null) return say('This hub is older than reservations. Update the hub for them.');
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     final after = await showDialog<Book>(
       context: context,
       builder: (_) => BookingDialog(

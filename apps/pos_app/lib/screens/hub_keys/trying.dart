@@ -98,7 +98,7 @@ mixin _HubKeysTrying on _HubKeysCore, _HubKeysSaying, _HubKeysTunnel {
       if (mounted) setState(() => _said[name] = (words: sentence(whyNot(err)), bad: true));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     if (devices.isEmpty) {
       setState(
         () => _said[name] = (

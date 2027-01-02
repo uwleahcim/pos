@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
@@ -483,6 +485,26 @@ void main() {
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia', 'Silva']);
       expect(find.text('Silva is booked for today at 7:30 PM'), findsOneWidget);
       expect(tester.widget<Text>(key('book-count')).data, 'Today · Mon, Nov 16 · 4 reservations · 18 guests');
+      await stop(tester);
+    });
+
+    testWidgets('a time opened while the hub is told goes with the form, and the table is booked', (tester) async {
+      final (t, _) = await pumpBook(tester);
+      await tapKey(tester, 'booking-add');
+      await tester.enterText(key('booking-name'), 'Silva');
+      await tester.pump();
+      await pickTime(tester, '19:30');
+      final answer = t.hub.bookHeld = Completer<void>();
+      await tester.tap(key('booking-save'));
+      await tester.pump();
+      await tester.tap(key('booking-time'));
+      await tester.pumpAndSettle();
+      expect(key('time-grid'), findsOneWidget);
+      answer.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Silva is booked for today at 7:30 PM'), findsOneWidget);
+      expect(standing(tester), ['Okafor', 'Chen', 'Garcia', 'Silva']);
       await stop(tester);
     });
 

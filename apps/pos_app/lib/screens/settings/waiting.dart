@@ -110,7 +110,7 @@ mixin _SettingsWaiting on _SettingsCore {
     if (widget.firstRun) {
       ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Saved')));
     } else {
-      Navigator.of(context).pop();
+      closeBox(context);
     }
   }
 }

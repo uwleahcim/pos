@@ -9,6 +9,7 @@ import 'package:pos_app/phone.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/floor_view.dart';
+import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/session.dart';
@@ -17,11 +18,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
 import 'phone_test.dart' show FakeStack, active;
+import 'voids_test.dart' show gtc, rules;
 
 /// A tap that opens a check asks the hub a few things on its way (who takes tables, whether tables have
 /// seats, the courses), and a hub that is slow to answer leaves the map as it was for a second or two. The
 /// same table tapped again meanwhile, or another, opens nothing more: one tap, one check, one screen
-/// (docs/one-tap-one-check.md).
+/// (docs/one-tap-one-check.md). So does a box on the check that asks the hub for something before it opens.
 
 const amy = Staff(staffId: 's1', name: 'Amy', role: 'server', method: 'pin');
 const mike = Staff(staffId: 's3', name: 'Mike', role: 'manager', method: 'pin');
@@ -280,6 +282,54 @@ void main() {
     await answered(tester);
     expect(checkScreens(), findsOneWidget);
     await finish(tester, wire);
+  });
+
+  /// That it opens once, however often it is tapped, is in one_tap_test.dart.
+  group('a box that asks the hub before it opens', () {
+    const chicken = "General Tso's Chicken (Quart)";
+
+    /// A7's check on the screen, with a chicken the kitchen has, at a hub that is slow from then on.
+    Future<(Terminal, Wire)> pumpCheck(WidgetTester tester) async {
+      final (t, wire) = await pumpHome(
+        tester,
+        mike,
+        hub: (hub) => hub
+          ..voids = rules
+          ..orders.add(table('o1', {'L1': gtc()})),
+      );
+      await tester.tap(find.text('A7'));
+      await tester.pumpAndSettle();
+      wire.lagging = true;
+      return (t, wire);
+    }
+
+    testWidgets('does not come up over what was opened while it was on its way', (tester) async {
+      final (_, wire) = await pumpCheck(tester);
+      wire.takes = (request) => Duration(milliseconds: request.url.path.contains('/menu/items/') ? 1600 : 400);
+      await tapTable(tester, tester.getCenter(find.text(chicken)));
+      await tapTable(tester, tester.getCenter(find.byKey(const ValueKey('bin-L1'))));
+      await answered(tester);
+      expect(find.text('Void $chicken?'), findsOneWidget);
+      expect(find.byType(ItemSheet), findsNothing);
+      await finish(tester, wire);
+    });
+
+    testWidgets('says nothing where the check was left before the hub had no answer for it', (tester) async {
+      final (t, wire) = await pumpCheck(tester);
+      for (final what in [chicken, 'Discount']) {
+        await tapTable(tester, tester.getCenter(find.text(what)));
+      }
+      t.hub.down = true;
+      Navigator.of(tester.element(checkScreens())).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(checkScreens(), findsNothing);
+      await answered(tester); // (that it breaks nothing is what is tried here)
+      expect(find.byType(SnackBar), findsNothing);
+      t.hub.down = false;
+      await tester.pump(const Duration(seconds: 5));
+      await finish(tester, wire);
+    });
   });
 }
 

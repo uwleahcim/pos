@@ -23,7 +23,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       _say(notRead(err, 'The discounts'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     // the check as the screen shows it, like a dish's comp menu: a dish this screen just took off is not
     // offered, and a discount that was on it holds nothing back, though the hub has not answered yet
     final order = _order;
@@ -62,7 +62,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       _say(notRead(err, 'The points'));
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     if (offer == null) {
       _say('This hub cannot spend points yet: update it.');
       return;
@@ -122,7 +122,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       _say(notRead(err, 'The comps'));
       return;
     }
-    if (!mounted || !anchor.mounted) return;
+    if (!mounted || !anchor.mounted || !inFront(context)) return;
     // the check as the screen shows it: a comp that followed an edited dish counts on the new line
     final order = _order;
     final check = order == null ? _readCheck : _checkOf(order);
@@ -243,7 +243,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
         _say(notRead(err, 'Who may take off ${charge.name}'));
         return;
       }
-      if (!mounted) return;
+      if (!mounted || !inFront(context)) return;
       if (needsManager) {
         approval = await _approve('Taking off ${charge.name}');
         if (approval == null) return;

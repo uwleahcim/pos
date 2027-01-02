@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../table_timers.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'bar_note.dart' show wordsWide;
 import 'floor_view.dart' show stageIcon;
@@ -71,7 +72,7 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
     });
     try {
       final saved = await widget.api.saveTableTimers(widget.token, TableTimers(enabled: _enabled, stages: stages));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

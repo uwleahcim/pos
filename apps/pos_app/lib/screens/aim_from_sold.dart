@@ -4,6 +4,7 @@ import '../api.dart';
 import '../dishes_report.dart';
 import '../powers.dart';
 import '../prices_ahead.dart' show PricesAhead;
+import 'close_box.dart';
 import 'dish_aim_dialog.dart';
 import 'dish_cost_dialog.dart';
 import 'dish_price_dialog.dart';
@@ -60,7 +61,7 @@ class AimsFromSold {
       if (token == null || !context.mounted) return false;
       final session = token;
       await first?.call(session);
-      if (!context.mounted) return false;
+      if (!context.mounted || !inFront(context)) return false;
       final closed = await showDialog<Object>(context: context, builder: (_) => box(session, typed));
       if (!context.mounted) return false;
       if (again(closed) case final held?) {

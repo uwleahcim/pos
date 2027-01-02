@@ -4,6 +4,7 @@ import '../api.dart';
 import '../cent_rounding.dart';
 import '../money.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// How the location rounds an amount that falls between two cents (docs/rounding.md): a manager picks one
@@ -49,7 +50,7 @@ class _CentRoundingDialogState extends State<CentRoundingDialog> {
     });
     try {
       final saved = await widget.api.saveCentRounding(widget.token, _rule);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

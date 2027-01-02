@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
+import 'close_box.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'not_read.dart';
@@ -176,7 +177,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
         FoodCostAim(widget.aim.percent, _typed, true, _percents(_dishBoxes), widget.aim.keepsDishes),
         withCategories: true,
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../kitchen_notes.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The one-tap notes to the kitchen a manager lists for the location (docs/kitchen-notes.md): short words,
@@ -69,7 +70,7 @@ class _KitchenNotesDialogState extends State<KitchenNotesDialog> {
     });
     try {
       final saved = await widget.api.saveKitchenNotes(widget.token, KitchenNotes(words));
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

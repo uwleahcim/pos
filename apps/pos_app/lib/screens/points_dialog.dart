@@ -6,6 +6,7 @@ import '../clock.dart';
 import '../menu.dart';
 import '../points.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'dish_finder.dart';
 import 'pick_row.dart';
@@ -650,7 +651,7 @@ class _PointsDialogState extends State<PointsDialog> {
           backDays: widget.rules.returns && (_typedBack ?? 0) > 0 ? _typedBackDays : null,
         ),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../bag.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// The to-go question a manager sets for the location (docs/to-go-question.md): whether a to-go order is
@@ -80,7 +81,7 @@ class _BagQuestionDialogState extends State<BagQuestionDialog> {
           choices: [for (final (i, choice) in _choices.indexed) BagChoice(id: choice.id, name: names[i])],
         ),
       );
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (mounted) {
         setState(() {

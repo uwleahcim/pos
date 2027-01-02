@@ -25,6 +25,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     final question = await _bagQuestion();
     if (!mounted) return false;
     if (question == null || !question.asks) return true;
+    if (!inFront(context)) return false;
     final answer = await askBag(context, question: question, action: action);
     if (answer == null || !mounted) return false;
     await _append(bagOp(answer, by: _staffName, byId: _staffId));
@@ -36,7 +37,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
   Future<void> _changeBag(Order order) => _oneTap('bag', () async {
     final had = order.bag ?? const <BagItem>[];
     final question = await _bagQuestion();
-    if (!mounted) return;
+    if (!mounted || !inFront(context)) return;
     if (question == null) {
       _say('The question could not be read: what goes in the bag stays as it is.');
       return;
@@ -75,7 +76,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     final order = _order ?? asked; // with what its details just said
     if (!await _askBag(order)) return;
     await _sendAll(order);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeBox(context);
   });
 
   /// What the order comes to, for a tap that takes its money while this screen has no sum to say ([Check.withSums]):
@@ -129,7 +130,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     if (sums == null || cents(sums.due) <= 0) {
       if (sums == null && !await _sendsUnpaid()) return;
       await _sendAll(order);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeBox(context);
       return;
     }
     var payAtPickup = false;
@@ -149,6 +150,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
       }
       if (!mounted) return;
     }
+    if (!inFront(context)) return;
     // Where the order may go to the kitchen with money still to collect, a part of it can be taken now: a
     // deposit (docs/catering.md). The counter pays the whole.
     final choice = await showDialog<PayChoice>(
@@ -166,7 +168,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     await _sendAll(order, [?paid]);
     if (!mounted) return;
     if (paid != null) await showChange(context, outbox: widget.outbox, paid: paid);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeBox(context);
   });
 
   /// The payment [choice] makes, of what it says was taken (the whole of [due] where it names no amount).
@@ -175,15 +177,18 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
   /// Money taken on a to-go order and nothing else (docs/catering.md): a deposit on an order for a later
   /// day before it is sent, or what is still due on one the kitchen already has. Any part of what is due
   /// can be taken; the screen stays on the order. With no [check] a hub is asked once more what it comes to. One
-  /// that is paid a check a bag asks for one of them at a time, [only] first (docs/split.md, "Paying").
-  Future<void> _pay(Order order, Check? check, {int? only}) => _oneTap('pay', () async {
+  /// that is paid a check a bag asks for one of them at a time, [only] first (docs/split.md, "Paying"), [from] the
+  /// split screen where its Pay was tapped.
+  Future<void> _pay(Order order, Check? check, {int? only, BuildContext? from}) => _oneTap('pay', () async {
     final sums = check ?? await _sumsNow(), due = sums?.due;
     if (!mounted) return;
     if (due == null || cents(due) <= 0) {
       return _say(due == null ? '$_noSums Nothing was taken.' : 'Nothing is due on it any more.');
     }
+    final asks = from ?? context;
+    if (!asks.mounted || !inFront(asks)) return;
     final choice = await showDialog<PayChoice>(
-      context: context,
+      context: asks,
       builder: (_) => PayDialog(
         due: due,
         channel: order.channel,

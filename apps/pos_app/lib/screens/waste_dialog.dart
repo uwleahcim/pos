@@ -8,6 +8,7 @@ import '../menu.dart';
 import '../menu_search.dart';
 import '../waste.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// One size of one dish, as the search offers it.
@@ -147,7 +148,7 @@ class _WasteDialogState extends State<WasteDialog> {
           id: id,
         ),
       );
-      if (mounted) Navigator.of(context).pop(entry);
+      if (mounted) closeBox(context, entry);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

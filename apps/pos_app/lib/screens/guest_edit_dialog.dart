@@ -6,6 +6,7 @@ import '../guests_report.dart';
 import '../takeout.dart' show oneLine;
 import '../why_not.dart';
 import 'address_fields.dart';
+import 'close_box.dart';
 import 'compact.dart';
 
 /// What the restaurant keeps about a guest, written from the guest list (docs/guest-list.md, "Tags and the
@@ -256,7 +257,7 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
         name: (widget.name ?? '').trim().isEmpty ? null : widget.name!.trim(),
         details: changed.isEmpty ? null : changed,
       );
-      if (mounted) Navigator.of(context).pop(kept);
+      if (mounted) closeBox(context, kept);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../staff_list.dart';
 import '../why_not.dart';
+import 'close_box.dart';
 import 'compact.dart';
 import 'one_line.dart';
 import 'say.dart';
@@ -278,7 +279,7 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
         );
         said = pin.isEmpty ? '$name saved' : '$name saved. The new PIN works now, and the old one does not';
       }
-      if (mounted) Navigator.of(context).pop((saved, said));
+      if (mounted) closeBox(context, (saved, said));
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -320,7 +321,7 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
     });
     try {
       final saved = await widget.api.removeStaff(widget.token, was.staffId);
-      if (mounted) Navigator.of(context).pop((saved, '${was.name} is off the staff'));
+      if (mounted) closeBox(context, (saved, '${was.name} is off the staff'));
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {

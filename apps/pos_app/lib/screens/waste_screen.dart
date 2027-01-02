@@ -154,7 +154,7 @@ class _WasteScreenState extends State<WasteScreen> {
     if (written == null || !mounted) return;
     ScaffoldMessenger.of(context).say(SnackBar(content: Text('Written down: ${written.qty} × ${written.name}')));
     await _load();
-    if (widget.token != null) await _loadReport();
+    if (mounted && widget.token != null) await _loadReport();
   }
 
   /// Whether the person at this screen may strike this entry out: a manager any, the others their own of
@@ -193,7 +193,7 @@ class _WasteScreenState extends State<WasteScreen> {
     }
     if (!mounted) return;
     await _load();
-    if (widget.token != null) await _loadReport();
+    if (mounted && widget.token != null) await _loadReport();
   }
 
   Widget _entry(BuildContext context, WasteEntry entry, WasteDay day) {

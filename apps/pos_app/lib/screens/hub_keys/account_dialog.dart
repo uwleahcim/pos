@@ -55,7 +55,7 @@ class _OnlineAccountDialogState extends State<OnlineAccountDialog> {
       final saved = was == null
           ? await widget.api.addOnlineAccount(widget.token, name: name, key: key, test: _test)
           : await widget.api.changeOnlineAccount(widget.token, was.id, name: name, test: _test);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted) closeBox(context, saved);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
