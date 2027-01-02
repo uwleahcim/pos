@@ -321,8 +321,12 @@ void main() {
   });
 
   group('what a press the hub did not take is said as', () {
-    ApiException refusal(int? status, [Map<String, dynamic>? detail, bool unsure = false]) =>
-        ApiException(detail?['error'] as String? ?? 'x', status: status, detail: detail, unsure: unsure);
+    ApiException refusal(int? status, [Map<String, dynamic>? detail, bool unsure = false]) => ApiException(
+      detail?['error'] as String? ?? (status == null ? hubAway : 'x'),
+      status: status,
+      detail: detail,
+      unsure: unsure,
+    );
     String words(ApiException err) => notPutBack(err, hourOver: priceChangesHourOver);
 
     test('in the hub\'s own words where it has some', () {
@@ -345,7 +349,8 @@ void main() {
       expect(words(refusal(405)), pricesBackOldHub);
       expect(words(refusal(null)), 'The hub is not answering: nothing was put back.');
       expect(words(refusal(null, null, true)), pricesBackUnsure);
-      expect(words(refusal(503, {'error': 'read_only'})), startsWith('The prices could not be put back: '));
+      expect(words(refusal(200, null, true)), pricesBackUnsure); // it said yes, in words this app cannot read
+      expect(words(refusal(503, {'error': 'read_only'})), 'The hub refused (read_only).');
       // an older hub's list is as it was; a hub nobody heard from, or one that says another list, is read
       expect(
         [backReadsAgain(refusal(404)), backReadsAgain(refusal(405)), backReadsAgain(refusal(401))],

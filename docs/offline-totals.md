@@ -2,7 +2,7 @@
 
 The hub owns every rule: what a dish costs, what a discount takes off, what tax falls on what. A screen
 still has to show a number before the hub has answered, and with no hub at all (the red cloud): the total
-of a check with a dish just rung in ("Total (updating)"), the price on a choice's button, whether a
+of a check with a dish just rung in ("Total", and "updating" under it), the price on a choice's button, whether a
 discount may go on top of another, what points take off. Since 1 December 2026 (the audit of 29 November,
 workstream 6) everything a screen works out this way is done the way the hub does it, to the cent, and one
 file of worked examples holds the two together.

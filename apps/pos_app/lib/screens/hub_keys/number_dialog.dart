@@ -32,6 +32,7 @@ class _NumberDialogState extends State<_NumberDialog> {
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8), // the first label stands above its box, and is not cut off
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,7 +49,7 @@ class _NumberDialogState extends State<_NumberDialog> {
                 decoration: const InputDecoration(
                   isDense: true,
                   labelText: 'A mobile number',
-                  hintText: 'Your own, with its area code',
+                  hintText: 'With its area code',
                 ),
               ),
               const SizedBox(height: 10),

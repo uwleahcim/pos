@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/check_history.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/deliveries_screen.dart';
 import 'package:pos_app/shipday.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 
 import 'check_history_test.dart' show step;
 import 'coursing_test.dart' show pumpLocation;
@@ -53,7 +53,7 @@ Map<String, dynamic> followed(
   return o;
 }
 
-Order read(Map<String, dynamic> json) => Order.fromJson(json);
+Order read(Map<String, dynamic> json) => readOrder(json);
 
 bool moves(WidgetTester tester) => tester.widget<SwitchListTile>(find.byKey(const ValueKey('shipday-moves'))).value;
 
@@ -350,7 +350,7 @@ void main() {
       final at = clockTime(soon.millisecondsSinceEpoch);
       expect(
         find.text(
-          '1 items · open · fired · there $at · \$21.40 due · OUT · Tom Reyes (Shipday) since $left · '
+          '1 item · open · fired · there $at · \$21.40 due · OUT · Tom Reyes (Shipday) since $left · '
           'Shipday: delivered $said · $elm',
         ),
         findsOneWidget,
@@ -361,7 +361,9 @@ void main() {
     testWidgets('the order says what Shipday said first, where its strip never cuts it off', (tester) async {
       await pumpOrder(tester, followed('o1', 7, 'ALREADY_DELIVERED', due: '21.40'));
       final strip = tester
-          .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('when-strip')), matching: find.byType(Text)))
+          .widgetList<Text>(
+            find.descendant(of: find.byKey(const ValueKey('when-strip')), matching: find.bySubtype<Text>()),
+          )
           .map((text) => text.data ?? '')
           .join(' | ');
       expect(strip, startsWith('Shipday: delivered $said · '));

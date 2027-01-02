@@ -110,6 +110,7 @@ void main() {
       Duration? every = const Duration(seconds: 30),
       bool Function()? when,
       bool first = false,
+      void Function(Stale it)? lost,
     }) => StaleRead<String?>(
       ask,
       held: () => held,
@@ -120,6 +121,7 @@ void main() {
       alive: () => alive,
       when: when,
       first: first ? () => log.add('first') : null,
+      lost: lost,
       every: every,
       clock: clock,
     );
@@ -187,6 +189,35 @@ void main() {
       pass(const Duration(seconds: 30));
       await stale.read();
       expect(log, ['ask', 'ask', 'keep b']);
+    });
+
+    test('an answer that was lost on its way is told of, and one that a hub refused or failed on is not', () async {
+      final stale = reader(
+        lost: (it) {
+          log.add('lost');
+          it.mark();
+        },
+      );
+      held = 'a';
+      answers = [
+        ApiException('no backend answered'),
+        ApiException('Not now.', status: 409),
+        ApiException('Something went wrong on the hub', faulted: true),
+        'b',
+      ];
+      await stale.read();
+      expect(log, ['ask', 'lost']);
+      // whoever was told had it marked: it is due at once
+      await stale.read();
+      expect(log, ['ask', 'lost', 'ask']);
+      await stale.read();
+      expect(log, ['ask', 'lost', 'ask'], reason: 'the hub would say the same');
+      pass(const Duration(seconds: 30));
+      await stale.read();
+      expect(log, ['ask', 'lost', 'ask', 'ask']);
+      pass(const Duration(seconds: 30));
+      await stale.read();
+      expect(held, 'b');
     });
 
     test('what is no outage is not swallowed', () async {

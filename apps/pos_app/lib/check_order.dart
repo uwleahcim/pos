@@ -3,8 +3,8 @@
 library;
 
 import 'api.dart';
+import 'clock.dart';
 import 'coursing.dart';
-import 'takeout.dart' show clockTime;
 
 /// A row of the check: a course's header, or a line under one.
 sealed class CheckRow {
@@ -133,9 +133,9 @@ int? sentOf(List<Line> lines) {
 bool sentApart(int? lineMs, int? courseMs) =>
     lineMs != null && courseMs != null && lineMs - courseMs >= Duration.millisecondsPerMinute;
 
-/// "sent 18:42" for a dish or a course the kitchen got at [sentMs]. With the time it is now ([nowMs], on
-/// an open check) it also says how long ago: "sent 18:42, 23 min ago", "just now" within the first minute,
-/// hours past two of them ("2 h 5 min ago"). The times are whole minutes on the clock: 18:42 seen at 19:05
+/// "sent 6:42 PM" for a dish or a course the kitchen got at [sentMs]. With the time it is now ([nowMs], on
+/// an open check) it also says how long ago: "sent 6:42 PM, 23 min ago", "just now" within the first minute,
+/// hours past two of them ("2 h 5 min ago"). The times are whole minutes on the clock: 6:42 PM seen at 7:05
 /// is 23 minutes, whatever the seconds, so the words add up with the clock on the screen.
 String sentWords(int sentMs, {int? nowMs}) {
   final at = 'sent ${clockTime(sentMs)}';
@@ -143,9 +143,7 @@ String sentWords(int sentMs, {int? nowMs}) {
   const minute = Duration.millisecondsPerMinute;
   final ago = nowMs ~/ minute - sentMs ~/ minute;
   if (ago < 1) return '$at, just now';
-  if (ago < 120) return '$at, $ago min ago';
-  final (hours, minutes) = (ago ~/ 60, ago % 60);
-  return minutes == 0 ? '$at, $hours h ago' : '$at, $hours h $minutes min ago';
+  return '$at, ${ago < 120 ? '$ago min' : lengthWords(ago)} ago';
 }
 
 /// Where the lines in hand land: the course they go under, the row the first of them takes, and the lines

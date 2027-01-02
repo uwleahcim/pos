@@ -7,6 +7,8 @@ import '../menu_admin.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'not_read.dart';
+import 'number_room.dart';
+import 'one_line.dart';
 import 'save_bar.dart';
 import 'under_a_box.dart';
 
@@ -60,7 +62,7 @@ List<({Map<String, dynamic> category, int depth})> categoriesInOrder(MenuCatalog
 
 class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
   MenuCatalog? _catalog;
-  String? _unread; // why the menu could not be read
+  Unread? _unread; // why the menu could not be read
   final _boxes = <String, TextEditingController>{};
   final _wrong = <String>{}; // the categories whose box holds no percent the hub would take
   final _dishBoxes = <String, TextEditingController>{}; // by the dish's code
@@ -86,7 +88,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
   Future<void> _read() async {
     setState(() => _unread = null);
     try {
-      final catalog = MenuCatalog.fromJson(await widget.api.adminMenu(widget.token));
+      final catalog = await widget.api.adminMenu(widget.token);
       if (!mounted) return;
       setState(() {
         _catalog = catalog;
@@ -101,7 +103,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
         }
       });
     } on ApiException catch (err) {
-      if (mounted) setState(() => _unread = err.status == null ? 'No hub answered' : err.message);
+      if (mounted) setState(() => _unread = unread(err, "The menu's categories", hour: 'Location'));
     }
   }
 
@@ -180,10 +182,9 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
       setState(() {
         _busy = false;
         _message = switch (err.status) {
-          null => 'No hub answered, so it is not saved.',
           401 => 'The PIN has run out. Go back and open Location again.',
           403 => 'Only a manager or an owner sets a food cost to aim for.',
-          _ => err.detail?['message'] as String? ?? err.message,
+          _ => notDone(err, 'nothing was saved'),
         };
       });
     }
@@ -198,7 +199,13 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
     final rest = widget.aim.percent;
     final dishes = widget.aim.keepsDishes; // the hub keeps a food cost for a dish: a category opens to its own
     return SaveBarScaffold(
-      appBar: AppBar(title: const Text('Food cost for each category')),
+      appBar: AppBar(
+        // (no button stands beside it: on the smallest phone it would go on to the edge)
+        title: const Padding(
+          padding: EdgeInsetsDirectional.only(end: 16),
+          child: OneLine('Food cost for each category'),
+        ),
+      ),
       changed: changes + dishChanges > 0,
       onSave: _busy ? null : _save,
       saveKey: const ValueKey('food-cost-categories-save'),
@@ -213,8 +220,8 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
           child: catalog == null
               ? (_unread == null
                     ? const Center(child: ExpressiveLoadingIndicator())
-                    : NotRead(
-                        words: 'The menu\'s categories could not be read: $_unread.',
+                    : NotRead.because(
+                        _unread!,
                         wordsKey: const ValueKey('food-cost-categories-unread'),
                         onAgain: _read,
                       ))
@@ -275,12 +282,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
     final open = _open.contains(code);
     // how many of its dishes have a number of their own, as the boxes stand: the mark on its arrow
     final typed = own.where((item) => aimTyped(_dishBoxes[item['code']]?.text ?? '') is int).length;
-    final name = Text(
-      nameOf(category) + (off ? ' (off)' : ''),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.bodyLarge,
-    );
+    final name = FewLines(nameOf(category) + (off ? ' (off)' : ''), style: theme.textTheme.bodyLarge);
     return Padding(
       key: ValueKey('food-cost-category-line:$code'),
       // (a category under another stands in from it)
@@ -402,7 +404,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
     required bool wrong,
     required VoidCallback onChanged,
   }) => SizedBox(
-    width: 112,
+    width: numberWide(context, number: '00', unit: '%', least: 96),
     child: TextField(
       key: key,
       controller: controller,
@@ -417,6 +419,7 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
         hintText: goesBy?.toString(),
         suffixText: '%',
         isDense: true,
+        contentPadding: numberInside,
         border: const OutlineInputBorder(),
       ).saying(wrong ? '$aimLeast to $aimMost' : null),
       // (what the bar says of the last save stays until the next one: taking it away while a box is

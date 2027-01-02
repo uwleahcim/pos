@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../clock.dart';
 import '../frames.dart';
+import 'expressive.dart';
+import 'row_with_button.dart';
+import 'unbroken_text.dart';
 
 /// Settings › Smoothness: how many frames this device drew late since the app started, and the latest of
 /// them with where their time went ([FrameWatch]). The way to see what a tablet or a phone struggles with:
@@ -20,12 +24,8 @@ class SmoothnessCard extends StatelessWidget {
     return out.toString();
   }
 
-  static String _two(int n) => n.toString().padLeft(2, '0');
-  static String _clock(DateTime at, {bool seconds = false}) =>
-      '${_two(at.hour)}:${_two(at.minute)}${seconds ? ':${_two(at.second)}' : ''}';
-
   String _summary() {
-    final since = _clock(frames.since);
+    final since = timeWords(frames.since);
     if (frames.frames == 0) return 'No frames counted since $since';
     final drawn = '${_count(frames.frames)} ${frames.frames == 1 ? 'frame' : 'frames'} since $since';
     if (frames.late == 0) return '$drawn, none late. The slowest took ${millis(frames.worst)}.';
@@ -40,47 +40,43 @@ class SmoothnessCard extends StatelessWidget {
     builder: (context, _) {
       final theme = Theme.of(context);
       final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.speed_outlined),
-                title: const Text('Smoothness'),
-                subtitle: Text(_summary(), key: const ValueKey('smoothness-line')),
-                trailing: TextButton(
-                  key: const ValueKey('smoothness-reset'),
-                  onPressed: frames.reset,
-                  child: const Text('Start over'),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'At 60 frames a second a frame has ${millis(FrameWatch.budget)}. One that takes longer is late, '
-                      'and the screen stutters. To see what is slow on this device: Start over, do it, and look here.',
-                      style: small,
-                    ),
-                    for (final frame in frames.latest)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '${_clock(frame.at, seconds: true)}  '
-                          '${millis(frame.build)} building the screen, ${millis(frame.paint)} painting it',
-                          key: ValueKey('late-frame:${frames.latest.indexOf(frame)}'),
-                          style: small?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                        ),
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            RowWithButton(
+              leading: const Icon(Icons.speed_outlined),
+              title: const Text('Smoothness'),
+              says: UnbrokenText(_summary(), key: const ValueKey('smoothness-line')),
+              button: 'Start over',
+              buttonKey: const ValueKey('smoothness-reset'),
+              onPressed: frames.reset,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: ExpressiveCardGroup.side),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'At 60 frames a second a frame has ${millis(FrameWatch.budget)}. One that takes longer is late, '
+                    'and the screen stutters. To see what is slow on this device: Start over, do it, and look here.',
+                    style: small,
+                  ),
+                  for (final frame in frames.latest)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: UnbrokenText(
+                        '${timeWords(frame.at, seconds: true)}  '
+                        '${millis(frame.build)} building the screen, ${millis(frame.paint)} painting',
+                        key: ValueKey('late-frame:${frames.latest.indexOf(frame)}'),
+                        style: small?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     },

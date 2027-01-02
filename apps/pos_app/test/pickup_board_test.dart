@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/desk_phone_watcher.dart';
 import 'package:pos_app/idle_lock.dart';
@@ -16,7 +15,9 @@ import 'package:pos_app/screens/signin_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 
 import 'counter_test.dart' show cash;
+import 'every_look.dart' show Scene, phone;
 import 'hub.dart';
+import 'opens_test.dart' show opened;
 import 'phone_test.dart' show FakeStack;
 import 'quote_times_test.dart' show quoted;
 
@@ -59,7 +60,7 @@ List<String> tiles(WidgetTester tester, String list) => [
           )
           .evaluate())
     [
-      for (final text in find.descendant(of: find.byWidget(tile.widget), matching: find.byType(Text)).evaluate())
+      for (final text in find.descendant(of: find.byWidget(tile.widget), matching: find.bySubtype<Text>()).evaluate())
         if ((text.widget as Text).data case final said? when said.isNotEmpty) said,
     ].join(' '),
 ];
@@ -100,7 +101,7 @@ void main() {
     });
 
     test('the orders the kitchen has and the ones ready, by number; nothing else of the day', () {
-      final orders = [for (final json in evening()) Order.fromJson(json)];
+      final orders = [for (final json in evening()) readOrder(json)];
       final board = boardOf(orders, six);
       // sent and its time come, by number: 4, 9, 12 (not 2, whose ticket has not printed; not 6, not sent)
       expect([for (final o in board.made) (o.number, o.name)], [(4, 'Linda'), (9, ''), (12, 'Dmitri')]);
@@ -108,19 +109,19 @@ void main() {
       // the table and the bar's tab are on neither
       expect([...board.made, ...board.ready].map((o) => o.orderId), isNot(anyOf(contains('t1'), contains('b1'))));
       // a closed order is off the board
-      final closed = Order.fromJson({...evening()[5], 'status': 'closed'});
+      final closed = readOrder({...evening()[5], 'status': 'closed'});
       expect(boardOf([closed], six).ready, isEmpty);
       // orders with no number keep the order they came in, after the numbered ones
       final loose = [
         for (final (id, no) in [('x', null), ('y', 8), ('z', null)])
-          Order.fromJson(quoted(id, at: at(5), fired: true)..['fields']['order_no'] = no),
+          readOrder(quoted(id, at: at(5), fired: true)..['fields']['order_no'] = no),
       ];
       expect(boardOf(loose, six).made.map((o) => o.orderId), ['y', 'x', 'z']);
     });
 
     test('an order sent ahead joins the board when its ticket prints, with nothing told by the hub', () {
-      final orders = [for (final json in evening()) Order.fromJson(json)];
-      // Wei's is for 18:21 with a quote of 20: it starts at 18:01
+      final orders = [for (final json in evening()) readOrder(json)];
+      // Wei's is for 6:21 PM with a quote of 20: it starts at 6:01 PM
       expect(boardChanges(orders, six), six.add(const Duration(minutes: 1)));
       final after = six.add(const Duration(minutes: 1));
       expect(boardOf(orders, after).made.map((o) => o.number), [2, 4, 9, 12]);
@@ -197,7 +198,7 @@ void main() {
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('board-away'))).data,
-        'This board may be behind: the hub is not answering.',
+        'This board may be behind. The hub is not answering.',
       );
       expect(tiles(tester, 'board-ready'), ['3 ana', '5 Sam']);
       t.hub.down = false;
@@ -318,6 +319,21 @@ void main() {
       expect(ready.dy, lessThan(made.dy));
       expect(tiles(tester, 'board-ready'), ['3 ana', '5 Sam']);
       await away(tester);
+    });
+
+    testWidgets('on a phone the ones being made come in where they stay: under all that are ready', (tester) async {
+      final board = Scene(
+        'the pickup board',
+        (t) => PickupBoardScreen(api: t.api, now: () => six, onStaff: () {}),
+        fill: (hub) => hub.orders.addAll([
+          ...evening(),
+          for (var n = 0; n < 5; n++)
+            quoted('r$n', no: 20 + n, name: 'Ann', quote: 15, at: at(-n), fired: true, stage: 'ready'),
+        ]),
+      );
+      // (a device that was just started: it is on its hub, and has read nothing)
+      final off = await opened(tester, board, phone, before: (t) => t.api.health());
+      expect(off, isEmpty, reason: off.join('\n'));
     });
 
     testWidgets('on a wide screen the two stand side by side, being made on the left', (tester) async {

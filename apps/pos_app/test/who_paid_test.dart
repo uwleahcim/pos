@@ -4,6 +4,7 @@ import 'package:pos_app/api.dart' show ApiException;
 import 'package:pos_app/guests_report.dart';
 import 'package:pos_app/paid_checks.dart';
 import 'package:pos_app/screens/guests_screen.dart';
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/who_paid.dart';
 
 import 'guests_report_test.dart'
@@ -149,7 +150,7 @@ List<String> names(WidgetTester tester, String check) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(
       of: find.descendant(of: key('who-paid:$check'), matching: find.bySubtype<ButtonStyleButton>()),
-      matching: find.byType(Text),
+      matching: find.bySubtype<Text>(),
     ),
   ))
     text.data ?? '',
@@ -467,7 +468,7 @@ void main() {
       await tapKey(tester, 'guests-waiting');
       expect(
         tester.widget<Text>(key('who-paid-error')).data,
-        'The hub is not answering: the checks could not be read.',
+        'The checks could not be read. The hub is not answering.',
       );
       expect(key('who-paid-list'), findsNothing);
       t.hub.paidDown = false;
@@ -579,8 +580,9 @@ void main() {
       await tapKey(tester, 'guest-row:$linda');
       await tapKey(tester, 'guest-visit-paid:$linda:w1');
       expect(
-        tester.widget<Text>(key('who-paid-one-error')).data,
-        'This check is no visit of the last year, or the hub noted no guest on it.',
+        tester.widget<NotRead>(key('who-paid-one-error')).words,
+        'This check could not be read. The hub said: This check is no visit of the last year, or the hub noted no '
+        'guest on it.',
       );
       expect(key('who-paid:w1'), findsNothing);
       t.hub.paidChecks!['w1'] = w1;
@@ -597,8 +599,8 @@ void main() {
       t.hub.paidDown = true;
       await tapKey(tester, 'guest-visit-paid:$linda:w1');
       expect(
-        tester.widget<Text>(key('who-paid-one-error')).data,
-        'The hub is not answering: the check could not be read.',
+        tester.widget<NotRead>(key('who-paid-one-error')).words,
+        'This check could not be read. The hub is not answering.',
       );
       await tester.tap(key('who-paid-done'));
       await tester.pumpAndSettle();

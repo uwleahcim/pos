@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'compact.dart';
 import 'expressive.dart';
+import 'one_line.dart';
 
 /// One domain section in a Material 3 Expressive settings or operations screen.
 @immutable
@@ -65,6 +66,27 @@ class SettingsSectionHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The name of a setting that is more than a row (buttons to pick from under it, say), with its sign: where a row has
+/// them, and written as a row's is.
+class SettingName extends StatelessWidget {
+  const SettingName({super.key, required this.icon, required this.name});
+
+  final IconData icon;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon, color: theme.colorScheme.primary),
+        const SizedBox(width: 16),
+        Expanded(child: Text(name, style: theme.textTheme.bodyLarge)),
+      ],
     );
   }
 }
@@ -141,6 +163,10 @@ class SettingsTwoPane extends StatefulWidget {
 class _SettingsTwoPaneState extends State<SettingsTwoPane> {
   String? _scrollActiveId;
 
+  /// The page is the same one beside the rail and without it: it stays where it was scrolled to as a search takes
+  /// the rail away, and as the window gets too narrow for both.
+  final _page = GlobalKey();
+
   String? get _effectiveActive {
     final cats = widget.categories;
     if (cats.isEmpty) return null;
@@ -195,6 +221,7 @@ class _SettingsTwoPaneState extends State<SettingsTwoPane> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final page = KeyedSubtree(key: _page, child: widget.child);
     final hasCategories = !widget.hideRail && widget.categories.length >= 2;
     final twoPane = expandedOrUp(context) && hasCategories;
 
@@ -210,12 +237,12 @@ class _SettingsTwoPaneState extends State<SettingsTwoPane> {
           constraints: const BoxConstraints(maxWidth: 700),
           child: SizedBox.expand(
             child: !showStrip
-                ? widget.child
+                ? page
                 : Stack(
                     fit: StackFit.expand,
                     children: [
                       // Primary content Scrollable stays first in tree order for test scroll helpers.
-                      Padding(padding: const EdgeInsets.only(top: 52), child: widget.child),
+                      Padding(padding: const EdgeInsets.only(top: 52), child: page),
                       Positioned(
                         top: 0,
                         left: 0,
@@ -325,7 +352,7 @@ class _SettingsTwoPaneState extends State<SettingsTwoPane> {
                   _syncActiveFromScroll();
                   return false;
                 },
-                child: widget.child,
+                child: page,
               ),
             ),
           ],
@@ -383,29 +410,31 @@ class _CategoryRailPillState extends State<_CategoryRailPill> {
         clipBehavior: Clip.antiAlias,
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: widget.onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 46),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Row(
-                  children: [
-                    Icon(widget.icon, size: 20, color: fg),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: widget.theme.textTheme.labelLarge?.copyWith(
-                          color: fg,
-                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          child: Semantics(
+            button: true,
+            selected: selected,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: widget.onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(widget.icon, size: 20, color: fg),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OneLine(
+                          widget.label,
+                          style: widget.theme.textTheme.labelLarge?.copyWith(
+                            color: fg,
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -444,24 +473,28 @@ class _MobileCategoryChip extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Material(
         type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 16, color: fg),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

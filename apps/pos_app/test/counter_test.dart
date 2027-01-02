@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/desk_phone_watcher.dart';
 import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
@@ -24,7 +25,7 @@ import 'package:pos_app/takeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'details.dart';
-import 'hub.dart' show homeIds, openHome;
+import 'hub.dart' show answeredOrder, homeIds, openHome, readOrder, standard, titleWords;
 import 'location_rows.dart';
 
 /// Counter mode and takeout (architecture section 12): a to-go order is named and numbered, paid before the
@@ -117,6 +118,9 @@ class Hub {
   /// on the order it serves).
   void Function(String orderId, Map<String, dynamic> op)? onOp;
 
+  /// Holds the hub's answer to operations sent until it completes: they are still on their way.
+  Completer<void>? holdsOps;
+
   /// Finding a check: the closed checks of the last day ([past], listed after [orders] when a list asks for
   /// more than the open ones), the checks opened on a day by its date ([byDay], `GET /orders?day=`), and
   /// what every list of orders asked for.
@@ -133,13 +137,15 @@ class Hub {
   /// Customers: what it knows of each number, by its digits (`GET /customers/lookup`; a number it does not
   /// know is answered `known: false`), the numbers it was asked about, the notes it was given to keep as
   /// (digits, note, by) (`PUT /customers/{digits}`), what "same again" answers for a past order
-  /// (`GET /orders/{id}/again`; 404 for one it does not list), whether it refuses to keep a note, and
-  /// [customersOld] for a hub older than customers (404 on all of it).
+  /// (`GET /orders/{id}/again`; 404 for one it does not list), whether it refuses to keep a note, or keeps it
+  /// and its answer is lost on the way ([notesDeaf]), and [customersOld] for a hub older than customers (404 on
+  /// all of it).
   final customers = <String, Map<String, dynamic>>{};
   final customersAsked = <String>[];
   final notesKept = <(String, String, String?)>[];
   final again = <String, Map<String, dynamic>>{};
   bool notesRefused = false;
+  bool notesDeaf = false;
   bool customersOld = false;
 
   static Map<String, dynamic> _nobody(String digits) => {
@@ -189,9 +195,9 @@ class Hub {
     if (path == '/orders') {
       final asked = request.url.queryParameters;
       listsAsked.add(asked);
-      if (asked['day'] != null) return json({'orders': byDay[asked['day']] ?? const <Object>[]});
+      if (asked['day'] != null) return json({'orders': (byDay[asked['day']] ?? const []).map(answeredOrder).toList()});
       return json({
-        'orders': [...orders, if (asked['status'] != 'open') ...past],
+        'orders': [...orders, if (asked['status'] != 'open') ...past].map(answeredOrder).toList(),
       });
     }
     if (customersOld && (path.startsWith('/customers/') || _again.hasMatch(path))) {
@@ -214,6 +220,7 @@ class Hub {
       notesKept.add((digits, note, body['by'] as String?));
       final had = customers[digits] ?? _nobody(digits);
       customers[digits] = {...had, 'note': note, 'known': note.isNotEmpty || (had['orders'] as int) > 0};
+      if (notesDeaf) throw http.ClientException('no answer came back', request.url);
       return json({'phone': digits, 'note': note, 'max': 120});
     }
     if (_again.hasMatch(path)) {
@@ -223,7 +230,7 @@ class Hub {
     if (path == '/orders/last') {
       lastOrderAsked.add(request.url.queryParameters['phone'] ?? '');
       if (lastOrderDown) return json({'detail': 'down'}, 503);
-      return json({'order': lastOrder});
+      return json({'order': lastOrder == null ? null : answeredOrder(lastOrder!)});
     }
     if (path == '/phones/answered') {
       final q = request.url.queryParameters;
@@ -242,6 +249,7 @@ class Hub {
       return json({'device': q['device'], 'linked': linked, 'calls': answered, 'cursor': answeredCursor});
     }
     if (_ops.hasMatch(path)) {
+      await holdsOps?.future;
       final id = _ops.firstMatch(path)!.group(1)!;
       final ops = (jsonDecode(request.body) as List).cast<Map<String, dynamic>>();
       sent.addAll(ops.map((op) => (id, op)));
@@ -254,7 +262,7 @@ class Hub {
     if (_order.hasMatch(path)) {
       final id = _order.firstMatch(path)!.group(1)!;
       final order = orders.where((o) => o['order_id'] == id).firstOrNull;
-      return order == null ? json({'detail': 'not found'}, 404) : json(order);
+      return order == null ? json({'detail': 'not found'}, 404) : json(answeredOrder(order));
     }
     switch (path) {
       case '/settings/quotes':
@@ -283,12 +291,16 @@ class Hub {
           }, 403);
         }
         return json({'token': 'tok-admin', 'name': 'Mike', 'role': 'manager'});
+      case '/settings/coursing':
+        return json({'enabled': true, 'default': '1', 'courses': standard, 'by_dish': false});
+      case '/settings/desk_phones':
+        return json({'links': const <Object>[]});
       case '/floor':
         return json(fixture('floor'));
       case '/menu':
         return json(fixture('menu'));
     }
-    return json({'revision': 0});
+    return json({'detail': 'Not Found'}, 404);
   }
 
   List<Map<String, dynamic>> opsFor(String orderId) => [
@@ -404,7 +416,7 @@ Future<void> stop(WidgetTester tester) => tester.pumpWidget(const SizedBox()); /
 
 void main() {
   test('a to-go order carries its number, name, channel, stage, time and payments', () {
-    final order = Order.fromJson(takeout('o1', fired: true, payments: cash));
+    final order = readOrder(takeout('o1', fired: true, payments: cash));
     expect((order.isTakeout, order.orderNo, order.customerName, order.channel), (true, 7, 'Linda', 'counter'));
     expect((order.stage, order.promisedAt, order.hasPaid), ('new', promised, true));
     final payment = order.payments.single;
@@ -413,7 +425,7 @@ void main() {
       ('P1', 'cash', '10.71', '20.00', 'Amy'),
     );
     expect(const Order.empty('o2').stage, 'new');
-    expect(Order.fromJson(takeout('o3', fired: true)).hasPaid, isFalse);
+    expect(readOrder(takeout('o3', fired: true)).hasPaid, isFalse);
   });
 
   test('the quote times come from the hub, with the defaults for a channel it does not name', () {
@@ -431,10 +443,13 @@ void main() {
   });
 
   test('a payment taken on this screen shows as pending and is counted once', () {
-    final hub = Order.fromJson(takeout('o1'));
+    final hub = readOrder(takeout('o1'));
     final check = Check.fromJson(checkJson());
     expect(check.due, '10.71');
-    expect(Check.fromJson({'total': '5.00'}).due, '5.00'); // an older hub: nothing paid means all of it is due
+    expect(
+      Check.fromJson({'lines': <Object>[], 'total': '5.00'}).due,
+      '5.00',
+    ); // an older hub: nothing paid means all of it is due
     final pay = {
       'order_id': 'o1',
       'kind': 'pay',
@@ -453,7 +468,7 @@ void main() {
 
   testWidgets('a to-go order is paid in cash before it goes to the kitchen, with the change shown', (tester) async {
     final t = await pumpOrder(tester, takeout('o1'));
-    expect(find.text('#7 Linda · ${clockTime(promised)}'), findsOneWidget);
+    expect(titleWords(tester), endsWith(' · ${clockTime(promised)}'));
     expect(find.widgetWithText(TextButton, 'Pay & send'), findsOneWidget);
     expect(find.textContaining('Fire'), findsNothing); // no courses on a to-go order: everything goes at once
 

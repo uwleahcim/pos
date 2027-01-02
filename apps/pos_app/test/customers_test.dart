@@ -1,9 +1,18 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/api.dart';
 import 'package:pos_app/customers.dart';
+import 'package:pos_app/money.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/screens/guest_tag_mark.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'counter_test.dart';
 import 'details.dart';
@@ -121,7 +130,7 @@ void main() {
     test('the card reads how often they ordered, since when, and what they had', () {
       final card = CustomerCard.fromJson(linda());
       expect((card.known, card.name, card.note, card.orders), (true, 'Linda Chen', 'no MSG, side door', 12));
-      expect(card.summary(day), '12 orders since Mar 2025, the last on 3 Nov');
+      expect(card.summary(day), '12 orders since Mar 2025, the last on Nov 3');
       expect(card.recent.map((o) => o.orderId), ['p2', 'p1']);
       // the same dish rung twice is counted together
       expect(card.recent.first.dishes, "2 General Tso's Chicken (Qt), 2 California roll");
@@ -151,21 +160,21 @@ void main() {
       // both: the earlier first, the later last, and how many of them the POS itself never took
       expect(
         said(list(38, first: ms(2012, 3, 4), last: ms(2026, 10, 12))),
-        '50 orders since Mar 2012, the last on 3 Nov, 38 of them before this POS',
+        '50 orders since Mar 2012, the last on Nov 3, 38 of them before this POS',
       );
       // the list alone: a number this POS has taken no order from yet
       expect(
         said({...none, ...list(38, first: ms(2012, 3, 4), last: ms(2026, 10, 12))}),
-        '38 orders since Mar 2012, the last on 12 Oct, all before this POS',
+        '38 orders since Mar 2012, the last on Oct 12, all before this POS',
       );
       expect(
         said({...none, ...list(1, first: ms(2025, 6, 1), last: ms(2025, 6, 1))}),
-        '1 order before this POS, on 1 Jun 2025',
+        '1 order before this POS, on Jun 1, 2025',
       );
       // the website's part of the list says when they ordered last, never first: no "since" is made up,
       // also not from the orders taken here
-      expect(said({...none, ...list(7, last: ms(2026, 9, 30))}), '7 orders, the last on 30 Sep, all before this POS');
-      expect(said(list(7, last: ms(2026, 9, 30))), '19 orders, the last on 3 Nov, 7 of them before this POS');
+      expect(said({...none, ...list(7, last: ms(2026, 9, 30))}), '7 orders, the last on Sep 30, all before this POS');
+      expect(said(list(7, last: ms(2026, 9, 30))), '19 orders, the last on Nov 3, 7 of them before this POS');
       expect(said({...none, ...list(1, last: ms(2026, 11, 14))}), '1 order before this POS, yesterday');
       // a list with no days in it
       expect(said({...none, ...list(7)}), '7 orders, all before this POS');
@@ -179,7 +188,7 @@ void main() {
       );
       // what a hub says that is not a list's part is no list's part
       expect(CustomerCard.fromJson({...linda(), 'before': 'yes'}).before, isNull);
-      expect(said({'before': <String, dynamic>{}}), '12 orders since Mar 2025, the last on 3 Nov');
+      expect(said({'before': <String, dynamic>{}}), '12 orders since Mar 2025, the last on Nov 3');
     });
 
     test('the card reads the tags a manager put on them, and none from a hub older than tags', () {
@@ -200,11 +209,51 @@ void main() {
       expect(CustomerCard.fromJson({...linda(), 'tags': 'VIP'}).tags, isEmpty);
     });
 
-    test('a day is said as people say it', () {
-      expect(dayLabel(ms(2026, 11, 15), day), 'today');
-      expect(dayLabel(ms(2026, 11, 14), day), 'yesterday');
-      expect(dayLabel(ms(2026, 11, 3), day), '3 Nov');
-      expect(dayLabel(ms(2025, 12, 31), day), '31 Dec 2025');
+    test('a look-up that nothing answered is told from one that says nobody is known there', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = Settings(
+        device: 't1',
+        endpoints: ['http://hub:8000'],
+        prefs: await SharedPreferences.getInstance(),
+      );
+      var how = 'known';
+      final api = PosApi(
+        settings,
+        client: MockClient((request) async {
+          if (how == 'lost' && request.url.path == '/customers/lookup') throw http.ClientException('cut');
+          if (request.url.path != '/customers/lookup') return http.Response('{"status": "ok"}', 200);
+          return switch (how) {
+            'known' => http.Response(jsonEncode(linda()), 200),
+            'older' => http.Response('{}', 200),
+            _ => http.Response('{"detail": "Not Found"}', 404),
+          };
+        }),
+      );
+      addTearDown(api.dispose);
+      final said = <(String, bool, bool)>[];
+      for (final (next, phone) in [
+        ('known', '781 555 1234'),
+        ('lost', '781 555 1234'),
+        ('older', '781 555 1234'),
+        ('lost', '781 555 1234'),
+        ('refused', '781 555 1234'),
+        ('lost', '781 555 1234'),
+        ('too short', '781'),
+      ]) {
+        how = next;
+        said.add((next, await api.customer(phone) != null, api.customerLost));
+      }
+      expect(said, [
+        ('known', true, false),
+        ('lost', false, true),
+        ('older', false, false),
+        ('lost', false, true),
+        ('refused', false, false),
+        ('lost', false, true),
+        ('too short', false, false),
+      ]);
+      // (and one that says nothing of booked tables has none for this number, where a lost answer is null)
+      expect((await api.callerTables('781 555 1234'))?.booked, isEmpty);
     });
 
     test('same again says what went on, which prices moved and what was left off', () {
@@ -236,6 +285,7 @@ void main() {
 
       // choices kept in a shape this app cannot draw: the dish is left off and named, not put on the check
       final old = Again.fromJson({
+        'missing': <Object>[],
         'lines': [
           {
             'item': 'Old dish',
@@ -337,7 +387,7 @@ void main() {
       expect(t.hub.notesKept, isEmpty); // the note was not touched
 
       final said = tester.widget<Text>(
-        find.descendant(of: find.byKey(const ValueKey('again-said')), matching: find.byType(Text)),
+        find.descendant(of: find.byKey(const ValueKey('again-said')), matching: find.bySubtype<Text>()),
       );
       expect(said.data, contains('Same again: 3 dishes added.'));
       expect(said.data, contains('is \$13.95 now, was \$12.95.'));
@@ -352,6 +402,32 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('Same again says what it comes to at once, before a hub has priced it', (tester) async {
+      final t = await pumpOrders(
+        tester,
+        const [],
+        before: (hub) async {
+          hub.customers[lindaDigits] = linda();
+          hub.again['p2'] = againP2;
+        },
+      );
+      await openForm(tester);
+      await typeNumber(tester, '781 555 1234');
+      t.hub.holdsOps = Completer<void>(); // (the order is on its way for as long as this test looks)
+      await tester.ensureVisible(find.byKey(const ValueKey('again:p2')));
+      await tester.tap(find.byKey(const ValueKey('again:p2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      // 2 at 13.95 and 1 at 6.50; the tax is not known on a device that never read a check
+      final foot = find.byKey(const ValueKey('check-foot'));
+      expect(find.descendant(of: foot, matching: find.text('34.40')), findsOneWidget);
+      expect(find.descendant(of: foot, matching: find.text(notKnown)), findsWidgets);
+      expect(find.widgetWithText(TextButton, 'Pay & send'), findsOneWidget);
+      t.hub.holdsOps!.complete();
+      await tester.pumpAndSettle();
+      await stop(tester);
+    });
+
     testWidgets('a past order that cannot be read adds nothing and says so', (tester) async {
       final t = await pumpOrders(tester, const [], before: (hub) async => hub.customers[lindaDigits] = linda());
       await openForm(tester);
@@ -362,7 +438,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
       expect(t.hub.sent, isEmpty);
-      expect(find.text('The past order could not be read. Nothing was added.'), findsOneWidget);
+      expect(
+        find.text('The past order could not be read. The hub said: no such order. Nothing was added.'),
+        findsOneWidget,
+      );
       // her number was said: the order is kept when it is left, with nothing on it yet
       await leaveOrder(tester);
       expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
@@ -473,8 +552,25 @@ void main() {
       expect(find.text('Not saved. Try again.'), findsOneWidget);
       await leaveOrder(tester);
       await tester.pumpAndSettle();
-      expect(find.text('The note about the customer was not saved.'), findsOneWidget);
+      expect(find.text('The note about the customer was not saved. The hub is not answering.'), findsOneWidget);
       expect([for (final (_, op) in t.hub.sent) op['kind']], ['create']);
+      await stop(tester);
+    });
+
+    testWidgets('and one whose answer was lost is not said to be lost with it', (tester) async {
+      final t = await pumpOrders(tester, const [], before: (hub) async => hub.customers[lindaDigits] = linda());
+      await openForm(tester);
+      await typeNumber(tester, '781 555 1234');
+      await tester.enterText(find.byKey(const ValueKey('customer-note')), 'side door only');
+      await tester.pump();
+      t.hub.notesDeaf = true;
+      await leaveOrder(tester);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The note about the customer may not be saved. The hub took too long to answer.'),
+        findsOneWidget,
+      );
+      expect(t.hub.notesKept, isNotEmpty);
       await stop(tester);
     });
 

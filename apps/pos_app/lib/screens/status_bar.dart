@@ -1,17 +1,23 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../hub_machine.dart';
 import '../live.dart';
 import '../not_added.dart';
 import '../outbox.dart';
 import '../phone.dart';
+import '../why_not.dart';
+import '../words.dart' show sentence;
 import 'one_of_each.dart';
 import 'row_card.dart';
 import 'say.dart';
+import 'sheet.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// Which backend answers and how many taps still wait to be sent, as one small icon for the app bar: green
 /// on the usual backend, amber on a backup, red when nothing answers. A tap opens the details and the card
@@ -21,15 +27,38 @@ import 'theme.dart';
 /// corner only while the phone is on but cannot register; the details list the phone whenever it is on.
 /// While a manager is signed in a red dot stands there for a hub that wants something done (an old backup, a
 /// full disk: docs/hub-operations.md), where nothing of this screen's own is marked, and the details say what.
+/// A screen whose list a hub that is there does not give ([behind]) has the red mark too, and the card says so.
 class StatusIcon extends StatefulWidget {
-  const StatusIcon({super.key, required this.api, required this.outbox, this.phone});
+  const StatusIcon({super.key, required this.api, required this.outbox, this.phone, this.behind});
 
   final PosApi api;
   final Outbox outbox;
   final PhoneClient? phone;
 
+  /// What the screen shows is older than it looks, and why; null while its list comes ([Behind]).
+  final ValueListenable<Behind?>? behind;
+
   @override
   State<StatusIcon> createState() => _StatusIconState();
+}
+
+/// The checks a screen shows are as they were read [at], if they ever were: a hub that is there did not give them,
+/// twice running, for the reason [why] (docs/offline-runbook.md, "This screen may be behind"). It is said behind
+/// the cloud, which says "Connected" and is right.
+class Behind {
+  const Behind(this.at, this.why);
+
+  final DateTime? at;
+  final ApiException why;
+
+  String get title => at == null ? 'The checks could not be read' : 'The checks may be behind';
+
+  String get words => [
+    if (at case final at?) 'As read at ${timeWords(at)}.',
+    // (a list that is lost on its way each time, under a cloud that says "Connected" and is right)
+    why.away ? sentence(hubTookTooLong) : because(why),
+    'They are asked for again by themselves.',
+  ].join(' ');
 }
 
 /// The words of the line that says what was not added. It knows whether it is on the screen ([up]),
@@ -132,7 +161,7 @@ class _StatusIconState extends State<StatusIcon> {
     if (_Line.up > 0) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     // what the card says to a manager of the hub's machine is as it is now, not as it was five minutes ago
     if (widget.api.hubMachine.value != null) unawaited(widget.api.readHubMachine());
-    showStatusDetails(context, api: widget.api, outbox: widget.outbox, phone: widget.phone);
+    showStatusDetails(context, api: widget.api, outbox: widget.outbox, phone: widget.phone, behind: widget.behind);
   }
 
   @override
@@ -141,15 +170,23 @@ class _StatusIconState extends State<StatusIcon> {
     final posColors = PosColors.of(context);
     final phone = widget.phone;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.api.connection, widget.api.hubMachine, widget.outbox, ?phone]),
+      listenable: Listenable.merge([
+        widget.api.connection,
+        widget.api.hubMachine,
+        widget.outbox,
+        ?phone,
+        ?widget.behind,
+      ]),
       builder: (context, _) {
         final conn = widget.api.connection.value;
         final level = conn.levelWith(widget.api.settings.endpoints);
         final pending = widget.outbox.pending;
+        final behind = conn.isOnline ? widget.behind?.value : null; // (an outage says it for all there is)
         // Something to look at in the card: steps a backend refused by a rule and nobody has dismissed,
         // steps it can never take and that are kept aside (both for as long as they are kept, after a
-        // restart too), or a disk that keeps nothing.
+        // restart too), a disk that keeps nothing, or a list that does not come.
         final refused =
+            behind != null ||
             widget.outbox.notAdded.isNotEmpty ||
             widget.outbox.setAside.isNotEmpty ||
             widget.outbox.diskTrouble != null ||
@@ -173,6 +210,7 @@ class _StatusIconState extends State<StatusIcon> {
           key: const ValueKey('status'),
           tooltip: [
             statusTitle(level),
+            ?behind?.title,
             if (noPhone) 'Phone: ${phoneStatusLine(phone)}',
             if (look) 'The hub wants a look',
           ].join('. '),
@@ -237,7 +275,7 @@ String liveTitle(LiveState state) =>
 String? liveNote(LiveState state) => switch (state) {
   LiveState.live => null,
   LiveState.connecting => 'Connecting to live updates',
-  LiveState.unsupported => 'This backend has no live updates yet: update the hub',
+  LiveState.unsupported => 'This hub has no live updates yet: update it',
   LiveState.off => null,
 };
 
@@ -255,13 +293,11 @@ Future<void> showStatusDetails(
   required PosApi api,
   required Outbox outbox,
   PhoneClient? phone,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  useSafeArea: true,
+  ValueListenable<Behind?>? behind,
+}) => showSheet<void>(
+  context,
   builder: (context) => ListenableBuilder(
-    listenable: Listenable.merge([api.connection, api.live, api.hubMachine, outbox, ?phone]),
+    listenable: Listenable.merge([api.connection, api.live, api.hubMachine, outbox, ?phone, ?behind]),
     builder: (context, _) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
@@ -269,6 +305,7 @@ Future<void> showStatusDetails(
       final conn = api.connection.value;
       final endpoints = api.settings.endpoints;
       final level = conn.levelWith(endpoints);
+      final old = conn.isOnline ? behind?.value : null;
       final notAdded = notAddedByCheck(outbox.notAdded);
       final held = outbox.setAside;
       final notSent = outbox.held;
@@ -282,15 +319,15 @@ Future<void> showStatusDetails(
         ConnectionLevel.backup => (Icons.cloud_sync_outlined, posColors.waitingText),
         _ => (Icons.cloud_off, scheme.error),
       };
-      final since = conn.since == null ? '' : _forHowLong(now.difference(conn.since!));
+      final long = conn.since == null ? '' : _forHowLong(now.difference(conn.since!));
+      String away(String who) => long.isEmpty ? '$who is not answering' : '$who has not answered$long';
       // The hub is there and this device's own clock keeps it out (docs/tls.md, "A device with a wrong
       // date"): said as that, with what to do, and not as hubs and an internet that are down.
       final clock = conn.error == clockLooksWrong;
       final subtitle = switch (level) {
         ConnectionLevel.usual => null,
-        ConnectionLevel.backup => 'The usual backend (${endpoints.firstOrNull}) is not answering$since',
-        ConnectionLevel.capturing =>
-          '${clock ? clockLooksWrong : 'No backend answers'}$since; orders are kept on this screen',
+        ConnectionLevel.backup => away('The usual hub (${endpoints.firstOrNull})'),
+        ConnectionLevel.capturing => '${clock ? clockLooksWrong : away('The hub')}; orders are kept on this screen',
         ConnectionLevel.lost => conn.error ?? 'connecting',
       };
       return SafeArea(
@@ -311,7 +348,7 @@ Future<void> showStatusDetails(
                             ? '${statusTitle(level)}: ${conn.endpoint}'
                             : statusTitle(level),
                       ),
-                      subtitle: subtitle == null ? null : Text(subtitle),
+                      subtitle: subtitle == null ? null : UnbrokenText(subtitle),
                     ),
                     // What the system said of the last address asked, for whoever looks into the outage: the
                     // words above are for the staff, and no longer carry it.
@@ -336,6 +373,15 @@ Future<void> showStatusDetails(
                         },
                       ),
                     ],
+                    if (old != null) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('behind'),
+                        leading: Icon(Icons.sync_problem, color: scheme.error),
+                        title: Text(old.title),
+                        subtitle: Text(old.words),
+                      ),
+                    ],
                     const Divider(height: 1),
                     ListTile(
                       key: const ValueKey('waiting'),
@@ -350,9 +396,9 @@ Future<void> showStatusDetails(
                       subtitle: going <= 0
                           ? null
                           : Text(switch (outbox.holdup) {
-                              // a backend answers and has not taken them: why, and that nothing is lost
+                              // a hub answers and has not taken them: why, and that nothing is lost
                               final why? => '$why It is asked again by itself.',
-                              null => 'They go as soon as a backend answers.',
+                              null => 'They go as soon as the hub answers.',
                             }),
                     ),
                     if (held.isNotEmpty) ...[
@@ -396,12 +442,12 @@ Future<void> showStatusDetails(
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.save_outlined),
-                        title: Text(
-                          cache.hasMenu ? 'Menu saved ${ago(cache.menuAt!, now)}' : 'No menu saved on this screen',
+                        title: UnbrokenText(
+                          cache.hasMenu ? 'Menu saved ${agoWords(cache.menuAt!, now)}' : 'No menu saved on this screen',
                         ),
-                        subtitle: Text(
+                        subtitle: UnbrokenText(
                           cache.has('taxes')
-                              ? 'Tax rates from ${ago(cache.readAt('taxes')!, now)}'
+                              ? 'Tax rates from ${agoWords(cache.readAt('taxes')!, now)}'
                               : 'Tax rates not saved yet: estimates show no tax',
                         ),
                       ),
@@ -472,7 +518,7 @@ Future<void> showStatusDetails(
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.swap_vert),
-                        title: const Text('Backends, in failover order'),
+                        title: const Text('Hubs, in the order they are tried'),
                         subtitle: Text(endpoints.join('\n')),
                       ),
                     ],
@@ -484,6 +530,7 @@ Future<void> showStatusDetails(
                 endpoint: conn.endpoint,
                 clock: clock,
                 waits: outbox.held.isNotEmpty || (outbox.pending > 0 && outbox.holdup != null),
+                behind: old != null,
                 look: api.hubMachine.value?.wantsALook ?? false,
               ),
             ],
@@ -504,6 +551,7 @@ class RunbookCard extends StatelessWidget {
     this.endpoint,
     this.clock = false,
     this.waits = false,
+    this.behind = false,
     this.look = false,
   });
 
@@ -519,6 +567,10 @@ class RunbookCard extends StatelessWidget {
   /// works. The kitchen has not got it, and no other screen knows.
   final bool waits;
 
+  /// The hub answers and does not give this screen its checks ([Behind]): the card says what that means on the floor
+  /// ([behindCard]) where it would say that everything works.
+  final bool behind;
+
   /// The hub's machine wants something done, and the rows above say what, to a manager: the card says that the
   /// screens work ([lookCard]) and not, under those rows, that everything does.
   final bool look;
@@ -528,7 +580,7 @@ class RunbookCard extends StatelessWidget {
     ConnectionLevel.usual: (
       'Everything works',
       [
-        'This screen is on its usual backend.',
+        'This screen is on its usual hub.',
         'If the icon turns amber or red, tap it: this card then says what still works.',
       ],
     ),
@@ -543,9 +595,9 @@ class RunbookCard extends StatelessWidget {
     ConnectionLevel.capturing: (
       'Hubs and internet down: taking orders only',
       [
-        'Take the order as usual: it is kept on this screen and sent the moment a backend answers.',
-        'Prices and tax are estimates from the saved menu; the real check comes when the backend is back.',
-        'Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the backend returns.',
+        'Take the order as usual: it is kept on this screen and sent the moment the hub answers.',
+        'Prices and tax are estimates from the saved menu; the real check comes when the hub is back.',
+        'Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the hub is back.',
         'Cash only: write the amount on the check. No cards, no receipts.',
         'Nothing is shared between screens: keep each table on the screen that took it.',
         'If it stays red for more than ten minutes, call the manager on duty.',
@@ -554,7 +606,7 @@ class RunbookCard extends StatelessWidget {
     ConnectionLevel.lost: (
       'Not connected, and no menu saved on this screen',
       [
-        'This screen has never read the menu, so it cannot take orders until a backend answers.',
+        'This screen has never read the menu, so it cannot take orders until the hub answers.',
         'Use another screen, or check the addresses in Settings.',
       ],
     ),
@@ -567,6 +619,17 @@ class RunbookCard extends StatelessWidget {
       'It is kept on this screen and sent again by itself. Do not ring it in twice.',
       'The kitchen has not got it: tell the kitchen by hand, and that its ticket may still come.',
       'Checks and the menu open as usual, and other tables can be rung in.',
+      'If it stays for more than ten minutes, call the manager on duty.',
+    ],
+  );
+
+  /// The card of a screen that is connected and stands on checks it read a while ago ([behind]).
+  static const behindCard = (
+    'This screen may be behind',
+    [
+      'What is rung in here goes to the hub and the kitchen as usual.',
+      'A table that looks free may have a check. Tap it all the same: the check that is there opens.',
+      'A new check from another screen may not show here yet. The mark goes by itself once the list comes again.',
       'If it stays for more than ten minutes, call the manager on duty.',
     ],
   );
@@ -589,9 +652,9 @@ class RunbookCard extends StatelessWidget {
       [
         'Set the date and time in this device\'s own settings: it reaches the hub again by itself. The hub '
             'and the other screens are working.',
-        'Take the order as usual: it is kept on this screen and sent the moment a backend answers.',
-        'Prices and tax are estimates from the saved menu; the real check comes when the backend is back.',
-        'Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the backend returns.',
+        'Take the order as usual: it is kept on this screen and sent the moment the hub answers.',
+        'Prices and tax are estimates from the saved menu; the real check comes when the hub is back.',
+        'Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the hub is back.',
         'Cash only: write the amount on the check. No cards, no receipts.',
         'Nothing is shared between screens: keep each table on the screen that took it.',
         'If you cannot set the date and time, call the manager on duty.',
@@ -613,6 +676,7 @@ class RunbookCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final (of, (title, lines)) = switch (level) {
       ConnectionLevel.usual when waits => ('waits', waitsCard),
+      ConnectionLevel.usual when behind => ('behind', behindCard),
       ConnectionLevel.usual when look => ('look', lookCard),
       _ => (level.name, (clock ? clockCards[level] : null) ?? cards[level]!),
     };
@@ -663,20 +727,7 @@ class RunbookCard extends StatelessWidget {
   }
 }
 
-/// "just now", "4 min ago", "2 h ago", "3 d ago".
-String ago(DateTime at, DateTime now) {
-  final d = now.difference(at);
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return '${d.inHours} h ago';
-  return '${d.inDays} d ago';
-}
-
-String _forHowLong(Duration d) {
-  if (d.inMinutes < 1) return '';
-  if (d.inHours < 1) return ' for ${d.inMinutes} min';
-  return ' for ${d.inHours} h ${d.inMinutes % 60} min';
-}
+String _forHowLong(Duration gone) => gone.inMinutes < 1 ? '' : ' for ${lengthWords(gone.inMinutes)}';
 
 /// Why a backend did not take an operation the outbox set aside, in its own words.
 String _whyNot(Map<String, dynamic> op) {

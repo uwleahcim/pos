@@ -24,7 +24,9 @@ before the total ("2 dishes"). A heading with nothing to add up has no figure an
   What heads the report runs across both, and so does the note that closes it.
 - **A page is never wider than its words read**: one column stops at 640, two at 1,316, in the middle of
   a wider screen. The buttons that pick the days stand over the page's own edges (`ReportTop`), not at the
-  screen's.
+  screen's. A report whose days can leave its second column empty says `columns: true` and keeps two columns'
+  width all the same: until 2026-12-27 the page shrank into the middle of a wide screen on a day with nothing
+  in it (Waste, Kitchen times, Suggestions taken), away from the buttons over it.
 
 **The report says which card stands in which column.** It is never worked out from how tall the cards
 are, so a figure that changes moves no card to the other side, and a card is where it was yesterday
@@ -39,7 +41,7 @@ stand under the sales on a tablet and close the page on a phone, as before.
 | Kitchen times | until it went out, by station, slowest dishes | by hour, by day, longest tickets |
 | Suggestions taken | who added them | with which dish, sold with nothing added |
 | Voids and comps | voids, taken off before sending | typed prices, comps and discounts |
-| Waste, the totals | by reason, by dish | by day |
+| Waste, the totals | by reason, by dish | by day; of a single day, by dish |
 | Hours | on the clock now, hours | each shift |
 
 **Dishes sold and Guests stay lists.** They are one long list of rows, laid out a screenful at a time
@@ -69,6 +71,9 @@ report, the first.
 - **Narrow tiles are set closer**, with a smaller figure, so the eight figures of Sales still stand on a
   phone's first screen (`how-much-fits.md`).
 - **A long figure is written smaller, never cut**, on a tile and in a heading.
+- **A heading keeps its name whole.** What a card came to stands beside the name while the name has two lines there
+  with no word broken. Where it would not ("Comps and discounts" beside "$1,234.56" on a small phone, "Cooked, voided
+  after" with a note), the figure goes under the name, at the card's right end where the other figures are.
 - **Money to act on is in the colour of trouble**: "Still owed" on The day, when there is any.
 
 **Voids and comps and Hours have no tiles.** Their four and three parts are what they are about, and each
@@ -99,6 +104,9 @@ are this bar.
   once"). A figure that is another one later is simply that length. On a device set to reduce motion they
   are whole from the first frame.
 - A bar is drawn, not laid out: its box is as wide and as tall before it has grown as after.
+- **What stands beside a bar is whole**: the names before the bars all have the room of the widest, the sums after
+  them too, so the bars begin and end under each other. The bar is what gives way, down to 24; with letters so large
+  that this is not enough (a small phone, twice their usual size) the name goes on in a second line, and a sum never.
 
 ## Good to know
 
@@ -128,7 +136,8 @@ are this bar.
   (`headline`, `warn`, `before`, `change`), `FigureTiles` (`across`, `inARow`).
 - `MeterBar` is beside `GrowIn` and `MeterFill` in `lib/screens/grow_in.dart`; `ReportPage` is the
   `GrowIn` its bars ask. `pairedBars` (`lib/screens/span_report.dart`) draws a bar with the thin one of the
-  days before under it.
+  days before under it. A name, a bar and its figures in one row are a `BarRow` (same file), its names as wide as
+  `barNamesWide` says.
 - A new report is a `ReportPage` of `ReportCard`s with a `ReportHeading` each, and says its columns. It
   makes no card, heading, tile, tag or bar of its own (`one-look.md`).
 - A screen's own keys are as they were, so a test finds a figure where it did: a tile carries the key its
@@ -143,12 +152,14 @@ are this bar.
 phone and two on a tablet, the tops level, with the lead and the foot across both; a card that grows moves
 none of the other column; another order for one column; a page of one column in the middle of a wide
 screen; two columns stopping at two columns' width; what stands over a page on the page's own edges at four
-sizes; the bars of a page growing in once. A heading with and without a total, its note, and a long total
-on a small phone. The tag's ground and words each way, where less is better, where nothing is judged, with
-no arrow for words that are not "up" or "down", readable on its ground in the light and in the dark, and in
-a box too narrow for it. How many tiles stand across and in each row; two across on a phone with rows of
-one height; three and two on a tablet; the closer set; the headline's and the trouble's colours in light and
-dark; the order a tile is read in; a long figure on a small phone with large type.
+sizes; the bars of a page growing in once. A heading with and without a total, its note, a total that leaves the
+name no room for its words and goes under it, one that is wider than a small phone and is written smaller there, and a
+name of two words that takes its second line before its total goes under it. The rows with bars on sixteen widths, from
+where the name needs two lines to where all of it is whole beside the bar. The tag's ground and words each way,
+where less is better, where nothing is judged, with no arrow for words that are not "up" or "down", readable on its
+ground in the light and in the dark, and in a box too narrow for it. How many tiles stand across and in each row; two
+across on a phone with rows of one height; three and two on a tablet; the closer set; the headline's and the
+trouble's colours in light and dark; the order a tile is read in; a long figure on a small phone with large type.
 
 `grow_in_test.dart` holds the bar: its length, both heights, growing in its own box, a device set to reduce
 motion, nothing, more than the whole, a sliver, and from the right. A report's own test reads its figures

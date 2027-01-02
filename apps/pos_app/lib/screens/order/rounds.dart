@@ -106,11 +106,8 @@ mixin _OrderRounds on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
   Future<void> _sameRound() async {
     final asked = _order;
     if (asked == null) return;
-    final again = await showModalBottomSheet<RoundAgain>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true, // as tall as its rounds, with its buttons in sight
-      useSafeArea: true,
+    final again = await showSheet<RoundAgain>(
+      context,
       builder: (_) => RoundSheet(
         rounds: _roundsOn(asked),
         soldOut: soldOutOf(_menusNow),

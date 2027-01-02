@@ -151,8 +151,11 @@ Finder _in(String id, Type type) => find.descendant(of: key('party:$id'), matchi
 /// The line of [party] with its name: the name, and what is said beside it.
 String line(WidgetTester tester, String party) => lineOf(tester, _in(party, PartyName));
 
-String lineOf(WidgetTester tester, Finder name) =>
-    tester.widget<RichText>(find.descendant(of: name, matching: find.byType(RichText))).text.toPlainText();
+String lineOf(WidgetTester tester, Finder name) => tester
+    .widget<RichText>(find.descendant(of: name, matching: find.byType(RichText)))
+    .text
+    .toPlainText()
+    .replaceAll('\u00A0', ' '); // (a time is in one piece)
 
 /// The colour of what is said beside the name of [party], and the colours it may have.
 (Color?, ColorScheme) colour(WidgetTester tester, String party) {
@@ -283,7 +286,7 @@ void main() {
         'text 3 min',
       ]);
       expect(beside(text(state: 'read')).first, 'text sent 3 min ago · read');
-      expect(beside(text(state: 'sent', ago: 75 * minute)).first, 'text sent 1 h 15 ago');
+      expect(beside(text(state: 'sent', ago: 75 * minute)).first, 'text sent 1 h 15 min ago');
       expect(beside(text(state: 'sent', ago: 20000)), ['text sent just now', 'text sent']);
       // (this device's clock is behind the hub's)
       expect(beside(text(state: 'delivered', ago: -minute)).first, 'text sent just now · delivered');
@@ -301,10 +304,10 @@ void main() {
       String? became(PartyText text) => text.became?.words;
       expect(became(text()), isNull);
       expect(became(text(state: 'waiting')), 'Ready text is going out');
-      expect(became(text(state: 'sent')), 'Ready text sent 18:57');
-      expect(became(text(state: 'delivered')), 'Ready text delivered 18:57');
-      expect(became(text(state: 'read')), 'Ready text read, sent 18:57');
-      expect(became(text(state: 'failed', said: why)), 'Ready text failed 18:57: $why');
+      expect(became(text(state: 'sent')), 'Ready text sent 6:57 PM');
+      expect(became(text(state: 'delivered')), 'Ready text delivered 6:57 PM');
+      expect(became(text(state: 'read')), 'Ready text read, sent 6:57 PM');
+      expect(became(text(state: 'failed', said: why)), 'Ready text failed 6:57 PM: $why');
       expect(text(state: 'failed').became!.failed, isTrue);
       // then the line has something else to say
       expect(became(text(state: 'sent', wrote: answer)), isNull);
@@ -415,7 +418,7 @@ void main() {
       t.hub.waitDown = true;
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'party-untexted'), 'The hub cannot be reached: the text to Chen may go out all the same.');
+      expect(said(tester, 'party-untexted'), 'The hub is not answering. The text to Chen may go out all the same.');
       await stop(tester);
     });
 
@@ -434,7 +437,10 @@ void main() {
       final t = await pumpWaiting(tester);
       t.hub.deaf = true; // the text gets there; the answer does not
       await tapKey(tester, 'party-text:p2');
-      expect(said(tester, 'waitlist-problem'), contains('The hub cannot be reached'));
+      expect(
+        said(tester, 'waitlist-problem'),
+        'The hub took too long to answer. It may be done all the same: try again to be sure.',
+      );
       expect(t.hub.textsOf[chen], hasLength(1));
       t.hub.deaf = false;
       await tapKey(tester, 'party-text:p2');
@@ -621,9 +627,9 @@ void main() {
       for (final (fails, words) in <(void Function(Hub), String)>[
         (
           (hub) => hub.refuseWait = (409, 'stopped', 'They answered STOP: no text goes to them.'),
-          'Not sent to Chen: They answered STOP: no text goes to them.',
+          'Chen was not texted. The hub said: They answered STOP: no text goes to them.',
         ),
-        ((hub) => hub.waitDown = true, 'The hub cannot be reached: Chen may not have been texted.'),
+        ((hub) => hub.waitDown = true, 'Chen was not texted. The hub is not answering.'),
       ]) {
         final t = await pumpWaiting(tester);
         t.hub.partyTextHeld = Completer<void>();
@@ -663,7 +669,7 @@ void main() {
       t.hub.waitDown = true;
       await tester.tap(find.widgetWithText(SnackBarAction, 'Put back'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'party-is-back'), 'The hub cannot be reached: Chen may still be off the list.');
+      expect(said(tester, 'party-is-back'), 'The hub is not answering. Chen is still off the list.');
       expect(t.hub.parties!.first['status'], 'left');
       await stop(tester);
     });
@@ -783,9 +789,9 @@ void main() {
     testWidgets('says what became of the text, and Text again sends one more', (tester) async {
       final t = await pumpWaiting(tester, hub: evening);
       for (final (party, words) in [
-        ('p1', 'Ready text delivered 18:57'),
+        ('p1', 'Ready text delivered 6:57 PM'),
         ('p4', 'New text: $answer'),
-        ('p5', 'Ready text failed 18:59: $why'),
+        ('p5', 'Ready text failed 6:59 PM: $why'),
       ]) {
         await open(tester, party);
         expect(find.descendant(of: find.byType(TextStrip), matching: find.text(words)), findsOneWidget);
@@ -819,7 +825,7 @@ void main() {
     testWidgets('on a small phone its line shows all of a long answer that fits three lines', (tester) async {
       await pumpWaiting(tester, hub: evening, size: const Size(390, 844));
       await open(tester, 'p5');
-      final words = find.descendant(of: find.byType(TextStrip), matching: find.text('Ready text failed 18:59: $why'));
+      final words = find.descendant(of: find.byType(TextStrip), matching: find.text('Ready text failed 6:59 PM: $why'));
       expect(tester.renderObject<RenderParagraph>(words).didExceedMaxLines, isFalse);
       expect(tester.takeException(), isNull);
       // over a check, where a text that comes may move nothing, it is one line as it was
@@ -895,7 +901,7 @@ void main() {
       }
       await open(tester, 'p4');
       final strip = tester.widget<TextStrip>(find.byType(TextStrip));
-      expect((strip.thread, strip.ready!.words), (null, 'Ready text read, sent 18:58'));
+      expect((strip.thread, strip.ready!.words), (null, 'Ready text read, sent 6:58 PM'));
       expect(key('party-do:ready'), findsNothing);
       await tester.tap(find.byType(TextStrip));
       await tester.pumpAndSettle();

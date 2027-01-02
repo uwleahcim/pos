@@ -39,8 +39,9 @@ class ReadCache {
   }
 
   /// The answers a screen needs without waiting on a file: kept in memory as well, for [peek]. The tax
-  /// rates and the rule the cent is rounded by are what a check is estimated from while it is drawn.
-  static const inMemory = {'taxes', 'cent_rounding'};
+  /// rates and the rule the cent is rounded by are what a check is estimated from while it is drawn, and
+  /// `offers` is what the hub does for a check, by which it is laid out.
+  static const inMemory = {'taxes', 'cent_rounding', 'offers'};
 
   static const _indexName = 'index.json';
 

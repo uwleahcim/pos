@@ -1,15 +1,27 @@
 part of '../menu_panel.dart';
 
-/// Size, choices, quantity and a note for one dish, with the backend's price shown as they change.
-/// With [initial] it reopens a line already on the order, to change it.
+/// Size, choices, quantity and a note for one dish, with its price shown as they change: this screen's own from the
+/// menu at once, and the hub's as soon as it says it. With [initial] it reopens a line already on the order, to change
+/// it.
 class ItemSheet extends StatefulWidget {
-  const ItemSheet({super.key, required this.api, required this.entry, this.initial, this.warning, this.onEightySix});
+  const ItemSheet({
+    super.key,
+    required this.api,
+    required this.entry,
+    this.detail,
+    this.initial,
+    this.warning,
+    this.onEightySix,
+  });
 
   final PosApi api;
   final MenuEntry entry;
+
+  /// The dish's sizes and choices, where whoever opens the sheet has read them; read here when null.
+  final ItemDetail? detail;
   final ChosenLine? initial;
 
-  /// Shown above the buttons, e.g. that changing a fired dish voids it.
+  /// Shown first of all, e.g. that changing a fired dish voids it.
   final String? warning;
   final VoidCallback? onEightySix;
 
@@ -32,15 +44,17 @@ class _ItemSheetState extends State<ItemSheet> {
   late final _typedName = TextEditingController(text: _request.name ?? '');
   late final _typedPrice = TextEditingController(text: _request.price ?? '');
   Timer? _debounce;
-  String? _error;
-
-  /// What the sheet said of a dish that could not be read, kept while the dish is asked for again: the
-  /// sheet stays as tall as it was with those words, and nothing moves under the finger that pressed.
-  String? _saidBefore;
+  Unread? _error;
 
   /// What the hub said when it would not price the dish as it stands (`notRead`); null once it does. The
   /// sheet says it under the total, and nothing is added at the price of what was picked before.
   String? _priceNotRead;
+
+  /// Whether the total is this screen's own because no hub answered: it says so beside it.
+  bool _estimated = false;
+
+  /// Moves with every change of what is to be priced: an answer to what was asked before is not this dish's price.
+  int _turn = 0;
 
   @override
   void initState() {
@@ -52,7 +66,11 @@ class _ItemSheetState extends State<ItemSheet> {
       final first = widget.entry.variants.firstWhere((v) => v.available, orElse: () => widget.entry.variants.first);
       _request = LineRequest(variantId: first.variantId, entryId: widget.entry.entryId);
     }
-    _load();
+    if (widget.detail case final detail?) {
+      _start(detail);
+    } else {
+      _load();
+    }
     unawaited(_readKitchenNotes());
   }
 
@@ -82,10 +100,8 @@ class _ItemSheetState extends State<ItemSheet> {
   /// Takes what the two boxes hold into the request: a price the hub would take, a name with something in it.
   void _readTyped() {
     final name = _typedName.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    setState(() {
-      _request.price = typedPrice(_typedPrice.text);
-      _request.name = widget.entry.asksName && name.isNotEmpty ? name : null;
-    });
+    _request.price = typedPrice(_typedPrice.text);
+    _request.name = widget.entry.asksName && name.isNotEmpty ? name : null;
     _reprice();
   }
 
@@ -93,71 +109,78 @@ class _ItemSheetState extends State<ItemSheet> {
     try {
       final entryId = widget.entry.entryId.isEmpty ? null : widget.entry.entryId;
       final detail = await widget.api.item(widget.entry.item, entryId: entryId);
-      if (widget.initial == null) {
-        fillDefaults(detail.groups, _request);
-      } else {
-        _fillInside(detail.groups, _request); // a line reopened: the dishes it chose come with their defaults
-      }
-      if (mounted) setState(() => _detail = detail);
-      _reprice();
+      if (mounted) setState(() => _start(detail));
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = notRead(err, 'This dish'));
+      if (mounted) setState(() => _error = unread(err, 'This dish'));
     }
   }
 
-  void _reprice() {
-    _debounce?.cancel();
-    if (!_typed) {
-      // nothing to ask the hub yet: it would only say that the price is missing, which the empty box says
-      if (_priced != null || _priceNotRead != null) {
-        setState(() {
-          _priced = null;
-          _priceNotRead = null;
-        });
-      }
-      return;
+  /// The dish is here: with the menu's defaults, or as the line has it, and priced.
+  void _start(ItemDetail detail) {
+    _detail = detail;
+    if (widget.initial == null) {
+      fillDefaults(detail.groups, _request);
+    } else {
+      fillUnsaid(detail.groups, _request); // a line reopened: what it does not say is made as the dish comes
     }
-    final asked = _request.copy();
-    _debounce = Timer(const Duration(milliseconds: 150), () async {
-      try {
-        final priced = await widget.api.price(_request);
-        // an answer for a price typed over since is not this dish's price
-        if (mounted && asked.price == _request.price && _typed) {
-          setState(() {
-            _priced = priced;
-            _priceNotRead = null;
-          });
-        }
-      } on ApiException catch (err) {
-        if (!mounted || !_typed) return;
-        if (err.status == null) {
-          // No backend answers (ADR 6): the menu's own prices, marked estimated, so the dish still goes on.
-          setState(() {
-            _priced = localPrice(_lineName, widget.entry.variants, _detail, _request);
-            _priceNotRead = null;
-          });
-        } else {
-          // The hub answered and would not price it. It was kept to itself, and Add still stood at the
-          // price of what was picked before: now it is said, and there is no price to add at.
-          setState(() {
-            _priced = null;
-            _priceNotRead = notRead(err, 'The price');
-          });
-        }
-      }
+    _estimated = !widget.api.connection.value.isOnline; // no hub is in reach, and it is known
+    _priceHere();
+    if (_typed) unawaited(_askPrice()); // at once: nobody is typing yet
+  }
+
+  /// The price as this screen has it from the menu, the moment something is picked, until the hub says its own: the
+  /// total followed a tap a sixth of a second later on a good day, and two seconds later on bad Wi-Fi, with Add
+  /// standing there at the price of what was picked before. None while the price is still to be typed, and none over
+  /// what the hub would not price: it is asked again first.
+  void _priceHere() {
+    _turn += 1;
+    if (!_typed) {
+      _priced = null;
+      _priceNotRead = null;
+    } else if (_priceNotRead == null) {
+      _priced = localPrice(_lineName, widget.entry.variants, _detail, _request);
+    }
+  }
+
+  /// Something was picked or typed: priced here at once, and by the hub a moment after the last of it.
+  void _reprice() {
+    setState(_priceHere);
+    _debounce?.cancel();
+    if (_typed) _debounce = Timer(const Duration(milliseconds: 150), () => unawaited(_askPrice()));
+  }
+
+  Future<void> _askPrice() async {
+    final turn = _turn;
+    Priced? priced;
+    ApiException? not;
+    try {
+      priced = await widget.api.orOnceMore(() => widget.api.price(_request));
+    } on ApiException catch (err) {
+      not = err;
+    }
+    if (!mounted || turn != _turn) return;
+    setState(() {
+      // No backend answers (ADR 6), or one answers in a way of its own and refuses nothing: the menu's own prices,
+      // marked estimated, so the dish still goes on.
+      _estimated = not != null && (not.status == null || not.message == hubUnreadable);
+      // The hub answered and would not price it. It was kept to itself, and Add still stood at the price of what was
+      // picked before: now it is said, and there is no price to add at.
+      _priceNotRead = not == null || _estimated ? null : notRead(not, 'The price');
+      _priced = _estimated ? localPrice(_lineName, widget.entry.variants, _detail, _request) : _withWhatIsOpen(priced);
     });
   }
 
-  /// The defaults of every chosen dish that has no choices on it yet, down through the levels.
-  void _fillInside(List<GroupDetail> groups, Choices choices) {
-    for (final g in groups) {
-      for (final o in g.options) {
-        if (o.groups.isEmpty || !choices.picked(g.groupId, o.optionId)) continue;
-        final inside = choices.inside(o.optionId);
-        if (inside.selections.isEmpty) fillDefaults(o.groups, inside);
-        _fillInside(o.groups, inside);
-      }
-    }
+  /// What the hub said, and first of what is wrong with the dish what this sheet still waits for: of a question whose
+  /// answers were all taken off the hub is told nothing, and it priced the platter with the six things it comes with.
+  Priced? _withWhatIsOpen(Priced? priced) {
+    final open = choicesMissing(_detail?.groups ?? const <GroupDetail>[], _request);
+    if (priced == null || open.isEmpty) return priced;
+    return Priced(
+      name: priced.name,
+      unitPrice: priced.unitPrice,
+      taxClass: priced.taxClass,
+      problems: [...open, ...priced.problems.where((said) => !open.contains(said))],
+    );
   }
 
   /// The choices that differ from the menu's defaults, as the check lists them, each with its price; a
@@ -168,8 +191,15 @@ class _ItemSheetState extends State<ItemSheet> {
   String get _lineName {
     final typed = _request.name;
     if (widget.entry.asksName && typed != null) return typed; // an off-menu dish is called what was typed
-    final variant = widget.entry.variants.firstWhere((v) => v.variantId == _request.variantId);
-    return widget.entry.variants.length > 1 ? '${widget.entry.name} (${variant.name})' : widget.entry.name;
+    return _sized(widget.entry.name);
+  }
+
+  /// [name] with the size picked beside it, where the dish comes in several.
+  String _sized(String name) {
+    final sizes = widget.entry.variants;
+    // (a line reopened may be of a size that has left the menu since: the hub says so when it is asked its price)
+    final size = sizes.length > 1 ? sizes.where((v) => v.variantId == _request.variantId).firstOrNull : null;
+    return size == null ? name : '$name (${size.name})';
   }
 
   /// The same in Chinese, for the check of a person who reads the names that way; null where the menu has
@@ -178,8 +208,7 @@ class _ItemSheetState extends State<ItemSheet> {
     final entry = widget.entry;
     if (entry.asksName && _request.name != null) return null;
     if (namesShown(entry.name, entry.secondName, chineseFirst: true).$2 == null) return null;
-    final variant = entry.variants.firstWhere((v) => v.variantId == _request.variantId);
-    return entry.variants.length > 1 ? '${entry.secondName} (${variant.name})' : entry.secondName;
+    return _sized(entry.secondName!);
   }
 
   /// The line as it stands, handed back to whoever opened the sheet; nothing while it cannot be sold.
@@ -215,7 +244,14 @@ class _ItemSheetState extends State<ItemSheet> {
       maxLength: typedNameMax,
       textCapitalization: TextCapitalization.sentences,
       textInputAction: TextInputAction.next,
-      decoration: const InputDecoration(labelText: 'What is it', isDense: true, counterText: ''),
+      // (it is typed in from the start: its label stands on its edge at once, and does not climb there as the sheet
+      // comes up)
+      decoration: const InputDecoration(
+        labelText: 'What is it',
+        isDense: true,
+        counterText: '',
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+      ),
       onChanged: (_) => _readTyped(),
     );
     final price = TextField(
@@ -232,6 +268,7 @@ class _ItemSheetState extends State<ItemSheet> {
         labelText: 'Price',
         prefixText: '\$ ',
         isDense: true,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
       ).saying(said.isNotEmpty && _request.price == null ? 'Price, like 18.50' : null),
       onChanged: (_) => _readTyped(),
       onSubmitted: (_) => _done(),
@@ -264,63 +301,107 @@ class _ItemSheetState extends State<ItemSheet> {
     );
   }
 
+  /// How many, and what they come to: what the sheet is closed with, so it stays in view ([FootInView]).
+  Widget _howMany() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final priced = _priced;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'One fewer',
+                onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
+                icon: const Icon(Icons.remove),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text('$_qty', style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular)),
+              ),
+              IconButton(tooltip: 'One more', onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add)),
+              Expanded(
+                child: _Total(
+                  total: priced == null ? null : money(cents(priced.unitPrice) * _qty),
+                  estimated: _estimated,
+                  missing: priced?.problems ?? const [],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_priceNotRead case final said?)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              said,
+              key: const ValueKey('price-not-read'),
+              style: TextStyle(color: scheme.error),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final detail = _detail;
     final priced = _priced;
-    final total = priced == null ? null : money(cents(priced.unitPrice) * _qty);
     final (name, second) = namesShown(
       widget.entry.name,
       widget.entry.secondName,
       chineseFirst: DishLanguage.chineseOf(context),
     );
-    // A dish the hub could not give: said the house way, with the way out under it (docs/one-look.md). It
-    // was a line of the program's words, and the only way on was to close the sheet and tap the dish again.
-    Widget notReadLook(String words, {Key? key}) => NotRead(
-      key: key,
-      words: words,
-      snug: true,
-      onAgain: () {
-        setState(() {
-          _saidBefore = _error;
-          _error = null; // reading again, and it shows
-        });
-        unawaited(_load());
-      },
-    );
-    return AlertDialog(
-      insetPadding: boxInset(context, vertical: 20),
+    final box = AlertDialog(
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text(second == null ? name : '$name  $second'),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 540),
+        width: boxWidth,
         child: detail == null
-            ? (_error != null
-                  ? notReadLook(_error!, key: const ValueKey('dish-away'))
-                  : _saidBefore == null
-                  ? const Center(heightFactor: 2, child: ExpressiveLoadingIndicator())
-                  // Asked for again: the reading mark, in a sheet as tall as the words it stands in for. The
-                  // words keep their room and nothing else: not seen, not read out, not pressed.
-                  : Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Visibility(
-                          visible: false,
-                          maintainSize: true,
-                          maintainAnimation: true,
-                          maintainState: true,
-                          child: notReadLook(_saidBefore!),
-                        ),
-                        const ExpressiveLoadingIndicator(),
-                      ],
-                    ))
-            : SingleChildScrollView(
+            // A dish the hub could not give: said the house way, with the way out under it (docs/one-look.md).
+            ? BoxNotRead(
+                why: _error,
+                saidKey: const ValueKey('dish-away'),
+                onAgain: () {
+                  setState(() => _error = null); // reading again, and it shows
+                  unawaited(_load());
+                },
+              )
+            : FootInView(
+                foot: _howMany(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (widget.warning case final warning?)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: scheme.errorContainer.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.warning_amber_rounded, size: 18, color: scheme.error),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(warning, style: TextStyle(color: scheme.error)),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (widget.entry.asksPrice) _typedBoxes(),
                     if (widget.entry.variants.length > 1) ...[
                       Text('Size', style: theme.textTheme.titleSmall),
@@ -336,7 +417,7 @@ class _ItemSheetState extends State<ItemSheet> {
                               available: v.available,
                               selected: _request.variantId == v.variantId,
                               onTap: () {
-                                setState(() => _request.variantId = v.variantId);
+                                _request.variantId = v.variantId;
                                 _reprice();
                               },
                             ),
@@ -348,119 +429,10 @@ class _ItemSheetState extends State<ItemSheet> {
                       groups: detail.groups,
                       choices: _request,
                       kitchenNotes: _kitchenNotes,
-                      onChanged: () {
-                        setState(() {});
-                        _reprice();
-                      },
+                      onChanged: _reprice,
                     ),
                     KitchenNoteChips(notes: _kitchenNotes, controller: _note),
-                    TextField(
-                      key: const ValueKey('line-note'),
-                      controller: _note,
-                      decoration: const InputDecoration(
-                        labelText: 'Note to the kitchen',
-                        prefixIcon: Icon(Icons.edit_note_outlined),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: scheme.outlineVariant),
-                      ),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'One fewer',
-                            onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
-                            icon: const Icon(Icons.remove),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(
-                              '$_qty',
-                              style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'One more',
-                            onPressed: () => setState(() => _qty++),
-                            icon: const Icon(Icons.add),
-                          ),
-                          // the total takes what the row has left: a long one (a typed price can run to
-                          // thousands) is drawn smaller on a narrow phone, never off the sheet's edge
-                          Expanded(
-                            child: total == null
-                                ? const SizedBox()
-                                : Align(
-                                    alignment: Alignment.centerRight,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerRight,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(left: 4, right: 6),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.end,
-                                          children: [
-                                            Text(
-                                              '\$$total',
-                                              style: theme.textTheme.titleLarge?.copyWith(
-                                                fontWeight: FontWeight.w800,
-                                                color: scheme.primary,
-                                                fontFeatures: PosTheme.tabular,
-                                              ),
-                                            ),
-                                            if (priced!.estimated)
-                                              Text(
-                                                'estimated',
-                                                key: const ValueKey('price-estimated'),
-                                                style: theme.textTheme.labelSmall?.copyWith(color: scheme.error),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (priced != null && !priced.ok)
-                      for (final p in priced.problems)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(p, style: TextStyle(color: scheme.error)),
-                        ),
-                    if (_priceNotRead != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          _priceNotRead!,
-                          key: const ValueKey('price-not-read'),
-                          style: TextStyle(color: scheme.error),
-                        ),
-                      ),
-                    if (widget.warning != null)
-                      Container(
-                        margin: const EdgeInsets.only(top: 10),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: scheme.errorContainer.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.warning_amber_rounded, size: 18, color: scheme.error),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(widget.warning!, style: TextStyle(color: scheme.error)),
-                            ),
-                          ],
-                        ),
-                      ),
+                    TextField(key: const ValueKey('line-note'), controller: _note, decoration: _kitchenNote),
                   ],
                 ),
               ),
@@ -485,5 +457,84 @@ class _ItemSheetState extends State<ItemSheet> {
         ),
       ],
     );
+    return ComesUpWhole(ready: detail != null || _error != null, child: box);
   }
+}
+
+/// What stands beside the count at the foot of a dish's sheet: the total, or what is [missing] before there is one
+/// ("Choose rice"). It is as tall with the one as with the other, and with the word that the price is an estimate:
+/// the sheet stands in the middle of the screen, and a line that came and went with a choice moved every button of
+/// it under the finger that had just made the choice (docs/nothing-shifts.md).
+class _Total extends StatelessWidget {
+  const _Total({required this.total, required this.estimated, required this.missing});
+
+  /// Null while there is no price to say.
+  final String? total;
+  final bool estimated;
+  final List<String> missing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sum = theme.textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.w800,
+      color: scheme.primary,
+      fontFeatures: PosTheme.tabular,
+    );
+    final small = theme.textTheme.labelSmall?.copyWith(color: scheme.error);
+    final total = this.total;
+    // It takes what the row has left: a long total (a typed price can run to thousands) and what is missing of a
+    // dish that asks for much are drawn smaller on a narrow phone, never off the sheet's edge.
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, right: 6),
+      child: SizedBox(
+        height: linesTall(context, 1, sum) + linesTall(context, 1, small),
+        child: missing.isNotEmpty
+            ? _WaitsFor(missing, saidKey: const ValueKey('price-waits-for'))
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: total == null
+                    ? const SizedBox()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(dollars(total), style: sum),
+                          if (estimated) Text('estimated', key: const ValueKey('price-estimated'), style: small),
+                        ],
+                      ),
+              ),
+      ),
+    );
+  }
+}
+
+/// What is [missing] of a dish before it can go on the check, a line for each ("Choose rice"), at the end of the room it
+/// is given: over the button that waits for it, and smaller where there is more to say than room. Nothing where nothing
+/// is missing.
+class _WaitsFor extends StatelessWidget {
+  const _WaitsFor(this.missing, {required this.saidKey});
+
+  final List<String> missing;
+
+  /// The words' own key.
+  final Key saidKey;
+
+  static TextStyle? styleOf(BuildContext context) =>
+      Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.error);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: missing.isEmpty
+          ? const SizedBox()
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room.maxWidth),
+              child: Text(missing.join('\n'), key: saidKey, textAlign: TextAlign.end, style: styleOf(context)),
+            ),
+    ),
+  );
 }

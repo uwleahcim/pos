@@ -9,6 +9,7 @@ import 'package:pos_app/phone.dart';
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/screens/status_bar.dart';
 import 'package:pos_app/settings.dart';
+import 'package:pos_app/words.dart' show inParts;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'counter_test.dart';
@@ -29,16 +30,16 @@ void main() {
   test('the status line says what the phone is doing', () async {
     expect(phoneStatusLine(phone), 'Off. Switch on, fill in the PBX, extension and secret, then save');
     await phone.apply(active);
-    expect(phoneStatusLine(phone), 'Connecting to pbx.example.com');
+    expect(phoneStatusLine(phone), 'Connecting to ${inParts('pbx.example.com')}');
     stack.events!.registered();
-    expect(phoneStatusLine(phone), 'Registered as 301 on pbx.example.com');
+    expect(phoneStatusLine(phone), 'Registered as 301 on ${inParts('pbx.example.com')}');
     stack.events!.incomingCall('c1', number: '7815551234');
     expect(phoneStatusLine(phone), 'Ringing · 781 555 1234');
     stack.events!.callAccepted('c1');
     expect(phoneStatusLine(phone), 'On a call · 781 555 1234');
     stack.events!.callEnded('c1', 'Terminated');
     stack.events!.disconnected('socket closed');
-    expect(phoneStatusLine(phone), 'Connecting to pbx.example.com · socket closed');
+    expect(phoneStatusLine(phone), 'Connecting to ${inParts('pbx.example.com')} · socket closed');
     stack.events!.registrationFailed('401 Unauthorized');
     expect(phoneStatusLine(phone), 'Not registered: 401 Unauthorized');
   });
@@ -112,7 +113,7 @@ void main() {
     // registering again clears the mark and the row follows
     stack.events!.registered();
     await tester.pumpAndSettle();
-    expect(find.text('Registered as 301 on pbx.example.com'), findsOneWidget);
+    expect(find.text('Registered as 301 on ${inParts('pbx.example.com')}'), findsOneWidget);
     Navigator.of(tester.element(find.text('Phone'))).pop();
     await tester.pumpAndSettle();
     expect(mark, findsNothing);
@@ -224,6 +225,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('status')));
     await tester.pumpAndSettle();
     expect(find.text('Phone'), findsOneWidget);
-    expect(find.text('Registered as 301 on pbx.example.com'), findsOneWidget);
+    expect(find.text('Registered as 301 on ${inParts('pbx.example.com')}'), findsOneWidget);
   });
 }

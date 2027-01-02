@@ -36,8 +36,9 @@ from typing import Any, Concatenate, Protocol
 from . import db, localtime
 from .words import one_line
 
-NAME_MAX = 24
-"""The most letters of a party's name: what a host calls out."""
+NAME_MAX = 40
+"""The most letters of a party's name: as many as the name the POS has for a number (`guest_tags.NAME_MAX`), which
+comes into this one by itself."""
 NOTE_MAX = 60
 """The most letters of the note on a party: a high chair, a booth, a birthday."""
 PHONE_MAX = 24

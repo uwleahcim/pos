@@ -94,6 +94,16 @@ List<List<Object?>> sentTo(Hub hub) => [
   for (final (id, op) in hub.sent) [id, op['kind'], op['data']],
 ];
 
+/// What the queue of [t] knows of the price of each dish that is on its way onto the check [id].
+Map<String, String?> costThere(Terminal t, String id) {
+  final known = t.outbox.known(id);
+  return {
+    for (final op in t.outbox.localOps(id))
+      if (op case {'kind': 'add_line', 'data': {'line_id': final String line, 'item': final String item}})
+        item: known[line]?['unit_price'] as String?,
+  };
+}
+
 /// New ids in order: N1, N2, ...
 String Function() counter() {
   var n = 0;
@@ -300,7 +310,7 @@ void main() {
   });
 
   test('a check with money on it is not emptied into another', () {
-    final paid = Order.fromJson(
+    final paid = readOrder(
       checkAt(
         'o1',
         'A7',
@@ -559,6 +569,31 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('and what each dish costs goes over with it, for the joined check to say at once', (tester) async {
+    final t = await pumpFloor(
+      tester,
+      mike,
+      hub: (hub) {
+        seatBoth(hub);
+        final a7 = hub.orders.first['lines'] as Map;
+        (a7['L1'] as Map)['priced'] = <String, dynamic>{'unit_price': '3.00'};
+        (a7['L2'] as Map)['priced'] = <String, dynamic>{'unit_price': '48.00'};
+      },
+    );
+    t.hub.failsOn.add('/orders/o2/ops'); // the joined check is not told yet
+    await tester.longPress(find.text('A7'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('move-table')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('B5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('one-check')));
+    await tester.pumpAndSettle();
+    expect(costThere(t, 'o2'), {'Egg roll': '3.00', 'Peking Duck': '48.00'});
+    await stop(tester);
+    t.outbox.dispose(); // it would try the hub again in three seconds
+  });
+
   testWidgets('a check with a payment on it can only be kept apart', (tester) async {
     final t = await pumpFloor(
       tester,
@@ -721,6 +756,20 @@ void main() {
       return t;
     }
 
+    testWidgets('stay where they are when the tables cannot be read, and it says why', (tester) async {
+      final t = await pumpCheck(tester);
+      t.hub.failsOn.add('/floor');
+      final (gesture, from) = await lot.pickUp(tester, 'Peking Duck', ['Egg roll']);
+      await lot.dropOn(tester, gesture, from, 'move');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        find.text('The tables could not be read. Something went wrong on the hub. The dishes stay here.'),
+        findsOneWidget,
+      );
+      expect(sentTo(t.hub), isEmpty);
+      await stop(tester);
+    });
+
     testWidgets('are let go over Move and go to another table\'s check, sent or not', (tester) async {
       final t = await pumpCheck(tester);
       expect(lot.target('move'), findsNothing); // nothing in hand: nothing offered
@@ -759,6 +808,20 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('take along what this device knew of them, for the other check to say until a hub does', (
+      tester,
+    ) async {
+      final t = await pumpCheck(tester);
+      t.hub.failsOn.add('/orders/o2/ops'); // their new check is not told yet
+      final (gesture, from) = await lot.pickUp(tester, 'Peking Duck', ['Egg roll']);
+      await lot.dropOn(tester, gesture, from, 'move');
+      await tester.tap(find.byKey(const ValueKey('move-to:o2')));
+      await tester.pumpAndSettle();
+      expect(costThere(t, 'o2'), {'Egg roll': '3.00', 'Peking Duck': '48.00'});
+      await stop(tester);
+      t.outbox.dispose(); // it would try the hub again in three seconds
+    });
+
     testWidgets('stay on the check when nobody says which table', (tester) async {
       final t = await pumpCheck(tester);
       final (gesture, from) = await lot.pickUp(tester, 'Egg roll');
@@ -794,7 +857,7 @@ void main() {
 
     testWidgets('fit a phone: three places at the foot of the check, and the list of tables', (tester) async {
       await pumpCheck(tester, size: const Size(390, 844));
-      await tester.tap(find.textContaining('Check')); // a phone shows the check and the menu as two tabs
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       final (gesture, from) = await lot.pickUp(tester, 'Egg roll');
       expect(lot.target('move'), findsOneWidget);

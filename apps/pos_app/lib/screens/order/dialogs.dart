@@ -91,7 +91,6 @@ class _BagNameDialogState extends State<_BagNameDialog> {
         decoration: const InputDecoration(
           hintText: 'Mom, Office',
           helperText: 'Prints on the tickets and on the bag\'s label',
-          helperMaxLines: 2,
         ),
         onSubmitted: (_) => _save(),
       ),

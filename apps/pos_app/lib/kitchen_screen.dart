@@ -6,6 +6,7 @@
 /// kitchen; and the all-day counts, how many of each dish its tickets still wait for.
 library;
 
+import 'clock.dart';
 import 'takeout.dart';
 
 /// One dish of a ticket, as the paper says it.
@@ -260,7 +261,7 @@ class KitchenTicket {
     return table.isEmpty ? 'No table' : 'Table $table';
   }
 
-  /// The smaller line under it: "Amy · 4 guests · Mains", "Phone · ready 18:30".
+  /// The smaller line under it: "Amy · 4 guests · Mains", "Phone · ready 6:30 PM".
   String get detail => [
     if (toGo && channel.isNotEmpty) channelLabel(channel),
     if (toGo && store.isNotEmpty) store,
@@ -325,7 +326,7 @@ class KitchenMinutes {
 
   /// "Amber after 10 min, red after 20 min"
   String get summary {
-    if (warn == 0 && late == 0) return 'Tickets keep one colour however long they wait';
+    if (warn == 0 && late == 0) return 'Tickets keep one color however long they wait';
     final parts = [if (warn > 0) 'amber after $warn min', if (late > 0) 'red after $late min'].join(', ');
     return '${parts[0].toUpperCase()}${parts.substring(1)}';
   }
@@ -349,9 +350,8 @@ class KitchenBoard {
   });
 
   factory KitchenBoard.fromJson(Map<String, dynamic> json) {
-    List<KitchenTicket> listed(String key) => [
-      for (final ticket in json[key] as List? ?? const [])
-        KitchenTicket.fromJson((ticket as Map).cast<String, dynamic>()),
+    List<KitchenTicket> listed(Object? tickets) => [
+      for (final ticket in tickets! as List) KitchenTicket.fromJson((ticket as Map).cast<String, dynamic>()),
     ];
     return KitchenBoard(
       stations: [
@@ -363,8 +363,8 @@ class KitchenBoard {
       ],
       warn: (json['warn'] as num?)?.toInt() ?? 10,
       late: (json['late'] as num?)?.toInt() ?? 20,
-      tickets: listed('tickets'),
-      recent: listed('recent'),
+      tickets: listed(json['tickets']),
+      recent: listed(json['recent'] ?? const <Object?>[]),
       pass: json['pass'] == true,
     );
   }

@@ -139,7 +139,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// Every text inside the row with that key, in order.
 List<String> row(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     text.data ?? text.textSpan?.toPlainText() ?? '',
 ];
@@ -181,20 +181,24 @@ void main() {
       ]);
     });
 
-    test('an answer with nothing in it reads as nothing', () {
-      final report = SuggestionsReport.fromJson({'from': '2026-11-16', 'to': '2026-11-16'});
+    test('two lists with nothing in them read as nothing', () {
+      final report = SuggestionsReport.fromJson({
+        'from': '2026-11-16',
+        'to': '2026-11-16',
+        'dishes': <dynamic>[],
+        'staff': <dynamic>[],
+      });
       expect((report.taken, report.amount, report.running, report.maxDays), (0, '0.00', false, 92));
       expect(report.dishes, isEmpty);
       expect(report.staff, isEmpty);
       expect(report.took, isEmpty);
       expect(report.tookNothing, isEmpty);
-      // and one that is not what was expected loses nothing else
+      // and a row that is not what was expected loses nothing else
       final odd = SuggestionsReport.fromJson({
-        'dishes': 'none',
+        'dishes': <dynamic>[],
         'staff': [7, null],
         'taken': '4',
       });
-      expect(odd.dishes, isEmpty);
       expect(odd.staff, isEmpty);
       expect(odd.taken, 0);
     });
@@ -292,6 +296,14 @@ void main() {
       expect(late.t.hub.suggestionsAsks, [theWeek, '2026-11-15..2026-11-15']);
     });
 
+    testWidgets('days with nothing taken keep the page as wide as the buttons over it', (tester) async {
+      for (final suggestions in [null, <String, Map<String, dynamic>>{}]) {
+        await pumpSuggestions(tester, suggestions: suggestions, size: const Size(1440, 900));
+        final page = tester.getRect(find.byKey(const ValueKey('suggestions-list')));
+        expect((page.width, page.left), (1316, 62));
+      }
+    });
+
     testWidgets('dishes that sold with nothing added are listed even when nothing at all was taken', (tester) async {
       final quiet = week()
         ..['taken'] = 0
@@ -366,14 +378,17 @@ void main() {
           ..refuseSuggestions = 422
           ..salesRefusal = 'At most 92 days at a time.',
       );
-      expect(find.text('At most 92 days at a time.'), findsOneWidget);
+      expect(
+        find.text('The report of suggestions taken could not be read. The hub said: At most 92 days at a time.'),
+        findsOneWidget,
+      );
       refused.t.hub.refuseSuggestions = null;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('suggestions-error')), findsNothing);
       expect(row(tester, 'suggestions-total').last, '42');
       final down = await pumpSuggestions(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text('The report of suggestions taken could not be read. The hub is not answering.'), findsOneWidget);
       down.t.hub.down = false;
     });
 

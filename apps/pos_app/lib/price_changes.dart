@@ -1,3 +1,4 @@
+import 'clock.dart';
 import 'day_report.dart' show dollars;
 import 'prices_ahead.dart' show PriceToKeep, dayOf;
 
@@ -147,9 +148,10 @@ class PriceOfOption {
   String get prices => wasToNow(was, now);
 }
 
-/// One save of the menu that changed a price: when and by whom, and every price it changed.
-class PriceSave {
-  const PriceSave({
+/// What every list of the menu's saves says of one: when it was and whose. The page of the prices that changed heads a
+/// save with it ([PriceSave]), and so does the menu's history (`menu_history.dart`).
+class SaveOfMenu {
+  const SaveOfMenu({
     required this.save,
     this.at,
     this.ahead,
@@ -158,32 +160,21 @@ class PriceSave {
     this.aheadBackFrom,
     this.aheadEarly = false,
     this.aheadName = '',
-    this.ends,
     this.by = '',
-    this.up = 0,
-    this.down = 0,
-    this.sizes = const [],
-    this.options = const [],
   });
 
-  factory PriceSave.fromJson(Map<String, dynamic> json) => PriceSave(
-    save: _i(json['save']),
-    at: DateTime.tryParse(_s(json['at']))?.toLocal(),
-    ahead: DateTime.tryParse(_s(json['ahead']))?.toLocal(),
-    aheadChanged: DateTime.tryParse(_s(json['ahead_changed']))?.toLocal(),
-    aheadChangedBy: _s(json['ahead_changed_by']),
-    aheadBackFrom: dayOf(json['ahead_back_from']),
-    aheadEarly: json['ahead_early'] == true,
-    aheadName: _s(json['ahead_name']),
-    ends: dayOf(json['ends']),
-    by: _s(json['by']),
-    up: _i(json['up']),
-    down: _i(json['down']),
-    sizes: [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
-    options: [for (final row in _rows(json['options'])) PriceOfOption.fromJson(row)],
-  );
+  SaveOfMenu.fromJson(Map<String, dynamic> json)
+    : save = _i(json['save']),
+      at = DateTime.tryParse(_s(json['at']))?.toLocal(),
+      ahead = DateTime.tryParse(_s(json['ahead']))?.toLocal(),
+      aheadChanged = DateTime.tryParse(_s(json['ahead_changed']))?.toLocal(),
+      aheadChangedBy = _s(json['ahead_changed_by']),
+      aheadBackFrom = dayOf(json['ahead_back_from']),
+      aheadEarly = json['ahead_early'] == true,
+      aheadName = _s(json['ahead_name']),
+      by = _s(json['by']);
 
-  /// The hub's number for the save: what it is asked for by when one is to be printed.
+  /// The hub's number for the save: what one is printed or put back by, and what the ones before it are asked by.
   final int save;
 
   /// When it was saved, by this device's clock; none where the hub's word for it reads as no time.
@@ -214,16 +205,44 @@ class PriceSave {
   /// ended it. Empty for every other save, and from an older hub.
   final String aheadName;
 
+  /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
+  /// prices kept for a day, whoever kept them; of prices started or ended at a press ([aheadEarly]),
+  /// whoever pressed.
+  final String by;
+}
+
+/// One save of the menu that changed a price: when and by whom, and every price it changed.
+class PriceSave extends SaveOfMenu {
+  const PriceSave({
+    required super.save,
+    super.at,
+    super.ahead,
+    super.aheadChanged,
+    super.aheadChangedBy,
+    super.aheadBackFrom,
+    super.aheadEarly,
+    super.aheadName,
+    super.by,
+    this.ends,
+    this.up = 0,
+    this.down = 0,
+    this.sizes = const [],
+    this.options = const [],
+  });
+
+  PriceSave.fromJson(super.json)
+    : ends = dayOf(json['ends']),
+      up = _i(json['up']),
+      down = _i(json['down']),
+      sizes = [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
+      options = [for (final row in _rows(json['options'])) PriceOfOption.fromJson(row)],
+      super.fromJson();
+
   /// Where the save began a stretch of days whose end still waits (docs/prices-ahead.md, "Prices that end
   /// by themselves"): the day the prices from before come back by themselves. Such a save's old prices
   /// are not put back from this list; the stretch is ended where it is listed. None for every other save,
   /// once the stretch is over, and from an older hub.
   final DateTime? ends;
-
-  /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
-  /// prices kept for a day, whoever kept them; of prices started or ended at a press ([aheadEarly]),
-  /// whoever pressed.
-  final String by;
 
   /// How many prices the save took up, and how many down.
   final int up;
@@ -272,7 +291,7 @@ class PriceChanges {
   const PriceChanges([this.saves = const [], this.revision]);
 
   factory PriceChanges.fromJson(Map<String, dynamic> json) => PriceChanges([
-    for (final row in _rows(json['saves'])) PriceSave.fromJson(row),
+    for (final row in _rows(json['saves'] as List)) PriceSave.fromJson(row),
   ], json['revision'] is int ? json['revision'] as int : null);
 
   final List<PriceSave> saves;
@@ -314,14 +333,11 @@ String wentWords(int up, int down) {
 /// prices that somebody started at a press, before their first day: "Started early by Holly: kept on Dec
 /// 11 for a later day". Prices that were given a name say it first: "New Year's Eve · Kept for this day by
 /// Mike on Dec 11".
-String savedByWords(PriceSave save, DateTime now) {
+String savedByWords(SaveOfMenu save, DateTime now) {
   final kept = save.ahead;
   if (kept == null) return 'Saved by ${save.by}';
   final name = save.aheadName.isEmpty ? '' : '${save.aheadName} · ';
-  String on(DateTime at) {
-    final day = shortDayWords(at, now);
-    return day == 'today' || day == 'yesterday' ? day : 'on $day';
-  }
+  String on(DateTime at) => onDayGone(at, now);
 
   if (save.aheadEarly) {
     return switch (save.aheadBackFrom) {
@@ -338,25 +354,17 @@ String savedByWords(PriceSave save, DateTime now) {
   };
 }
 
-/// A day gone by beside [now], in the middle of a sentence: "today", "yesterday", "Dec 8", and "Dec 8,
-/// 2025" for one of another year.
-String shortDayWords(DateTime at, DateTime now) {
-  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
-  if (days == 0) return 'today';
-  if (days == 1) return 'yesterday';
-  final date = '${_months[at.month - 1]} ${at.day}';
-  return at.year == now.year ? date : '$date, ${at.year}';
-}
+/// When a save was made, beside [now]: "Today at 9:05 AM", "Tue, Dec 8 at 9:05 AM"; its number where the hub's word
+/// for it reads as no time.
+String savedWhenWords(SaveOfMenu save, DateTime now) => switch (save.at) {
+  final at? => '${saveDayWords(at, now)} at ${timeWords(at)}',
+  null => 'Save ${save.save}',
+};
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/// The day of a save beside [now]: "Today", "Yesterday", "Tue Dec 8", and "Dec 8, 2025" for one of another
+/// The day of a save beside [now]: "Today", "Yesterday", "Tue, Dec 8", and "Dec 8, 2025" for one of another
 /// year.
-String saveDayWords(DateTime at, DateTime now) {
-  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
-  if (days == 0) return 'Today';
-  if (days == 1) return 'Yesterday';
-  final date = '${_months[at.month - 1]} ${at.day}';
-  return at.year == now.year ? '${_weekdays[at.weekday - 1]} $date' : '$date, ${at.year}';
-}
+String saveDayWords(DateTime at, DateTime now) => switch (daysAfter(at, now)) {
+  0 => 'Today',
+  -1 => 'Yesterday',
+  _ => at.year == now.year ? weekdayDay(at) : monthDay(at, now: now),
+};

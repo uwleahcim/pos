@@ -11,7 +11,6 @@ import 'package:pos_app/screens/reservations_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/screens/waste_screen.dart';
 import 'package:pos_app/session.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 
 import 'counter_test.dart' show takeout;
 import 'hub.dart';
@@ -60,8 +59,8 @@ Future<Terminal> pumpHome(
       },
     ]
     ..bookings = [
-      Hub.booking('b1', 'Chen', 4, time: clockTime(now + 40 * 60000), atMs: now + 40 * 60000),
-      Hub.booking('b2', 'Okafor', 2, time: clockTime(now + 70 * 60000), atMs: now + 70 * 60000),
+      Hub.booking('b1', 'Chen', 4, time: Hub.timeAt(now + 40 * 60000), atMs: now + 40 * 60000),
+      Hub.booking('b2', 'Okafor', 2, time: Hub.timeAt(now + 70 * 60000), atMs: now + 70 * 60000),
     ]
     ..parties = [
       Hub.waitParty('p1', 'Omar', 4, atMs: now - 5 * 60000, quoted: 20),

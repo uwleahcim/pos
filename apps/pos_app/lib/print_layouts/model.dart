@@ -1338,7 +1338,7 @@ class PrintLayoutsSettings {
         ? RestaurantDetails.fromJson((json['restaurant'] as Map).cast<String, dynamic>())
         : null,
     profiles: [
-      for (final p in json['profiles'] as List? ?? const [])
+      for (final p in json['profiles'] as List)
         if (p is Map) LayoutProfile.fromJson(p.cast<String, dynamic>()),
     ],
     logos: [

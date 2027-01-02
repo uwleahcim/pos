@@ -21,7 +21,7 @@ none of it has a Save button.
 3. **Pickup or Delivery.** Pickup unless you say otherwise. A delivery asks where to and has a note for
    the driver, and is quoted Delivery's minutes ("There in about 45 min"): see `delivery.md`.
 4. **When it is for.** Buttons on the order's line, not under the arrow: **ASAP**, **15 min**, **30
-   min**, **1 hr** from now, or **Later** for today, tomorrow or another day off a calendar, and a time
+   min**, **1 h** from now, or **Later** for today, tomorrow or another day off a calendar, and a time
    (`order-details.md`, "When it is for"). The kitchen ticket prints ahead of a named time by the
    channel's quote, so the kitchen sees the order when it is time to cook it, not when it was taken.
 
@@ -32,8 +32,8 @@ The check has no seats or courses: its dishes are one list (or its bags, `bags.m
 or "table", and it goes to the kitchen whole (`location-settings.md`, "Only a table's check is coursed"
 and "Only a table's check has seats"). Add the dishes as on a table. The first dish is what makes it an order:
 one that was opened and left with nothing on it and nothing typed leaves nothing behind. The app bar shows the number the
-hub gave the order and the time it is for (`#42 Linda · 18:05`). When the dishes make it a big order (see
-"Quote times" below), the screen says so once ("Big order: ready at 18:15, 10 minutes later.") and the app
+hub gave the order and the time it is for (`#42 Linda · 6:05 PM`). When the dishes make it a big order (see
+"Quote times" below), the screen says so once ("Big order: ready at 6:15 PM, 10 minutes later.") and the app
 bar shows the later time, so the customer hears the right one before the order is sent.
 
 ### Phone orders
@@ -62,7 +62,9 @@ next customer.
   order goes to the kitchen and the ready text asks the customer to pay at pickup.
 
 Cards come with the payments phase. A paid order lists what was taken under the total, and what is still
-due. When nothing is due the button is **Send**.
+due. When nothing is due the button is **Send**. While this screen cannot say what the order comes to (the hub
+did not give it), the button stays **Pay & send**: it asks the hub once more, and where nobody can say the sum
+it asks whether the order goes unpaid ([through-an-outage.md](through-an-outage.md), "A sum that is not known").
 
 Where the order may go with money still to collect (a phone order, a catering order), a part of it can be
 taken instead of the whole: a deposit. And once the kitchen has an order, **Pay** beside what is due takes
@@ -83,7 +85,8 @@ totals and prints on the takeout counter's ticket (see `to-go-question.md`).
 To-go orders sit in the list of checks with their number, name, channel, time and whether they are paid.
 Once the kitchen has the order, **Ready** marks it ready (the hub texts the customer, once) and
 **Picked up** closes the check. Where a manager has the kitchen mark to-go orders Ready, the packer's last
-Done on a kitchen screen marks it in the staff's place (`kitchen-screens.md`, "Ready by itself"). The kitchen ticket prints `#42  LINDA` large, `READY BY 18:05`, and the
+Done on a kitchen screen marks it in the staff's place (`kitchen-screens.md`, "Ready by itself"). The kitchen
+ticket prints `#42  LINDA` large, `READY BY 6:05 PM`, and the
 channel where a table order shows its table. The takeout counter's copy, the one for the bag, also says
 `PAID` or `NOT PAID  $45.20` under the name (see `printing.md`). An order that leaves in several bags gets
 a slip for each from **Labels**, beside its total: `#42  LINDA`, `BAG 2 OF 3` (see `bag-labels.md`).
@@ -108,12 +111,12 @@ cannot text a customer whose food nobody has started.
 A screen facing the pickup shelf can show the customers the same two stages, Cooking as "Being made" and
 Ready, by number and first name: the pickup board (`pickup-board.md`).
 
-An order the customer named a time for reads "for 18:30" where another reads "ready 18:05", and is marked
+An order the customer named a time for reads "for 6:30 PM" where another reads "ready 6:05 PM", and is marked
 as its time to start cooking nears (its time less its quote):
 
-- amber **Send by 18:10**, from a quarter of an hour before it must start, while nobody has sent it;
-- amber **Starts 18:10** over the same quarter of an hour once it was sent: its ticket prints by itself;
-- red **Not sent, due to start 18:10** when that time has come and it was never sent, so nothing printed.
+- amber **Send by 6:10 PM**, from a quarter of an hour before it must start, while nobody has sent it;
+- amber **Starts 6:10 PM** over the same quarter of an hour once it was sent: its ticket prints by itself;
+- red **Not sent, due to start 6:10 PM** when that time has come and it was never sent, so nothing printed.
 
 The colours are the floor map's timer colours. The list redraws at the moment a mark changes, not by the
 second. While a rush is on, the **To go** button says so on every screen, on a tag over its corner (a
@@ -202,7 +205,7 @@ with the PIN that opened Today.
 
 - The rush is set, not added to: +30 after +20 is 30 minutes, not 50.
 - Orders already promised keep their time. Nobody is texted.
-- It ends by itself at the end of the night (04:00, `POS_TIMEZONE`), like the numbers left on a dish, so a
+- It ends by itself at the end of the night (4 AM, `POS_TIMEZONE`), like the numbers left on a dish, so a
   rush left on does not make tomorrow's lunch late.
 - An order for later takes the rush only when its time falls inside the rush's night; then its ticket
   prints that much sooner, and its time stays the one the customer named.
@@ -227,7 +230,7 @@ their quantities: three egg rolls are three dishes.
   extra minutes and so does the promised time, in the same batch as the send, so the ticket prints
   `READY BY` the later time and the ready text is not a "delayed" one.
 - A time the customer named does not move: the kitchen starts sooner instead ("Big order: the kitchen
-  starts it 10 minutes sooner. Still for 18:30.").
+  starts it 10 minutes sooner. Still for 6:30 PM.").
 - Dishes added after the first send do not move the time again.
 
 ## Texts to the customer

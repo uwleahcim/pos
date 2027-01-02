@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-import 'hub_keys.dart' show keyDay;
+import 'clock.dart';
 
 /// A PIN as the hub takes one: four digits. With auto-confirm on (the location's choice, on to start) the
 /// sign-in pad and every box that asks for a PIN send what was typed on the fourth.
@@ -93,7 +93,7 @@ class StaffPerson {
   /// One line on the person's PIN: "PIN set by Mike today", never the PIN. [guide]: whether the hub takes
   /// the PINs from the guide ([StaffList.demo]); where it does not, a PIN from there is no PIN.
   String pinLine(DateTime now, {bool guide = true}) {
-    final when = pinAt == null ? '' : ' ${_on(keyDay(pinAt!, now))}';
+    final when = pinAt == null ? '' : ' ${onDayGone(pinAt!, now)}';
     return switch (pinFrom) {
       'demo' => guide ? 'PIN from the guide: change it' : 'No PIN of their own yet: cannot sign in',
       'hub' => "PIN from the hub's terminal",
@@ -114,8 +114,6 @@ class StaffPerson {
   };
 }
 
-String _on(String day) => day == 'today' || day == 'yesterday' ? day : 'on $day';
-
 /// The staff list as the hub answers it (`GET /hub/staff`).
 @immutable
 class StaffList {
@@ -129,7 +127,7 @@ class StaffList {
   });
 
   factory StaffList.fromJson(Map<String, dynamic> json) => StaffList(
-    people: [for (final p in json['staff'] as List? ?? const []) StaffPerson.fromJson(p as Map<String, dynamic>)],
+    people: [for (final p in json['staff'] as List) StaffPerson.fromJson(p as Map<String, dynamic>)],
     source: json['source'] as String? ?? 'app',
     roles: [...(json['roles'] as List? ?? const []).cast<String>()],
     demoPins: (json['demo_pins'] as num?)?.toInt() ?? 0,

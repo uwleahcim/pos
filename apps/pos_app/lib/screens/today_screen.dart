@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart';
 import '../live.dart';
 import '../menu.dart';
 import '../powers.dart' show settingsPower;
 import '../sales_report.dart' show SalesChoice;
 import '../takeout.dart';
+import '../timeclock.dart' show hoursMinutes;
 import '../today.dart';
+import '../words.dart' show capital;
 import 'adjustments_screen.dart';
 import 'bar_note.dart';
 import 'check_history_screen.dart';
@@ -17,6 +20,7 @@ import 'day_report_screen.dart';
 import 'dish_finder.dart';
 import 'dishes_screen.dart';
 import 'expressive.dart';
+import 'one_line.dart';
 import 'report_cards.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart' show EightySixDialog;
@@ -24,8 +28,11 @@ import 'rush.dart';
 import 'sales_screen.dart';
 import 'say.dart';
 import 'not_read.dart';
+import 'second_touch.dart' show Turns;
+import 'sheet.dart';
 import 'span_report.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// Today (docs/today.md): the night as it stands, on one screen made for a phone. What was sold so far and
 /// whether that is ahead of or behind the same weekday a week ago at this time, the checks still open, what
@@ -66,9 +73,10 @@ class _TodayScreenState extends State<TodayScreen> {
   TodayReport? _report;
   List<BoardRow>? _board;
   Quotes? _quotes;
-  String? _error; // nothing to show, and why
+  Unread? _error; // nothing to show, and why
   String? _stopped; // the session reads no more (its hour is over, or the power was taken back): why
-  bool _away = false; // no hub answers: the figures are the last ones read
+  String? _behind; // why the last read failed, in a few words: the figures are the ones read before it
+  ApiException? _figuresMissed, _boardMissed, _quotesMissed; // why each did not come when it was asked for last
   bool _older = false; // the hub that answers has no such report
   bool _allOpen = false;
   bool _busy = false; // a change to the board or the rush is on its way
@@ -113,24 +121,25 @@ class _TodayScreenState extends State<TodayScreen> {
       if (!mounted) return;
       setState(() {
         _report = report;
+        _figuresMissed = null;
         _error = null;
-        _away = false;
+        _behind = null;
+        _older = false;
       });
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
+        _figuresMissed = err;
         switch (err.status) {
           case 401:
-            _stopped = 'The hour of this PIN is over.';
+            _stopped = '$pinHourOver.';
           case 403:
             _stopped = 'This PIN may no longer see the reports.';
           case 404:
             _older = true;
-          case null:
-            _away = true;
-            if (_report == null) _error = 'The hub is not answering';
           default:
-            if (_report == null) _error = (err.detail?['message'] as String?) ?? err.message;
+            _behind = firstOf(whyNot(err));
+            if (_report == null) _error = unread(err, "Today's figures");
         }
       });
     }
@@ -139,18 +148,26 @@ class _TodayScreenState extends State<TodayScreen> {
   Future<void> _readBoard() async {
     try {
       final rows = await widget.api.board();
-      if (mounted) setState(() => _board = rows);
-    } on ApiException {
-      // the board as last read stays
+      if (!mounted) return;
+      setState(() {
+        _board = rows;
+        _boardMissed = null;
+      });
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _boardMissed = err); // the board as last read stays
     }
   }
 
   Future<void> _readQuotes() async {
     try {
       final quotes = await widget.api.quotes();
-      if (mounted && !identical(quotes, _quotes)) setState(() => _quotes = quotes);
-    } on ApiException {
-      // the quotes as last read stay
+      if (!mounted || (_quotesMissed == null && identical(quotes, _quotes))) return;
+      setState(() {
+        _quotes = quotes;
+        _quotesMissed = null;
+      });
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _quotesMissed = err); // the quotes as last read stay
     }
   }
 
@@ -191,7 +208,7 @@ class _TodayScreenState extends State<TodayScreen> {
       await widget.api.set86(row.targetId, soldOut: false, by: widget.by);
       await _readBoard();
     } on ApiException catch (err) {
-      if (mounted) _say('Could not bring it back: ${err.message}');
+      if (mounted) _say(notDone(err, 'it is as it was'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -213,13 +230,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
   Future<void> _rush() async {
     final current = _quotes?.rushAt(DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs())) ?? 0;
-    final minutes = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => RushSheet(current: current),
-    );
+    final minutes = await showSheet<int>(context, builder: (_) => RushSheet(current: current));
     if (minutes == null || minutes == current || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -235,27 +246,24 @@ class _TodayScreenState extends State<TodayScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       _say(switch (err.status) {
-        401 => 'The hour of this PIN is over: type it again.',
+        401 => '$pinHourOver: type it again.',
         403 => 'Only ${widget.api.powers.value.whose('rush')} can add minutes to the quotes.',
-        null => 'The hub is not answering: the rush is as it was.',
-        _ => (err.detail?['message'] as String?) ?? err.message,
+        _ => notDone(err, 'the rush is as it was'),
       });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String _time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
-
   @override
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
     if (_older) {
-      body = const NotRead(
-        older: true,
-        words: 'This hub is older than Today. Update the hub to see it here.',
-        wordsKey: ValueKey('today-older'),
+      body = NotRead.because(
+        const Unread('This hub is older than Today. Update the hub to see it here.', older: true),
+        wordsKey: const ValueKey('today-older'),
+        onAgain: () => unawaited(_reader.now()),
       );
     } else if (report == null && _stopped != null) {
       body = Center(
@@ -264,7 +272,7 @@ class _TodayScreenState extends State<TodayScreen> {
     } else if (report == null && _error != null) {
       body = SpanError(
         prefix: 'today',
-        message: _error!,
+        why: _error!,
         onRetry: () {
           setState(() => _error = null); // reading again, and it shows (docs/one-look.md)
           unawaited(_reader.now());
@@ -296,20 +304,41 @@ class _TodayScreenState extends State<TodayScreen> {
       );
       body = KeyedSubtree(key: const ValueKey('today-body'), child: list);
     }
-    final behind = _away && _stopped == null && report != null && !_older;
+    final behind = _stopped == null && report != null && !_older ? _behind : null;
     // The figures stay up while the session reads no more (the PIN's hour is over, or the power was taken
     // back): why, and the way to read on, are in the bar, which is in sight however far the list is scrolled.
     final stopped = report != null && !_older ? _stopped : null;
+    // What did not come is asked for again by itself, and nothing else is.
+    final asks = <Future<void> Function()>[
+      if (_stopped == null && !_older) ...[
+        if (behind != null) _reader.now,
+        if (_boardMissed != null) _readBoard,
+        if (_quotesMissed != null) _readQuotes,
+      ],
+    ];
     return Scaffold(
       // While the hub is not answering, or the PIN's hour is over, the bar says so: in its colour and under
       // its title. Nothing drops in over the cards, which stay where they are (bar_note.dart).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: behind || stopped != null),
-        title: BarTitle(
-          title: const Text('Today'),
-          note: stopped ?? (behind ? 'The hub is not answering: figures of ${_time(report.nowMs)}' : null),
-          briefer: stopped != null ? const [] : awayBriefer,
-          noteKey: ValueKey(stopped != null ? 'today-stopped' : 'today-away'),
+        backgroundColor: awayBarColor(context, away: behind != null || stopped != null),
+        title: AsksAgain(
+          onAgain: asks.isEmpty
+              ? null
+              : () {
+                  for (final ask in asks) {
+                    unawaited(ask());
+                  }
+                },
+          lost: [_figuresMissed, _boardMissed, _quotesMissed].any((err) => err?.away ?? false),
+          child: BarTitle(
+            title: const OneLine('Today'),
+            note: stopped ?? (behind == null ? null : '$behind: figures of ${clockTime(report!.nowMs)}'),
+            briefer: switch (stopped ?? behind) {
+              final why? => brieferOf(why),
+              null => const [],
+            },
+            noteKey: ValueKey(stopped != null ? 'today-stopped' : 'today-away'),
+          ),
         ),
         actions: [
           if (stopped != null)
@@ -355,19 +384,27 @@ class _TodayScreenState extends State<TodayScreen> {
   /// narrowest phones, so that the cards under it never move for it.
   Widget _asOf(BuildContext context, TodayReport report) {
     final theme = Theme.of(context);
-    final at = _time(report.nowMs);
+    final style = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final at = 'As of ${clockTime(report.nowMs)}.';
+    final says = [
+      if (_stopped != null)
+        '$at Type a PIN to read on.'
+      else if (_behind case final why?)
+        for (final words in [why, ...brieferOf(why)]) '$at $words.'
+      else
+        '$at It reads again by itself.',
+      at,
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-      child: Text(
-        _stopped != null
-            ? 'As of $at. Type a PIN to read on.'
-            : _away
-            ? 'As of $at. The hub is not answering.'
-            : 'As of $at. It reads again by itself.',
-        key: const ValueKey('today-asof'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      child: LayoutBuilder(
+        builder: (context, box) => Text(
+          firstThatFits(context, says, style, box.maxWidth),
+          key: const ValueKey('today-asof'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
       ),
     );
   }
@@ -382,13 +419,12 @@ class _TodayScreenState extends State<TodayScreen> {
   Widget _sales(BuildContext context, TodayReport report) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final colors = PosColors.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final day = report.day, before = report.before;
     final then = lastWeekday(before.first);
     final pace = paceWords(report.paceNow, report.paceBefore, before.first);
     final paceColor = switch (pace.up) {
-      true => theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText,
+      true => goodInk(context),
       false => scheme.error,
       null => scheme.onSurfaceVariant,
     };
@@ -427,8 +463,8 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
           ],
         ),
-        Text(
-          'Dishes rung in by ${_time(report.nowMs)}, before comps and tax: ${dollars(report.paceNow)} today, '
+        UnbrokenText(
+          'Dishes rung in by ${clockTime(report.nowMs)}, before comps and tax: ${dollars(report.paceNow)} today, '
           '${dollars(report.paceBefore)} then.',
           key: const ValueKey('today-pace-figures'),
           style: small,
@@ -466,7 +502,6 @@ class _TodayScreenState extends State<TodayScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final local = MaterialLocalizations.of(context);
     final checks = report.openChecks;
     final shown = _allOpen ? checks : checks.take(_listed).toList();
     final unsent = report.day.unsent, unpaid = report.day.unpaid.length, over = report.day.paidOver.length;
@@ -494,22 +529,25 @@ class _TodayScreenState extends State<TodayScreen> {
             check.where,
             dollars(check.due),
             underWide: true,
-            under: [
-              if (check.day.isNotEmpty)
-                'from ${local.formatShortMonthDay(DateTime.tryParse(check.day) ?? report.day.day)}',
-              if (check.server.isNotEmpty) check.server,
-              if (check.openedMs != null) 'open ${sinceWords(report.nowMs, check.openedMs!)}',
-              if (check.unsent > 0) '${check.unsent} not sent',
-            ].join(' · '),
+            under: capital(
+              [
+                if (check.day.isNotEmpty) 'from ${monthDay(DateTime.tryParse(check.day) ?? report.day.day)}',
+                if (check.server.isNotEmpty) check.server,
+                if (check.openedMs != null) 'open ${sinceWords(report.nowMs, check.openedMs!)}',
+                if (check.unsent > 0) '${check.unsent} not sent',
+              ].join(' · '),
+            ),
           ),
         ),
       if (checks.length > _listed)
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: const ValueKey('today-open-all'),
-            onPressed: () => setState(() => _allOpen = !_allOpen),
-            child: Text(_allOpen ? 'Show the oldest $_listed' : 'Show all ${checks.length}'),
+          child: Turns(
+            child: TextButton(
+              key: const ValueKey('today-open-all'),
+              onPressed: () => setState(() => _allOpen = !_allOpen),
+              child: Text(_allOpen ? 'Show the oldest $_listed' : 'Show all ${checks.length}'),
+            ),
           ),
         ),
       if (unpaid > 0)
@@ -654,7 +692,7 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
       ReportLine(
         'Hours worked today',
-        workedWords(clock.workedMs),
+        hoursMinutes(clock.workedMs),
         under: '${clock.people} ${clock.people == 1 ? 'person' : 'people'}',
         key: const ValueKey('today-worked'),
       ),
@@ -674,6 +712,23 @@ class _TodayScreenState extends State<TodayScreen> {
     ]);
   }
 
+  /// The line of a card that has nothing to show yet: that it is being read ([reading]), or that [what] was not
+  /// given, and why where there is room for that. One line either way, so that no card moves for it.
+  Widget _noneYet(BuildContext context, String key, String reading, String what, ApiException? missed) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final says = missed == null ? reading : notRead(missed, what);
+    return LayoutBuilder(
+      builder: (context, box) => Text(
+        firstThatFits(context, [says, if (missed != null) '$what could not be read.'], small, box.maxWidth),
+        key: ValueKey(key),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: small,
+      ),
+    );
+  }
+
   Widget _soldOut(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -683,7 +738,7 @@ class _TodayScreenState extends State<TodayScreen> {
     return _card('86', [
       _title(context, 'Sold out', rows == null ? '' : '$out'),
       if (rows == null)
-        Text('Reading the board', style: small)
+        _noneYet(context, 'today-86-says', 'Reading the board', 'What is sold out', _boardMissed)
       else if (rows.isEmpty)
         Text('Nothing is sold out, and no dish has a number left.', key: const ValueKey('today-86-none'), style: small),
       for (final row in rows ?? const <BoardRow>[])
@@ -731,23 +786,24 @@ class _TodayScreenState extends State<TodayScreen> {
     final on = rush != null && rush.runsAt(now);
     return _card('kitchen', [
       _title(context, 'Kitchen', on ? '+${rush.minutes} min' : ''),
-      Text(
-        quotes == null
-            ? 'Reading the quote times'
-            : on
-            ? 'The rush is on: every new to-go quote is ${rush.minutes} minutes longer, until closing'
-                  '${rush.by.isEmpty ? '' : ' (${rush.by})'}.'
-            : 'No rush: new to-go orders get the usual quote.',
-        key: const ValueKey('today-rush'),
-        style: small,
-      ),
-      if (quotes != null)
+      if (quotes == null)
+        _noneYet(context, 'today-rush', 'Reading the quote times', 'The quote times', _quotesMissed)
+      else ...[
         Text(
-          'Quoted now: ${quotes.minutesFor('counter', at: now)} min at the counter, '
-          '${quotes.minutesFor('phone', at: now)} min by phone.',
+          on
+              ? 'The rush is on: every new to-go quote is ${rush.minutes} minutes longer, until closing'
+                    '${rush.by.isEmpty ? '' : ' (${rush.by})'}.'
+              : 'No rush: new to-go orders get the usual quote.',
+          key: const ValueKey('today-rush'),
+          style: small,
+        ),
+        UnbrokenText(
+          'Quoted now: ${lengthWords(quotes.minutesFor('counter', at: now))} at the counter, '
+          '${lengthWords(quotes.minutesFor('phone', at: now))} by phone.',
           key: const ValueKey('today-quotes'),
           style: small,
         ),
+      ],
       if (quotes != null && quotes.takesRush && _may('rush')) ...[
         const SizedBox(height: 4),
         Align(

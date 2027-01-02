@@ -9,19 +9,20 @@ The status icon tells you which card applies:
 
 | Icon | Meaning | Card |
 |------|---------|------|
-| Green cloud | Connected to the usual backend (the hub) | Everything works |
+| Green cloud | Connected to the usual hub | Everything works |
 | Cloud with an arrow, and a number that stays or a red mark | The hub answers and has not taken something rung in here | Something rung in here is not on the hub yet |
+| Green cloud with a red mark ("!") | The hub answers and does not give this screen its list of checks | This screen may be behind |
 | Green cloud with a red dot, for a manager alone | The hub answers, and its machine wants something done: an old backup, a full disk | The screens work, and the hub wants a look |
 | Amber cloud with arrows | Working through a backup (the standby hub or the cloud) | Both hubs are down |
 | Red cloud, and the top bar itself is red | Nothing answers; the screen is taking orders only | Hubs and internet down |
 | Red cloud, the top bar its usual colour | Nothing answers and this screen has no saved menu | Not connected |
 
-A number on the icon is how many taps are still waiting to be sent. They go the moment a backend answers;
+A number on the icon is how many taps are still waiting to be sent. They go as soon as the hub answers;
 do not retype them.
 
 ## Everything works
 
-- This screen is on its usual backend.
+- This screen is on its usual hub.
 - If the icon turns amber or red, tap it: the card then says what still works.
 
 ## The screens work, and the hub wants a look
@@ -44,6 +45,17 @@ The rows above the card say which.
 - Checks and the menu open as usual, and other tables can be rung in.
 - If it stays for more than ten minutes, call the manager on duty.
 
+## This screen may be behind
+
+The hub is there, and the list of checks this screen asks it for does not come. The row above the card says since
+when ("As read at 7:42 PM") and why. The other cards do not fit: nothing is down, and every table on the
+map looks as it did then.
+
+- What is rung in here goes to the hub and the kitchen as usual.
+- A table that looks free may have a check. Tap it all the same: the check that is there opens.
+- A new check from another screen may not show here yet. The mark goes by itself once the list comes again.
+- If it stays for more than ten minutes, call the manager on duty.
+
 ## Both hubs are down: working through a backup
 
 - Orders, checks and the menu work as usual through the backup.
@@ -52,9 +64,9 @@ The rows above the card say which.
 
 ## Hubs and internet down: taking orders only (ADR 6)
 
-- Take the order as usual: it is kept on this screen and sent the moment a backend answers.
-- Prices and tax are estimates from the saved menu; the real check comes when the backend is back.
-- Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the backend returns.
+- Take the order as usual: it is kept on this screen and sent the moment the hub answers.
+- Prices and tax are estimates from the saved menu; the real check comes when the hub is back.
+- Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the hub is back.
 - Cash only: write the amount on the check. No cards, no receipts.
 - Nothing is shared between screens: keep each table on the screen that took it. The floor map and the
   list show the checks this screen opened, marked "waiting to send".
@@ -65,7 +77,7 @@ or when it is back up."
 
 ## Not connected, and no menu saved on this screen
 
-- This screen has never read the menu, so it cannot take orders until a backend answers.
+- This screen has never read the menu, so it cannot take orders until the hub answers.
 - Use another screen, or check the addresses in Settings.
 
 ## This device's date or time looks wrong
@@ -82,11 +94,11 @@ cards above, and the card says this in their place:
 
 ## When it comes back
 
-- The queue drains by itself; the backend prices every line and prints every ticket that was due, each
+- The queue drains by itself; the hub prices every line and prints every ticket that was due, each
   headed LATE with the time the order was taken. Check with the kitchen before firing anything again.
 - When it comes back only the next day, checks that were closed the evening before print no tickets: that food
   was eaten (`voids.md`, "A check of an earlier day stays closed").
-- Checks taken offline show their real totals once the backend has priced them; the "estimated" mark goes.
+- Checks taken offline show their real totals once the hub has priced them; the "estimated" mark goes.
 - Everything taken offline is flagged in the order log, so it can be listed afterwards.
 - If the status card (the cloud icon) says "the hub did not take, kept here", nothing is lost: the hub is
   older than the app. Update the hub, then tap **Try again** on that row (`outbox.md`).
@@ -101,9 +113,12 @@ cards above, and the card says this in their place:
 
 ## "The hub took too long to answer"
 
-A bill, a ticket or a text that the hub had in hand when it stopped answering may have gone out all the
-same. The screen then says so ("The bill may still have printed: look before printing again") instead of
-"nothing printed". Look at the printer, or at the conversation, before pressing the button again.
+The hub had it, and its answer did not come back: slow Wi-Fi, mostly. It may be done all the same, and the
+screen says what to do:
+
+- **"Try again to be sure"**: press the button again. Whatever you save is saved once, however often you press.
+- **"Look before printing again"** (a bill, a ticket, a text): look at the printer, or at the conversation,
+  first. Pressed again, it may go out twice.
 
 ## Who to call
 

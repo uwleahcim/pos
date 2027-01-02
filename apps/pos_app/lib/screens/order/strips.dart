@@ -43,7 +43,7 @@ class _AllergyStrip extends StatelessWidget {
 }
 
 /// The day and time an order for later is for, and on a catering order what its event needs, in one line
-/// under the bar: "For Sat 21 Nov 12:00 · 30 guests · Delivery · 12 Main St". An order that is brought to
+/// under the bar: "For Sat, Nov 21, 12:00 PM · 30 guests · Delivery · 12 Main St". An order that is brought to
 /// the customer says so here too, for now or for later, with where it goes and the note for the driver:
 /// "Delivery · 12 Elm St, Winchester · Ring twice, side door" (docs/delivery.md). A tap changes them.
 class _WhenStrip extends StatelessWidget {
@@ -107,7 +107,7 @@ class _WhenStrip extends StatelessWidget {
                           constraints: BoxConstraints(minHeight: delivery ? linesTall(context, 2, style) : 0),
                           child: Align(
                             alignment: AlignmentDirectional.centerStart,
-                            child: Text(words, maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
+                            child: UnbrokenText(words, maxLines: 2, overflow: TextOverflow.ellipsis, style: style),
                           ),
                         ),
                       ),

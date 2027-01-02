@@ -138,14 +138,15 @@ def _word(
     rules: Callable[[], Mapping[str, Any]], tokens: Tokens, op: Op, owed: str, may: May
 ) -> tuple[dict[str, str] | None, dict[str, Any]]:
     """What stops this close, or else what the hub writes into it."""
+    said = f"${Decimal(owed):,} is still owed on this check."
     grant = grant_of(tokens, op, may)
     if grant is None:
-        message = f"${owed} is still owed on this check. Take the payment, or close it with a manager's PIN."
+        message = f"{said} Take the payment, or close it with a manager's PIN."
         return {"code": "needs_approval", "message": message}, {}
     listed = rules().get("unpaid_reasons", ())
     reason = next((each for each in listed if each.get("id") == op.data.get("reason")), None)
     if reason is None:
-        message = f"${owed} is still owed on this check. Pick a reason from the list to close it."
+        message = f"{said} Pick a reason from the list to close it."
         return {"code": "unknown_reason", "message": message}, {}
     return None, {
         "owed": owed,

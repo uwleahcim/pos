@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'bar_note.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'home_bar.dart';
+import 'sheet.dart';
 import 'theme.dart';
 
 /// The menu behind **More** on the home screen (docs/home-screen.md): who is signed in with **Sign out**
@@ -22,15 +24,10 @@ Future<VoidCallback?> showHomeMenu(
   Widget menu(BuildContext context) =>
       HomeMenu(name: name, role: role, device: device, entries: entries, onSignOut: onSignOut);
   if (compact(context)) {
-    return showModalBottomSheet<VoidCallback>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (context) => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.92),
-        child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: menu(context)),
-      ),
+    return showSheet<VoidCallback>(
+      context,
+      builder: (context) =>
+          SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: menu(context)),
     );
   }
   return showGeneralDialog<VoidCallback>(
@@ -99,8 +96,10 @@ class HomeMenu extends StatelessWidget {
   final List<HomeEntry> entries;
   final VoidCallback onSignOut;
 
-  /// The least a tile is wide before the menu gives each row one tile fewer, at ordinary type.
-  static const _tileWidth = 150.0;
+  /// The least a tile is wide before the menu gives each row one tile fewer, at ordinary type: the longest name
+  /// that has a line under it ("Closed checks") stands whole beside its icon. Two of them stand side by side on
+  /// a phone 360 wide.
+  static const _tileWidth = 159.0;
   static const _spacing = 8.0;
 
   @override
@@ -176,17 +175,16 @@ class HomeMenu extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
               child: Text(
                 section.label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.3,
-                ),
+                style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.3),
               ),
             ),
             LayoutBuilder(
               builder: (context, constraints) {
                 // As many across as the width takes; larger type takes fewer, so the words keep their room.
-                final across = (constraints.maxWidth / (_tileWidth * scale)).floor().clamp(1, 4);
+                final across = ((constraints.maxWidth + _spacing) / (_tileWidth * scale + _spacing)).floor().clamp(
+                  1,
+                  4,
+                );
                 final width = (constraints.maxWidth - _spacing * (across - 1)) / across;
                 return Wrap(
                   spacing: _spacing,
@@ -279,29 +277,40 @@ class _HomeTileState extends State<HomeTile> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  padding: const EdgeInsets.all(8),
                   child: Row(
                     children: [
-                      Badge(
-                        key: entry.count > 0 ? ValueKey('home-count:${entry.id}:${entry.level.name}') : null,
-                        isLabelVisible: entry.count > 0 || entry.attention,
-                        label: entry.count > 0 ? Text(entry.count > 99 ? '99+' : '${entry.count}') : null,
-                        smallSize: 10,
-                        backgroundColor: entry.count > 0 ? countFill : scheme.error,
-                        textColor: countInk,
-                        child: AnimatedContainer(
-                          duration: PosMotion.fastDuration,
-                          curve: PosMotion.fastSpatial,
-                          width: 38,
-                          height: 38,
-                          decoration: ShapeDecoration(
-                            color: tint,
-                            shape: MorphPolygonBorder(on ? ExpressiveShape.cookie8 : ExpressiveShape.squircle),
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          AnimatedContainer(
+                            duration: PosMotion.fastDuration,
+                            curve: PosMotion.fastSpatial,
+                            width: 38,
+                            height: 38,
+                            decoration: ShapeDecoration(
+                              color: tint,
+                              shape: MorphPolygonBorder(on ? ExpressiveShape.cookie8 : ExpressiveShape.squircle),
+                            ),
+                            child: Icon(entry.icon, size: 21, color: ink),
                           ),
-                          child: Icon(entry.icon, size: 21, color: ink),
-                        ),
+                          // A count is as wide as its figures, and ends where one figure does: a badge given its
+                          // icon as a child grows the other way, and "10" lay on the first letter of the name.
+                          if (entry.count > 0 || entry.attention)
+                            PositionedDirectional(
+                              top: entry.count > 0 ? -4 : 0,
+                              end: entry.count > 0 ? -4 : 0,
+                              child: Badge(
+                                key: entry.count > 0 ? ValueKey('home-count:${entry.id}:${entry.level.name}') : null,
+                                label: entry.count > 0 ? Text(entry.count > 99 ? '99+' : '${entry.count}') : null,
+                                smallSize: 10,
+                                backgroundColor: entry.count > 0 ? countFill : scheme.error,
+                                textColor: countInk,
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -318,14 +327,21 @@ class _HomeTileState extends State<HomeTile> {
                               ),
                             ),
                             if (note != null)
-                              Text(
-                                note,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: on ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-                                  height: 1.25,
-                                ),
+                              LayoutBuilder(
+                                builder: (context, box) {
+                                  final small = DefaultTextStyle.of(context).style.merge(
+                                    theme.textTheme.bodySmall?.copyWith(
+                                      color: on ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                                      height: 1.25,
+                                    ),
+                                  );
+                                  return Text(
+                                    firstThatFits(context, [note, ...entry.briefer], small, box.maxWidth),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: small,
+                                  );
+                                },
                               ),
                           ],
                         ),

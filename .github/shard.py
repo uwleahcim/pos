@@ -15,9 +15,19 @@ SLOWER = {
     "tests/contract/test_old_logs.py": 10,
     "tests/orders/test_a_year_of_history.py": 9,
     "tests/hub/test_copies.py": 5,
+    "test/every_box_test.dart": 96,
+    "test/every_look_test.dart": 25,
+    "test/boxes_open_test.dart": 22,
+    "test/opens_test.dart": 12,
+    "test/one_answer_lost_test.dart": 8,
+    "test/words_whole_test.dart": 7,
+    "test/location_search_test.dart": 6,
+    "test/location_opens_test.dart": 4,
+    "test/print_layouts_test.dart": 4,
 }
-"""How many times longer a file takes than one of its size does: a fifth of all the hub's tests, in three of 350
-files (December 2026: `pytest -n 4 --junitxml`)."""
+"""How many times longer a file takes than one of its size does. Three of the hub's 350 files have a fifth of all its
+tests' time, and nine of the app's 380 a seventh of the app's: most of those draw every screen of a list that stands
+in another file (December 2026: `pytest -n 4 --junitxml`, `flutter test --file-reporter json:FILE`)."""
 
 
 def main(mine: int, machines: int, folder: str, tests: str) -> None:

@@ -68,7 +68,8 @@ manager says otherwise in the editor.
   one of the three (`bad_word`) and a factor outside 0 to 10 (`bad_factor`). The editor's buttons offer
   four factors; the API takes any in that range.
 - `GET /menu/items/{code}` carries `words` on each group (`{"extra": "2", "side": "1", "light": "1"}`), so
-  the app shows the price on the option's button and estimates a line offline with the same rule
-  (`choiceCents` in `lib/menu.dart`). An app from before reads the price off the hub's answer and is right
-  on the check; only its button badge and its offline estimate show the option once.
+  the app shows the price on the option's button and works out a line itself with the same rule
+  (`choiceCents` in `lib/menu.dart`), and with the group's free picks as the hub counts them, in the order they
+  were picked (`picksCents`; `golden.json`, "picks"). An app from before reads the price off the hub's answer
+  and is right on the check; only its button badge and its offline estimate show the option once.
 - Tests: `backend/tests/menu/test_word_prices.py`, `apps/pos_app/test/word_prices_test.dart`.

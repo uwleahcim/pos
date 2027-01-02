@@ -21,7 +21,7 @@ mixin _PrintersFinding on _PrintersCore, _PrintersNames, _PrintersRows {
       if (!mounted || !_rows.contains(row)) return;
       setState(() {
         row.identifying = false;
-        _message = err.message;
+        _message = whyNot(err);
       });
     }
   }
@@ -70,12 +70,13 @@ mixin _PrintersFinding on _PrintersCore, _PrintersNames, _PrintersRows {
       });
       return null;
     } on ApiException catch (err) {
-      if (!mounted) return err.message;
+      final why = whyNot(err);
+      if (!mounted) return why;
       setState(() {
         _scanning = false;
-        _scanMessage = err.message;
+        _scanMessage = why;
       });
-      return err.message;
+      return why;
     }
   }
 

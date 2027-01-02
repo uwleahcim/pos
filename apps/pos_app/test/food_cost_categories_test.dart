@@ -405,14 +405,14 @@ void main() {
           for (final code in listedCodes)
             tester
                 .widget<Text>(
-                  find.descendant(of: key('food-cost-category-line:$code'), matching: find.byType(Text)).first,
+                  find.descendant(of: key('food-cost-category-line:$code'), matching: find.bySubtype<Text>()).first,
                 )
                 .data,
         ],
         ['Appetizers', "Chef's Specials", 'Drinks', 'Beer', 'Cocktails', 'Sake (off)', 'Catering'],
       );
       double left(String code) => tester
-          .getTopLeft(find.descendant(of: key('food-cost-category-line:$code'), matching: find.byType(Text)).first)
+          .getTopLeft(find.descendant(of: key('food-cost-category-line:$code'), matching: find.bySubtype<Text>()).first)
           .dx;
       expect(left('beer'), greaterThan(left('drinks')));
       expect(left('sake'), greaterThan(left('beer')));
@@ -506,7 +506,7 @@ void main() {
         ..refuseFoodCost = null
         ..foodCostDown = true;
       await save(tester);
-      expect(saveProblem(tester), 'No hub answered, so it is not saved.');
+      expect(saveProblem(tester), 'The hub is not answering: nothing was saved.');
       expect(find.byType(FoodCostCategoriesScreen), findsOneWidget);
       expect(holds(tester, 'drinks'), '22', reason: 'what was typed is still there');
       opened.t.hub.foodCostDown = false;
@@ -627,13 +627,13 @@ void main() {
     testWidgets('a hub that keeps the one number alone, and one from before that: it says so and opens nothing', (
       tester,
     ) async {
-      for (final kept in <Map<String, dynamic>?>[
-        {'aim_percent': 30},
-        null,
+      for (final (kept, what) in <(Map<String, dynamic>?, String)>[
+        ({'aim_percent': 30}, 'a food cost for each category'),
+        (null, 'the food cost to aim for'),
       ]) {
         await tester.pumpWidget(const SizedBox());
         final t = await pumpRow(tester, hub: (hub) => hub.foodCost = kept);
-        expect(rowSays(tester), 'The hub keeps no food cost for a category (an older hub: update it)');
+        expect(rowSays(tester), 'This hub is older than $what: update it (sudo hubctl update)');
         await openRow(tester);
         expect(find.byType(FoodCostCategoriesScreen), findsNothing);
         expect(t.hub.adminMenuAsks, 0);

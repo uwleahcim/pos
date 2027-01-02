@@ -39,12 +39,12 @@ mixin _SettingsSearch on _SettingsCore {
       if ((entry.row != 'terminal:face-status' || widget.api != null) &&
           (entry.row != 'terminal:this-screen' || widget.api != null) &&
           (entry.row != 'terminal:smoothness' || !widget.firstRun) &&
-          (entry.row != 'terminal:bill-printer' || (_billSettings?.printers.isNotEmpty ?? false)))
+          (entry.row != 'terminal:bill-printer' || _billRow))
         entry,
     if (widget.onOpenDisplay != null) ...displaySettings,
     if (widget.onOpenLocation != null)
       for (final entry in locationSettings)
-        if (entry.isRow && entry.row != 'time-clock-none') entry,
+        if (entry.isRow && !entry.standsIn) entry,
   ];
 
   Map<String, RowSeen> get _searchRows => {

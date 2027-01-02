@@ -43,7 +43,7 @@ class _AddressDialogState extends State<_AddressDialog> {
               decoration: const InputDecoration(
                 isDense: true,
                 labelText: 'An address nearby',
-                hintText: 'Number, street and town',
+                hintText: 'Number, street, town',
               ),
             ),
             const SizedBox(height: 10),

@@ -111,9 +111,10 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        scrollable: true,
         content: Text(
           counted
-              ? 'Does ${party.label} join the table? Its check then counts ${guestWords(together)}. '
+              ? 'Does ${party.label}, join the table? Its check then counts ${guestWords(together)}. '
                     'For a table of their own, tap a free one.'
               : 'Does ${party.name} join the table? For a table of their own, tap a free one.',
         ),
@@ -222,6 +223,7 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     final there = plan.checksAt(to.id);
     List<OrderOps> queue;
     var merged = false;
+    var joining = const <Line>[]; // the dishes that go onto the table's check
     if (there.isEmpty) {
       final go = await _bookedOk(plan, to, go: 'Seat ${tab.tabLabel} here');
       if (go != true || !mounted) return; // still seating: another table can be tapped
@@ -248,16 +250,17 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
       // both as they stand, with what this screen has yet to send: one check means every dish goes over
       Future<Order> read(String id) async => withLocalOps(await widget.api.order(id), widget.outbox.localOps(id));
       Order? moving, onto;
+      ApiException? failed;
       try {
         moving = await read(tab.orderId);
         onto = await read(there.first.orderId);
-      } on ApiException {
-        // nothing to read them from: the tab can still sit at that table as a check of its own
+      } on ApiException catch (err) {
+        failed = err; // the tab can still sit at that table as a check of its own
       }
       if (!mounted) return;
       final why = moving == null ? null : cannotMerge(moving);
-      final blocked = moving == null || onto == null
-          ? 'The hub cannot be reached right now, so the two checks cannot be put together.'
+      final blocked = failed != null
+          ? notDone(failed, 'the two checks cannot be put together')
           : !plan.moves
           ? 'This hub is older than putting two checks together. Update the hub for that.'
           : why == null
@@ -275,6 +278,7 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
       if (landing == null || !mounted) return; // still seating: another table can be tapped
       if (landing == Landing.merge && blocked == null && moving != null && onto != null) {
         merged = true;
+        joining = moving.activeLines;
         queue = mergeOps(from: moving, onto: onto, newId: widget.outbox.newId, by: staff);
       } else {
         // a check of its own at that table: the table is its server's, so this check is too
@@ -296,7 +300,7 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
       }
     }
     for (final (orderId, ops) in queue) {
-      await widget.outbox.addAll(orderId, ops);
+      await widget.outbox.addAll(orderId, ops, known: knownAlong(ops, joining));
     }
     if (!mounted) return;
     _endSeating();

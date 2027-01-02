@@ -12,8 +12,8 @@ import 'theme.dart';
 /// little.
 ///
 /// A key is as big as the room its pad gives it, and what is written on it goes by how high that is: the
-/// sign-in's keys are 62 high, the box's half that, because a keyboard has to fit over the box on a phone.
-/// The pad says where its keys are; what a key looks like is said here alone.
+/// sign-in's keys are 62 high, the box's 52, and 44 on a small phone. The pad says where its keys are; what a
+/// key looks like is said here alone.
 class PadKey extends StatelessWidget {
   const PadKey({super.key, required this.label, required this.onTap});
 

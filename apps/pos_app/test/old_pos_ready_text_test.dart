@@ -53,15 +53,15 @@ void main() {
   test('says what became of the text that names the order', () {
     String? words(String state, {String said = ''}) =>
         about([sent('t', ready(14), atMs: at(18, 12), state: state, said: said)])?.words;
-    expect(words('delivered'), 'Ready text delivered 18:12');
-    expect(words('sent'), 'Ready text sent 18:12');
-    expect(words('read'), 'Ready text read, sent 18:12');
+    expect(words('delivered'), 'Ready text delivered 6:12 PM');
+    expect(words('sent'), 'Ready text sent 6:12 PM');
+    expect(words('read'), 'Ready text read, sent 6:12 PM');
     expect(words('waiting'), 'Ready text is going out');
-    expect(words('failed'), 'Ready text failed 18:12');
-    expect(words('failed', said: 'a landline'), 'Ready text failed 18:12: a landline');
+    expect(words('failed'), 'Ready text failed 6:12 PM');
+    expect(words('failed', said: 'a landline'), 'Ready text failed 6:12 PM: a landline');
     expect(about([sent('t', ready(14), atMs: at(18, 12), state: 'failed')])!.failed, isTrue);
     final driver = 'Your China Sky order #: 14 is on its way for delivery now.';
-    expect(about([sent('t', driver, atMs: at(18, 12))])!.words, 'Ready text delivered 18:12');
+    expect(about([sent('t', driver, atMs: at(18, 12))])!.words, 'Ready text delivered 6:12 PM');
   });
 
   test('takes no other text for it', () {
@@ -84,10 +84,10 @@ void main() {
 
   test('the newest of several counts, the day goes on past midnight, and the hub\'s own text counts', () {
     final twice = [sent('t1', ready(14), atMs: at(18), state: 'failed'), sent('t2', ready(14), atMs: at(18, 20))];
-    expect(about(twice)!.words, 'Ready text delivered 18:20');
-    expect(about([sent('t', ready(14), atMs: at(0, 30, 17))])!.words, 'Ready text delivered 00:30');
+    expect(about(twice)!.words, 'Ready text delivered 6:20 PM');
+    expect(about([sent('t', ready(14), atMs: at(0, 30, 17))])!.words, 'Ready text delivered 12:30 AM');
     final own = sent('t', 'Order #14 at China Sky is ready.', atMs: at(18), kind: 'ready', orderId: 'o1');
-    expect(about([own])!.words, 'Ready text delivered 18:00');
+    expect(about([own])!.words, 'Ready text delivered 6:00 PM');
   });
 
   test('says nothing where it cannot know', () {
@@ -139,7 +139,7 @@ void main() {
           sent('t2', ready(1277291814), atMs: at(18, 40)), // a later text about another order does not hide it
         ]),
       );
-      expect(find.text('Ready text delivered 18:12'), findsOneWidget);
+      expect(find.text('Ready text delivered 6:12 PM'), findsOneWidget);
       await tester.tap(strip);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('text-thread-title')), findsOneWidget);
@@ -151,7 +151,7 @@ void main() {
         tester,
         hub: (hub) => hub.conversation(pat, [sent('t1', ready(14), atMs: at(18, 12), state: 'failed')]),
       );
-      final words = tester.widget<Text>(find.text('Ready text failed 18:12'));
+      final words = tester.widget<Text>(find.text('Ready text failed 6:12 PM'));
       expect(words.style!.color, Theme.of(tester.element(strip)).colorScheme.error);
       await stop(tester);
     });

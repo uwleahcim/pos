@@ -22,7 +22,7 @@ class BagQuestion {
   factory BagQuestion.fromJson(Map<String, dynamic> json) => BagQuestion(
     enabled: json['enabled'] != false,
     question: (json['question']?.toString() ?? '').trim().isEmpty ? standardWords : json['question'].toString(),
-    choices: [for (final c in json['choices'] as List? ?? const []) BagChoice.fromJson(c as Map<String, dynamic>)],
+    choices: [for (final c in json['choices'] as List) BagChoice.fromJson(c as Map<String, dynamic>)],
   );
 
   static const standardWords = 'What goes in the bag?';

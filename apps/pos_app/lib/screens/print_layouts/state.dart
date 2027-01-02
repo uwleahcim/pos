@@ -6,7 +6,7 @@ part of '../print_layouts_screen.dart';
 /// the sample is of, and the pages the hub last laid out. What one part keeps is in that part's file.
 abstract class _PrintLayoutsCore extends State<PrintLayoutsScreen> {
   PrintLayoutsSettings? _loaded;
-  String? _loadError;
+  Unread? _loadError;
   List<LayoutProfile> _profiles = [];
   List<LayoutLogo> _logos = [];
 

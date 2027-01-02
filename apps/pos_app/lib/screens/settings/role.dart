@@ -4,10 +4,13 @@ part of '../settings_screen.dart';
 /// screen, or a kitchen screen. The stations and the screens the hub names to pick from, and the one choice
 /// among the four.
 mixin _SettingsRole on _SettingsCore {
+  /// A device that is being set up has no hub to ask yet.
+  static const _later = 'Come back here once this device has its hub.';
+
   StationList? _stations; // the location's stations, to pick a kitchen screen's from; null until the hub says
-  bool _noStations = false; // the hub did not say
+  Unread? _noStations; // the hub did not say, and why
   List<String>? _screens; // the screens the hub hears from, to pick that one from; null until the hub says
-  bool _noScreens = false; // the hub did not say
+  Unread? _noScreens; // the hub did not say, and why
 
   Future<void> _askStations() async {
     final api = widget.api;
@@ -15,8 +18,8 @@ mixin _SettingsRole on _SettingsCore {
     try {
       final stations = await api.printStations();
       if (mounted) setState(() => _stations = stations);
-    } on ApiException {
-      if (mounted) setState(() => _noStations = true);
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _noStations = unread(err, 'The stations'));
     }
   }
 
@@ -26,8 +29,8 @@ mixin _SettingsRole on _SettingsCore {
     try {
       final screens = await api.devicesSeen();
       if (mounted) setState(() => _screens = screens);
-    } on ApiException {
-      if (mounted) setState(() => _noScreens = true);
+    } on ApiException catch (err) {
+      if (mounted) setState(() => _noScreens = unread(err, 'The screens'));
     }
   }
 
@@ -104,17 +107,11 @@ mixin _SettingsRole on _SettingsCore {
   Widget _opensOnRow(ThemeData theme, ColorScheme scheme) {
     return Padding(
       key: const ValueKey('terminal:opens-on'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 16, ExpressiveCardGroup.side, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.start_rounded, color: scheme.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text('This screen opens on', style: theme.textTheme.titleMedium)),
-            ],
-          ),
+          const SettingName(icon: Icons.start_rounded, name: 'This screen opens on'),
           const SizedBox(height: 6),
           Text(
             _opensOn == Settings.listOfChecks
@@ -147,12 +144,12 @@ mixin _SettingsRole on _SettingsCore {
   /// Unified M3 Expressive standby mode selector: makes mutually exclusive signed-out roles obvious.
   Widget _standbyRow(ThemeData theme, ColorScheme scheme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+      padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 16, ExpressiveCardGroup.side, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('While nobody is signed in', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
+          const SettingName(icon: Icons.person_off_outlined, name: 'While nobody is signed in'),
+          const SizedBox(height: 6),
           Text(
             'A terminal plays one standby role at a time: sign-in pad, pickup shelf board, guest display, '
             'or kitchen station.',
@@ -183,9 +180,9 @@ mixin _SettingsRole on _SettingsCore {
       key: const ValueKey('terminal:pickup-board'),
       child: SwitchListTile(
         key: const ValueKey('pickup-board-switch'),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 12, 10),
-        secondary: Icon(Icons.view_module_outlined, color: scheme.primary),
-        title: Text('Pickup board', style: theme.textTheme.titleMedium),
+        contentPadding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 8, ExpressiveCardGroup.side, 10),
+        secondary: const Icon(Icons.view_module_outlined),
+        title: const Text('Pickup board'),
         subtitle: Text(
           _pickupBoard
               ? 'While nobody is signed in, this screen lists the to-go orders being made and the ones '
@@ -213,36 +210,32 @@ mixin _SettingsRole on _SettingsCore {
   Widget _guestDisplayRow(ThemeData theme, ColorScheme scheme) {
     return Padding(
       key: const ValueKey('terminal:guest-display'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 16, ExpressiveCardGroup.side, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.tv_outlined, color: scheme.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text('Guest display', style: theme.textTheme.titleMedium)),
-            ],
-          ),
+          const SettingName(icon: Icons.tv_outlined, name: 'Guest display'),
           const SizedBox(height: 6),
-          Text(
-            _guestOf.isNotEmpty
-                ? 'While nobody is signed in, this screen faces the guest: it shows the order open on '
-                      '$_guestOf as it is rung up, dish by dish, with the total. Staff, in its corner, '
-                      'brings up the sign-in pad.'
-                : _linkable.isNotEmpty
-                ? 'For a screen turned to the guest at a register: while nobody is signed in it shows '
-                      'the order being rung up on the screen it is linked to, dish by dish, with the '
-                      'total. Pick that screen.'
-                : _screens != null
-                ? 'For a screen turned to the guest at a register. No other screen is up right now: '
-                      'start the app on the register\'s screen, then come back here.'
-                : _noScreens || widget.api == null
-                ? 'For a screen turned to the guest at a register. The screens could not be read from '
-                      'the hub: come back here once it answers.'
-                : 'For a screen turned to the guest at a register. Asking the hub for the screens…',
-            key: const ValueKey('guest-display-line'),
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          AsksAgain(
+            onAgain: _screens == null && _noScreens != null ? _askScreens : null,
+            lost: _noScreens?.lost ?? false,
+            child: Text(
+              _guestOf.isNotEmpty
+                  ? 'While nobody is signed in, this screen faces the guest: it shows the order open on '
+                        '$_guestOf as it is rung up, dish by dish, with the total. Staff, in its corner, '
+                        'brings up the sign-in pad.'
+                  : _linkable.isNotEmpty
+                  ? 'For a screen turned to the guest at a register: while nobody is signed in it shows '
+                        'the order being rung up on the screen it is linked to, dish by dish, with the '
+                        'total. Pick that screen.'
+                  : _screens != null
+                  ? 'For a screen turned to the guest at a register. No other screen is up right now: '
+                        'start the app on the register\'s screen, then come back here.'
+                  : 'For a screen turned to the guest at a register. '
+                        '${_noScreens?.words ?? (widget.api == null ? _later : _until('The screens', asked: 'Asking the hub for the screens…'))}',
+              key: const ValueKey('guest-display-line'),
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ),
           if (_linkable.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -253,7 +246,7 @@ mixin _SettingsRole on _SettingsCore {
                 for (final screen in _linkable)
                   ChoiceChip(
                     key: ValueKey('guest-display-of:$screen'),
-                    label: Text(screen),
+                    label: OnAChip(screen),
                     selected: _guestOf.toLowerCase() == screen.toLowerCase(),
                     // (tapped again, it is a guest display no longer; and it is one thing only:
                     // no pickup board, no kitchen screen)
@@ -278,40 +271,36 @@ mixin _SettingsRole on _SettingsCore {
   Widget _kitchenScreenRow(ThemeData theme, ColorScheme scheme) {
     return Padding(
       key: const ValueKey('terminal:kitchen-screen'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      padding: const EdgeInsets.fromLTRB(ExpressiveCardGroup.side, 16, ExpressiveCardGroup.side, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.soup_kitchen_outlined, color: scheme.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text('Kitchen screen', style: theme.textTheme.titleMedium)),
-            ],
-          ),
+          const SettingName(icon: Icons.soup_kitchen_outlined, name: 'Kitchen screen'),
           const SizedBox(height: 6),
-          Text(
-            _pass
-                ? 'While nobody is signed in, this screen is the pass: it lists every dish of each '
-                      'ticket with what each station has made, and a tap says a dish went out. It '
-                      'watches ${_kitchen.isEmpty ? 'every station' : _kitchenNames}. Staff, in its '
-                      'corner, brings up the sign-in pad.'
-                : _kitchen.isNotEmpty
-                ? 'While nobody is signed in, this screen lists what $_kitchenNames '
-                      '${_kitchen.length == 1 ? 'has' : 'have'} to make, and a tap marks a dish made. '
-                      'Staff, in its corner, brings up the sign-in pad.'
-                : _offered.isNotEmpty
-                ? 'For a screen at a station in the kitchen: while nobody is signed in it lists what '
-                      'the station has to make, and a tap marks a dish made. Pick the station it '
-                      'stands at.'
-                : _stations != null
-                ? 'For a screen at a station in the kitchen. The menu names no station yet.'
-                : _noStations || widget.api == null
-                ? 'For a screen at a station in the kitchen. The stations could not be read from '
-                      'the hub: come back here once it answers.'
-                : 'For a screen at a station in the kitchen. Asking the hub for the stations…',
-            key: const ValueKey('kitchen-screen-line'),
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          AsksAgain(
+            onAgain: _stations == null && _noStations != null ? _askStations : null,
+            lost: _noStations?.lost ?? false,
+            child: Text(
+              _pass
+                  ? 'While nobody is signed in, this screen is the pass: it lists every dish of each '
+                        'ticket with what each station has made, and a tap says a dish went out. It '
+                        'watches ${_kitchen.isEmpty ? 'every station' : _kitchenNames}. Staff, in its '
+                        'corner, brings up the sign-in pad.'
+                  : _kitchen.isNotEmpty
+                  ? 'While nobody is signed in, this screen lists what $_kitchenNames '
+                        '${_kitchen.length == 1 ? 'has' : 'have'} to make, and a tap marks a dish made. '
+                        'Staff, in its corner, brings up the sign-in pad.'
+                  : _offered.isNotEmpty
+                  ? 'For a screen at a station in the kitchen: while nobody is signed in it lists what '
+                        'the station has to make, and a tap marks a dish made. Pick the station it '
+                        'stands at.'
+                  : _stations != null
+                  ? 'For a screen at a station in the kitchen. The menu names no station yet.'
+                  : 'For a screen at a station in the kitchen. '
+                        '${_noStations?.words ?? (widget.api == null ? _later : _until('The stations', asked: 'Asking the hub for the stations…'))}',
+              key: const ValueKey('kitchen-screen-line'),
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ),
           if (_offered.isNotEmpty) ...[
             const SizedBox(height: 12),

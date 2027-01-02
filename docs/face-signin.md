@@ -14,7 +14,8 @@ reader does the same where faces are not wanted (**Hands-free** and **Tags** bel
   refused with "turn the head a little"). A view that already matches someone else enrolled is refused
   with that person's name, so the manager's own face cannot slip in under another name. **Enroll again**
   starts fresh; the bin forgets the person's face (they sign in by PIN until enrolled again). Enrolling
-  takes a screen with a camera: a Mac, an iPad, an iPhone or the Galaxy tablet.
+  takes a screen with a camera: a Mac, an iPad, an iPhone or the Galaxy tablet. On a phone the camera's picture gives
+  way to the words, and nothing in the box moves as they change (`how-much-fits.md`, "Above a phone's keyboard").
 - **The switch.** The same card turns face sign-in on or off for every terminal of the location. It starts
   off: the location decides after its own legal review and with each person's signed consent
   (Massachusetts has no biometric law; Illinois, Texas and Washington do, among others, which matters for a
@@ -26,7 +27,7 @@ reader does the same where faces are not wanted (**Hands-free** and **Tags** bel
   a face is in view the next frame leaves as soon as the hub answers the last one: a strong match signs in
   on that one frame, a weaker one on the next frame that agrees ("Hold still…"), then the screen says
   "Hi Amy" and the orders open, with her own text size and contrast as after a PIN. A face the hub does not
-  know shows "Not recognised: tap your PIN" after three frames; a bystander facing the camera slows the
+  know shows "Not recognized: tap your PIN" after three frames; a bystander facing the camera slows the
   frames to two a second, then one every two seconds. With nobody in view a frame goes twice a second, then
   every two seconds once a dozen in a row were empty (every second on a Mac, whose camera cannot report a
   change), so twenty idle terminals do not keep the hub busy. The pad works the whole time.

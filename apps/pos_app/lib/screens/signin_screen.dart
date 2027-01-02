@@ -20,7 +20,9 @@ import 'face_guide.dart';
 import 'one_of_each.dart';
 import 'pad_key.dart';
 import 'pad_keys.dart';
+import 'second_touch.dart' show Turns;
 import 'text_arrows.dart';
+import 'theme.dart' show goodInk;
 import 'time_clock_card.dart';
 
 /// PIN pad with the camera preview beside it. While the location signs staff in by face, the preview looks
@@ -179,7 +181,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
   /// The guide's colour: how the face sign-in stands.
   Color _guideColor(ColorScheme scheme) => switch (_faces.state) {
     FaceState.holding => scheme.primary,
-    FaceState.signedIn => scheme.tertiary,
+    FaceState.signedIn => goodInk(context),
     FaceState.unknown => _faces.unknownInARow >= 3 ? scheme.error : scheme.outline,
     _ => scheme.outline,
   };
@@ -252,16 +254,16 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
     if (off) unawaited(_readClock());
   }
 
-  /// The card is done with: the pad signs in again. With [staff], the person asked to go on to the orders,
+  /// The card is done with: the pad signs in again. With [signedIn], the person asked to go on to the orders,
   /// and the hub's answer to their PIN at the clock is their sign-in.
-  void _leaveClock(Map<String, dynamic>? staff) {
+  void _leaveClock(SignedIn? signedIn) {
     setState(() {
       _atClock = null;
       _clocking = false;
       _message = null;
       _pin = '';
     });
-    if (staff != null) widget.session.applySignIn(staff);
+    if (signedIn != null) widget.session.applySignIn(signedIn);
   }
 
   void _toggleClock() => setState(() {
@@ -382,20 +384,24 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
           // The way to the time clock and back, where the location uses it. A phone keeps only the icon.
           if (clockOn && compact(context))
             // (no tooltip: over a locked screen the pad has no overlay for one to open in)
-            IconButton(
-              key: const ValueKey('time-clock'),
-              icon: Icon(
-                _clocking ? Icons.dialpad : Icons.punch_clock_outlined,
-                semanticLabel: _clocking ? 'Back to sign in' : 'Time clock',
+            Turns(
+              child: IconButton(
+                key: const ValueKey('time-clock'),
+                icon: Icon(
+                  _clocking ? Icons.dialpad : Icons.punch_clock_outlined,
+                  semanticLabel: _clocking ? 'Back to sign in' : 'Time clock',
+                ),
+                onPressed: _busy ? null : _toggleClock,
               ),
-              onPressed: _busy ? null : _toggleClock,
             )
           else if (clockOn)
-            TextButton.icon(
-              key: const ValueKey('time-clock'),
-              icon: Icon(_clocking ? Icons.dialpad : Icons.punch_clock_outlined),
-              label: Text(_clocking ? 'Back to sign in' : 'Time clock'),
-              onPressed: _busy ? null : _toggleClock,
+            Turns(
+              child: TextButton.icon(
+                key: const ValueKey('time-clock'),
+                icon: Icon(_clocking ? Icons.dialpad : Icons.punch_clock_outlined),
+                label: Text(_clocking ? 'Back to sign in' : 'Time clock'),
+                onPressed: _busy ? null : _toggleClock,
+              ),
             ),
           // On the shelf's screen, a station's or the one facing the guest: back to the pickup board, the
           // kitchen screen or the guest display (it comes back by itself too, left alone).
@@ -516,7 +522,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                       _faces.state == FaceState.signedIn ? Icons.check_circle : Icons.face_outlined,
                                       size: 16,
                                       color: _faces.state == FaceState.signedIn
-                                          ? scheme.tertiary
+                                          ? goodInk(context)
                                           : scheme.onSurfaceVariant,
                                     ),
                                     const SizedBox(width: 6),

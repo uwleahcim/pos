@@ -92,7 +92,55 @@ Map<String, dynamic> menus({bool lunch = false, bool wine = false}) {
   };
 }
 
-Future<void> mount(WidgetTester tester, Map<String, dynamic> Function() served, {List<ChosenLine>? chosen}) async {
+/// Two menus of thirty categories each, more than a phone shows, with a dish of two sizes in each category.
+Map<String, dynamic> longMenus() => {
+  'revision': 0,
+  'menus': [
+    for (final (code, name) in [('dinner', 'Food'), ('drinks', 'Drinks')])
+      {
+        'menu': code,
+        'name': name,
+        'priority': code == 'dinner' ? 0 : -10,
+        'sections': [
+          for (var c = 0; c < 30; c++)
+            {
+              ...(fixture('menu')['menus'] as List)[0]['sections'][0] as Map<String, dynamic>,
+              'section_id': '$code/c$c',
+              'name': '$name $c',
+              'second_name': '',
+              'entries': [
+                {
+                  ...(fixture('menu')['menus'] as List)[0]['sections'][0]['entries'][0] as Map<String, dynamic>,
+                  'entry_id': '$code:$c',
+                  'number': null,
+                  'item': '$code-$c',
+                  'name': '$name dish $c',
+                  'second_name': '',
+                  'variants': [
+                    {'variant_id': '$code-$c:pint', 'name': 'Pint', 'price': '4.50', 'status': 'available'},
+                    {'variant_id': '$code-$c:quart', 'name': 'Quart', 'price': '8.50', 'status': 'available'},
+                  ],
+                },
+              ],
+            },
+        ],
+      },
+  ],
+};
+
+/// Where the categories stand.
+ScrollPosition categories(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(of: find.byKey(const ValueKey('categories-0')), matching: find.byType(Scrollable)),
+    )
+    .position;
+
+Future<void> mount(
+  WidgetTester tester,
+  Map<String, dynamic> Function() served, {
+  List<ChosenLine>? chosen,
+  Size size = const Size(400, 800), // a phone: the tabs share the search's row, no row of their own
+}) async {
   final api = PosApi(
     Settings(device: 't1', endpoints: ['http://hub:8000']),
     client: MockClient((request) async {
@@ -110,8 +158,7 @@ Future<void> mount(WidgetTester tester, Map<String, dynamic> Function() served, 
     }),
   );
   tester.view
-    ..physicalSize =
-        const Size(400, 800) // a phone: the tabs share the search's row, no row of their own
+    ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -234,6 +281,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('e:dinner:D2:SODA')), findsOneWidget); // once, under its first menu
     expect(find.byKey(const ValueKey('e:drinks:D2:SODA')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a search that finds nothing says so in the middle of the room under its field', (tester) async {
+    await mount(tester, longMenus);
+    await tester.enterText(find.byType(TextField), 'zzzz');
+    await tester.pumpAndSettle();
+    final said = tester.getRect(find.text('No dish on the menu is called that.'));
+    final field = tester.getRect(find.byType(TextField));
+    expect(said.center.dx, 200);
+    expect(said.center.dy, closeTo((field.bottom + 800) / 2, 40), reason: 'its sign stands over the words');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a search cleared while the tray of a dish is on its way leaves the categories where they were', (
+    tester,
+  ) async {
+    await mount(tester, longMenus);
+    categories(tester).jumpTo(400);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'dish 7');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Food dish 7'));
+    await tester.pump();
+    await tester.pump(MenuPanel.transition ~/ 2);
+    expect(find.text('Quart'), findsWidgets, reason: 'the dish asks its size, in a tray that comes up');
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(categories(tester).pixels, 400);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('another menu picked during a search stands at its top from its first frame', (tester) async {
+    // (a window wide enough for the menus beside the words typed; on a phone the search has the line to itself,
+    // menu_top_row_test.dart)
+    await mount(tester, longMenus, size: const Size(700, 300));
+    categories(tester).jumpTo(400);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'dish 7');
+    await tester.pumpAndSettle();
+    await tester.tap(tab('Drinks'));
+    await tester.pump();
+    expect(find.text('Drinks 0'), findsOneWidget);
+    expect(categories(tester).pixels, 0);
+    await tester.pumpAndSettle();
+    expect(categories(tester).pixels, 0);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -116,7 +116,8 @@ void main() {
 
     testWidgets('a key the hub does not know is said under the line, with the way out', (tester) async {
       final t = await terminal(tester);
-      await t.settings.saveScreenKey(key: 'key-gone', screenId: 'gone', name: 't1', by: 'Mike');
+      final kept = DateTime(2020, 11, 3).millisecondsSinceEpoch;
+      await t.settings.saveScreenKey(key: 'key-gone', screenId: 'gone', name: 't1', by: 'Mike', atMs: kept);
       tester.view.physicalSize = wholeSettings;
       await tester.pumpWidget(
         MaterialApp(
@@ -125,7 +126,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await bringUpSetting(tester, 'terminal:this-screen');
-      expect(textOf(tester, 'screen-line'), contains('does not know this key: enroll again'));
+      expect(
+        textOf(tester, 'screen-line'),
+        startsWith('Enrolled as t1 by Mike on Nov 3, 2020. The hub does not know this key: enroll again.'),
+      );
     });
 
     testWidgets('on a device with a keychain the line says the key is there, for this device alone', (tester) async {
@@ -275,6 +279,25 @@ void main() {
       expect(find.text('mac1 is turned away from its next call on'), findsOneWidget);
     });
 
+    // The key was gone and stood in the list all the same, with its button beside it, until the page was opened anew.
+    testWidgets('a key that was taken back is off the list though the list was lost on its way', (tester) async {
+      final told = <EnrolledScreens>[];
+      final t = await pumpScreens(
+        tester,
+        hub: (hub) => hub.screensKept = [Hub.onScreens('s1', 'ipad1'), Hub.onScreens('s2', 'mac1')],
+        myKey: 'key-s1',
+        told: told,
+      );
+      await tester.tap(find.byKey(const ValueKey('revoke:s2')));
+      await tester.pumpAndSettle();
+      t.hub.cut.add('/screens');
+      await tester.tap(find.byKey(const ValueKey('revoke-yes')));
+      await tester.pumpAndSettle();
+      expect(t.hub.cut, isEmpty);
+      expect(find.byKey(const ValueKey('revoke:s2')), findsNothing);
+      expect(told.last.live.map((s) => s.screenId), ['s1']);
+    });
+
     testWidgets('the rule is turned on from an enrolled screen, and not from one that is not', (tester) async {
       final t = await pumpScreens(tester, hub: (hub) => hub.screensKept = [Hub.onScreens('s1', 'ipad1')]);
       final off = tester.widget<SwitchListTile>(find.byKey(const ValueKey('screens-rule')));
@@ -318,7 +341,11 @@ void main() {
       await bringUpSetting(tester, 'terminal:encrypted');
       await tester.pumpAndSettle();
       expect(textOf(tester, 'tls-line'), contains('reaches the hub over https (port 8443)'));
-      expect(textOf(tester, 'tls-line'), contains('3A:CC:7E:DD:29:E2:67:ED'));
+      // (a line may end after each of its colons, where it is wider than the line: nowhere else)
+      expect(
+        textOf(tester, 'tls-line').split('\u200B').join(),
+        contains('alone: 3A:CC:7E:DD:29:E2:67:ED… On the hub,'),
+      );
       await t.api.health();
       expect(t.hub.overHttps, contains('/health'));
     });

@@ -7,6 +7,7 @@ typedef TableIsTaken = Future<void> Function(String theirs);
 /// check; and the steps of a to-go order that the list offers on its row.
 mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking {
   bool _ordering = false; // a new to-go order is open with nothing on it yet: a call brings up no second one
+  bool _allergensAsked = false; // the menu's allergens were asked for, before the first check opened
 
   /// Sees to one tap that opens a check ([does]), and to no other until its check is on the screen or
   /// nothing came of it (docs/one-tap-one-check.md). A check on its way up asks the hub a few things
@@ -216,6 +217,19 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     }
   }
 
+  /// The allergens the menu names, read before the first check of the day opens and held from then on: a check
+  /// has its Allergy button from its first frame. The check itself asks for them again, for the next one. Asked
+  /// once here: a hub that names none, or is older than allergies, has none to wait for.
+  Future<void> _allergensNow() async {
+    if (_allergensAsked || widget.api.allergensHeld != null) return;
+    _allergensAsked = true;
+    try {
+      await widget.api.allergens();
+    } on ApiException {
+      // no hub answers and none was saved: the check opens without its button
+    }
+  }
+
   /// Shows a check. With [opening] it is a new to-go order or bar tab that nothing is written of yet: the
   /// fields it opens with once something is put on it ([OrderScreen.opening]), quoted by [quotes];
   /// [onStarted] says when that happened. A new check whose table turns out to have one gives way to that
@@ -228,8 +242,9 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     TableIsTaken? taken,
   }) async {
     // How the location takes a table's order (its courses, and whether it has seats), asked together: a
-    // manager's change reaches every terminal on the next order it opens.
-    final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;
+    // manager's change reaches every terminal on the next order it opens. And the allergens, for the bar over
+    // the menu, which offers "Allergy" in front of the seats.
+    final (coursing, seats, _) = await (_coursingNow(), _seatsNow(), _allergensNow()).wait;
     final quoted = await quotes; // asked before the two above: it has been on its way meanwhile
     if (!mounted) return;
     // The hub answered meanwhile that the table of this new check has one already, opened by another
@@ -240,8 +255,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
       opening = null;
       onStarted = null;
     }
-    // what the list already knows of the check, so its screen offers the seats and the courses, or neither,
-    // from its first moment: a to-go order and a bar tab have no seats and are not coursed
+    // what the list has of the check: its screen opens with it, and reads the rest
     final known = _orders.where((order) => order.orderId == orderId).firstOrNull;
     _tapSeenTo(); // the check is on the screen from here on: nothing behind it can be tapped
     final left = await Navigator.of(context).push<Object?>(
@@ -253,7 +267,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
           photos: widget.photos,
           orderId: orderId,
           coursing: coursing,
-          ofTable: known?.isCoursed,
+          known: known,
           seats: seats,
           session: widget.session,
           phone: widget.phone,

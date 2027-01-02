@@ -4,6 +4,7 @@
 library;
 
 import 'api.dart';
+import 'clock.dart';
 import 'order_fields.dart';
 import 'roster.dart';
 import 'takeout.dart';
@@ -31,7 +32,7 @@ Waiting waitingStage(Order order, DateTime now) {
 /// Whether a delivery that has not left can be handed to a driver: the kitchen has it, or it is packed.
 bool canLeave(Order order, DateTime now) => waitingStage(order, now) != Waiting.later;
 
-/// What a delivery that has not left says of itself: "READY", "cooking", "for tomorrow 12:00", "not sent
+/// What a delivery that has not left says of itself: "READY", "cooking", "for tomorrow 12:00 PM", "not sent
 /// yet".
 String waitingWords(Order order, DateTime now) => switch (waitingStage(order, now)) {
   Waiting.ready => 'READY',
@@ -125,10 +126,8 @@ Changed outFields(StaffMember driver, int at) =>
 /// The fields that take a delivery back from its driver: it is ready again, and nobody's.
 final backFields = Changed([Fields.stage('ready'), Fields.driver.off, Fields.driverId.off]);
 
-/// How long ago [ms] was at [now], for a bag that is out: "just now", "12 min", "1 h 05".
+/// How long ago [ms] was at [now], for a bag that is out: "just now", "12 min", "1 h 5 min".
 String outFor(int ms, DateTime now) {
   final minutes = now.difference(DateTime.fromMillisecondsSinceEpoch(ms)).inMinutes;
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return '$minutes min';
-  return '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
+  return minutes < 1 ? 'just now' : lengthWords(minutes);
 }

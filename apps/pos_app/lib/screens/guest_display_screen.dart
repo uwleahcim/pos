@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../guest_display.dart';
 import '../live.dart';
+import '../money.dart' show dollars;
+import '../why_not.dart';
 import 'expressive.dart';
 import 'moment.dart';
 import 'theme.dart';
@@ -69,7 +71,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
   String _thanked = ''; // what to call the guest who is being thanked; empty for nobody by name
   bool _known = true; // the hub hears from the linked screen
   bool _thanks = false; // a paid order was just left: thank you, for a moment
-  bool _away = false; // the last read got no answer
+  ApiException? _failed; // why the last read came to nothing
   bool _old = false; // the hub is older than guest displays
   bool _tapping = false; // the guest tapped a tip and the hub has not answered yet
   int _freshFrom = 0; // the dishes from this one on were rung since the read before: they are new to the guest
@@ -127,8 +129,9 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
     final GuestDisplay? view;
     try {
       view = await widget.api.guestDisplay(widget.of);
-    } on ApiException {
-      if (mounted) _lost();
+    } on ApiException catch (err) {
+      _poll.missed();
+      if (mounted) _lost(err);
       return;
     }
     if (!mounted) return;
@@ -138,11 +141,11 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
       // a hub from before guest displays: nothing to show a guest, and a word for the staff
       _watching = null;
       _forget();
-      if (!_old || _order != null || _away || _thanks || _guest != null) {
+      if (!_old || _order != null || _failed != null || _thanks || _guest != null) {
         _thanksOver?.cancel();
         setState(() {
           _old = true;
-          _away = false;
+          _failed = null;
           _order = null;
           _guest = null;
           _thanks = false;
@@ -150,7 +153,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
       }
       return;
     }
-    if (identical(view, _read) && !_away && !_old) return;
+    if (identical(view, _read) && _failed == null && !_old) return;
     _read = view;
     final before = _watching;
     _watching = view.showing;
@@ -197,7 +200,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
       _thanked = thanked;
       _name = name;
       _known = known;
-      _away = false;
+      _failed = null;
       _old = false;
     });
     if (grew) _toLastDish(jump: was == null || was.orderId != next.orderId);
@@ -228,10 +231,10 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
     if (mounted) setState(() => _tapping = false);
   }
 
-  /// No hub answered. The picture stays for a moment (a hub that restarts is back within seconds), then goes:
-  /// a guest is not shown an order that may have changed since.
-  void _lost() {
-    if (!_away) setState(() => _away = true);
+  /// The hub did not give the picture, for [err]. The one that is up stays for a moment (a hub that restarts is
+  /// back within seconds), then goes: a guest is not shown an order that may have changed since.
+  void _lost(ApiException err) {
+    if (!sameWhy(_failed, err)) setState(() => _failed = err);
     // a greeting by name goes with the order: whose order is open there now is no longer known
     if (_stale != null || (_order == null && !_thanks && _guest == null)) return;
     _stale = Timer(widget.staleAfter, () {
@@ -263,7 +266,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
   /// A word in the corner for the staff: what this screen is linked to, and what is wrong when something is.
   String get _note {
     if (_old) return 'The hub is older than guest displays: update the hub.';
-    if (_away) return 'The hub is not answering.';
+    if (_failed case final failed?) return because(failed);
     if (!_known) return 'Linked to ${widget.of}, which is not on.';
     return 'Linked to ${widget.of}';
   }
@@ -273,7 +276,7 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final order = _order;
-    final trouble = _old || _away || !_known;
+    final trouble = _old || _failed != null || !_known;
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -839,7 +842,7 @@ class _Sums extends StatelessWidget {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
               child: Rolling(
-                '\$$amount',
+                dollars(amount),
                 textKey: key,
                 style: large.copyWith(fontFeatures: PosTheme.tabular),
               ),

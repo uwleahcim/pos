@@ -126,7 +126,7 @@ A tap opens a guest:
   guest paid says how many of their visits they paid themselves (**paid 3 of 5**).
 - Where a bonus for coming back waits for them: "On no check for 88 days: 50 points wait for them, on the
   next check they pay." (`points.md`, "The bonus that waits").
-- **Favourite dishes**: the ten they ordered most in the year, with how many.
+- **Favorite dishes**: the ten they ordered most in the year, with how many.
 - **Latest visits**: the last ten, each with its day, whether it was to go, delivery or a table (the
   table by its name, "Table A7"), what it came to and its dishes. A table that another guest paid says **another guest paid** in place of the
   money. **A tap on a visit opens that check's history** (`check-history.md`). Under a visit at a table
@@ -170,7 +170,7 @@ table), and the hub notes whose check it is.
 
 - It counts once the check has a dish on it, on the day Sales counts the check. A check voided whole is no
   visit. **Put back** (the party goes back in the book or on the list) takes the visit away again.
-- **Favourite dishes**: every guest of a check is counted the dishes of that check. The POS does not know
+- **Favorite dishes**: every guest of a check is counted the dishes of that check. The POS does not know
   who at the table ate what.
 - "Orders in all" counts a table a guest was seated at as one more.
 
@@ -428,9 +428,9 @@ be written on the to-go form by whoever takes the call, as before.
   under the line that says how often they ordered, over the note (`customers.md`, "On the to-go form").
 - **On their order**, in the slim strip under the app bar, before the note, for whoever rings the dishes
   in (`customers.md`, "On the order").
-- **On their call while it still rings**, under the number and the phone company's name, on every screen
-  where somebody is signed in. So whoever picks up knows it is a VIP before saying hello. The sign-in pad
-  and a locked screen show the number alone, as before.
+- **On their call while it still rings**, as the last line of the strip, on every screen where somebody is
+  signed in. So whoever picks up knows it is a VIP before saying hello. The sign-in pad and a locked screen
+  show the number alone, as before.
 - **On their reservation**, in the book: small labels on the row, after the time and the table and before
   the note, and under the number when the reservation is opened (`reservations.md`, "Reading the book").
 - **On their line of the waitlist**, the same way: on the row before the note, and under the number when
@@ -686,7 +686,7 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   not among the favourites.
 - **What a guest spent** is what the checks they paid came to before tax, charges and tips, less comps
   and discounts: the net sales of Sales. A table that split its check is still one visit.
-- **Favourite dishes** are counted by how many were sold, under the name the menu gives the dish today. An
+- **Favorite dishes** are counted by how many were sold, under the name the menu gives the dish today. An
   off-menu dish is counted under the name that was typed for it.
 - "Orders in all" can be more than the visits even within the year: it counts every order the number
   placed, as the to-go form does, and so one that was opened and left empty as well.

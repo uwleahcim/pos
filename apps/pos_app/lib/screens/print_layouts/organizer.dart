@@ -188,91 +188,100 @@ mixin _PrintLayoutsOrganizer on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
                             onTap: () => _selectProfile(ov),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
-                              child: Row(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                                    size: 19,
-                                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                                        size: 19,
+                                        color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            _badgePill(
-                                              context,
-                                              '#${oi + 1}',
-                                              bg: scheme.surfaceContainerHighest,
-                                              fg: scheme.onSurfaceVariant,
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                _badgePill(
+                                                  context,
+                                                  '#${oi + 1}',
+                                                  bg: scheme.surfaceContainerHighest,
+                                                  fg: scheme.onSurfaceVariant,
+                                                ),
+                                                Text(
+                                                  ov.name,
+                                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: ov.enabled ? null : scheme.outline,
+                                                  ),
+                                                ),
+                                                if (!ov.enabled)
+                                                  _badgePill(
+                                                    context,
+                                                    'Off',
+                                                    bg: scheme.surfaceContainerHighest,
+                                                    fg: scheme.outline,
+                                                  )
+                                                else if (customized)
+                                                  _badgePill(
+                                                    context,
+                                                    'Customized',
+                                                    bg: scheme.tertiaryContainer,
+                                                    fg: scheme.onTertiaryContainer,
+                                                  )
+                                                else
+                                                  _badgePill(
+                                                    context,
+                                                    'Standard',
+                                                    bg: scheme.surfaceContainerHighest,
+                                                    fg: scheme.onSurfaceVariant,
+                                                  ),
+                                              ],
                                             ),
+                                            const SizedBox(height: 2),
                                             Text(
-                                              ov.name,
-                                              style: theme.textTheme.bodyMedium?.copyWith(
-                                                fontWeight: FontWeight.w600,
-                                                color: ov.enabled ? null : scheme.outline,
+                                              ov.match.describe(
+                                                docType: ov.docType,
+                                                isDefault: false,
+                                                stationNames: loaded.stationNames,
+                                              ),
+                                              style: theme.textTheme.bodySmall?.copyWith(
+                                                color: ov.enabled ? scheme.onSurfaceVariant : scheme.outline,
                                               ),
                                             ),
-                                            if (!ov.enabled)
-                                              _badgePill(
-                                                context,
-                                                'Off',
-                                                bg: scheme.surfaceContainerHighest,
-                                                fg: scheme.outline,
-                                              )
-                                            else if (customized)
-                                              _badgePill(
-                                                context,
-                                                'Customized',
-                                                bg: scheme.tertiaryContainer,
-                                                fg: scheme.onTertiaryContainer,
-                                              )
-                                            else
-                                              _badgePill(
-                                                context,
-                                                'Standard',
-                                                bg: scheme.surfaceContainerHighest,
-                                                fg: scheme.onSurfaceVariant,
-                                              ),
                                           ],
                                         ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          ov.match.describe(
-                                            docType: ov.docType,
-                                            isDefault: false,
-                                            stationNames: loaded.stationNames,
-                                          ),
-                                          style: theme.textTheme.bodySmall?.copyWith(
-                                            color: ov.enabled ? scheme.onSurfaceVariant : scheme.outline,
-                                          ),
+                                      ),
+                                      Switch(
+                                        key: selected
+                                            ? const ValueKey('profile-enabled')
+                                            : ValueKey('override-enabled:${ov.id}'),
+                                        value: ov.enabled,
+                                        onChanged: (on) =>
+                                            _updateProfileById(ov.id, (cur) => cur.copyWith(enabled: on)),
+                                      ),
+                                    ],
+                                  ),
+                                  // (under the row and not in it: beside the switch its words are cut on a small phone)
+                                  if (selected && canEditRules)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(27, 4, 0, 0),
+                                      child: Turns(
+                                        child: ActionChip(
+                                          key: const ValueKey('toggle-match-rules'),
+                                          visualDensity: VisualDensity.compact,
+                                          avatar: const Icon(Icons.tune_outlined, size: 15),
+                                          label: Text(_rulesExpanded ? 'Hide when used' : 'Edit when used'),
+                                          onPressed: () => setState(() => _rulesExpanded = !_rulesExpanded),
                                         ),
-                                        if (selected && canEditRules)
-                                          Padding(
-                                            padding: const EdgeInsets.only(top: 4),
-                                            child: ActionChip(
-                                              key: const ValueKey('toggle-match-rules'),
-                                              visualDensity: VisualDensity.compact,
-                                              avatar: const Icon(Icons.tune_outlined, size: 15),
-                                              label: Text(_rulesExpanded ? 'Hide matching rules' : 'Edit when used'),
-                                              onPressed: () => setState(() => _rulesExpanded = !_rulesExpanded),
-                                            ),
-                                          ),
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                  Switch(
-                                    key: selected
-                                        ? const ValueKey('profile-enabled')
-                                        : ValueKey('override-enabled:${ov.id}'),
-                                    value: ov.enabled,
-                                    onChanged: (on) => _updateProfileById(ov.id, (cur) => cur.copyWith(enabled: on)),
-                                  ),
                                 ],
                               ),
                             ),

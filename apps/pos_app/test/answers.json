@@ -13,6 +13,7 @@
   "DELETE /timeclock/shifts/{shift_id}": "ClockShift",
   "GET /admin/menu": "MenuRead",
   "GET /admin/menu/audit": "MenuAudit",
+  "GET /admin/menu/history": "MenuHistory",
   "GET /admin/menu/price-changes": "PriceChanges",
   "GET /admin/menu/prices-ahead": "PricesAhead",
   "GET /admin/staff": "StaffEnrollment",
@@ -12469,6 +12470,24 @@
    ],
    "type": "object"
   },
+  "MenuHistory": {
+   "properties": {
+    "older": {
+     "type": "boolean"
+    },
+    "saves": {
+     "items": {
+      "$ref": "#/components/schemas/MenuSave"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "saves",
+    "older"
+   ],
+   "type": "object"
+  },
   "MenuHit": {
    "properties": {
     "entry_id": {
@@ -12580,6 +12599,117 @@
    },
    "required": [
     "revision"
+   ],
+   "type": "object"
+  },
+  "MenuSave": {
+   "properties": {
+    "ahead": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_back_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_changed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_changed_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_early": {
+     "type": "boolean"
+    },
+    "ahead_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/MenuSaveLine"
+     },
+     "type": "array"
+    },
+    "more": {
+     "type": "integer"
+    },
+    "save": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "save",
+    "at",
+    "ahead",
+    "ahead_changed",
+    "ahead_changed_by",
+    "ahead_back_from",
+    "ahead_early",
+    "ahead_name",
+    "by",
+    "lines",
+    "more"
+   ],
+   "type": "object"
+  },
+  "MenuSaveLine": {
+   "properties": {
+    "did": {
+     "type": "string"
+    },
+    "says": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "what",
+    "did",
+    "says"
    ],
    "type": "object"
   },
@@ -17982,8 +18112,8 @@
     "ahead_back_from",
     "ahead_early",
     "ahead_name",
-    "ends",
     "by",
+    "ends",
     "up",
     "down",
     "sizes",

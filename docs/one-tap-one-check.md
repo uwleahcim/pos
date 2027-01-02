@@ -40,6 +40,9 @@ out.
 **Only taps wait their turn.** A call that is picked up still opens the caller's order whatever else is
 opening (`lib/screens/orders/calls.dart`): the phone is not a second tap.
 
+A double tap on anything else in the app is in [a-second-tap.md](a-second-tap.md): what came up under the finger takes
+no tap in its first 0.3 seconds, and a box that asks the hub something first opens once.
+
 ## Two screens, one table
 
 One screen can stop its own second tap. It cannot stop another screen's. A floor map is as old as its last
@@ -95,7 +98,7 @@ the hub answers that the table has a check already, whoever seats the party is a
 seated always asks:
 
 > **A8 was just seated**
-> Does Garcia, party of 2 join the table? Its check then counts 4 guests. For a table of their own, tap a
+> Does Garcia, party of 2, join the table? Its check then counts 4 guests. For a table of their own, tap a
 > free one.
 
 **Join A8** adds the guests to that table's check, as many as they turned out to be at the door. **Cancel**

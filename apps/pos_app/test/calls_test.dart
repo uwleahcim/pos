@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/call_player.dart';
 import 'package:pos_app/calls.dart';
+import 'package:pos_app/order_fields.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/camera.dart';
@@ -176,7 +178,7 @@ void main() {
       // the same list read twice is the same: a screen that hears nothing new draws nothing again
       expect(calls, OrderCalls.fromJson({'linked': true, 'calls': twoCalls()}));
       expect(calls == OrderCalls.fromJson({'linked': true, 'calls': twoCalls().sublist(1)}), isFalse);
-      expect(OrderCalls.fromJson(const {}), OrderCalls.none);
+      expect(OrderCalls.fromJson(const {'calls': <Object>[]}), OrderCalls.none);
       // a hub that says something this build does not know of a call is read all the same
       expect(RecordedCall.fromJson(const {'id': 'x'}).seconds, isNull);
     });
@@ -217,6 +219,101 @@ void main() {
       expect(t.api.recordsCalls, isTrue);
       await stop(tester);
     });
+
+    testWidgets('a new phone order has none yet, which no hub needs to be asked for', (tester) async {
+      final t = await terminal(tester);
+      t.api.recordsCalls = true; // (as this device heard with an order before)
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderScreen(
+            api: t.api,
+            outbox: t.outbox,
+            photos: t.photos,
+            orderId: 'new',
+            staffName: 'Amy',
+            opening: Changed([Fields.orderType('takeout'), Fields.channel('phone'), Fields.phone('(781) 555-1234')]),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      final line = find.byKey(const ValueKey('calls-strip'));
+      expect(find.descendant(of: line, matching: find.text('No recorded calls yet')), findsOneWidget);
+      expect(t.hub.callsAsks, isEmpty);
+      await stop(tester);
+    });
+
+    testWidgets('and goes on saying so while the hub is asked, once its first dish is on it', (tester) async {
+      final near = Near();
+      final t = await terminal(tester, near: near);
+      t.api.recordsCalls = true;
+      near.hub.calls = {};
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderScreen(
+            api: t.api,
+            outbox: t.outbox,
+            photos: t.photos,
+            orderId: 'o1',
+            staffName: 'Amy',
+            opening: Changed([Fields.orderType('takeout'), Fields.channel('phone'), Fields.phone('(781) 555-1234')]),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('s:dinner/apps')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      near.hub.sellsNewAt = '3.50';
+      near.took = (_) => const Duration(milliseconds: 200);
+      await tester.tap(find.byKey(const ValueKey('e:dinner:1:EGGROLL')));
+      final line = find.byKey(const ValueKey('calls-strip'));
+      final said = <String>{};
+      for (var at = 0; at < 3000; at += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+        said.add(tester.widget<Text>(find.descendant(of: line, matching: find.bySubtype<Text>())).data!);
+      }
+      expect(t.hub.callsAsks, ['o1']);
+      expect(said, {'No recorded calls yet'}, reason: 'the words went for a moment and came back');
+      expect(t.outbox.localOps('o1'), isEmpty, reason: 'the hub has it');
+      await stop(tester);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    for (final none in [false, true]) {
+      final then = none ? 'that there is none once a hub said it' : 'fills once they are';
+      testWidgets('calls that could not be read are not none yet: the line says so, and $then', (tester) async {
+        late Near near;
+        final (t, _) = await pumpOrder(
+          tester,
+          phoneOrder('o1'),
+          calls: none ? null : twoCalls(),
+          // (a hub that reads recordings, as this terminal heard with an order before; this order's are lost)
+          api: (hub, settings) {
+            near = Near(hub)..lost.add('/orders/o1/calls');
+            return PosApi(settings, client: MockClient(near.answer))..recordsCalls = true;
+          },
+        );
+        // while they are asked for, the line has its room and says nothing
+        final line = find.byKey(const ValueKey('calls-strip'));
+        expect(find.descendant(of: line, matching: find.text('')), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump();
+        expect(find.text('The recorded calls could not be read'), findsOneWidget);
+        expect(find.text('No recorded calls yet'), findsNothing);
+        final before = tester.getRect(line);
+        near.lost.clear();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(find.text(none ? 'No recorded calls yet' : '2 recorded calls'), findsOneWidget);
+        expect(find.textContaining('could not be read'), findsNothing);
+        expect(tester.getRect(line), before); // in the room it had
+        expect(t.api.recordsCalls, isTrue);
+        await stop(tester);
+        await tester.pump(const Duration(seconds: 3));
+      });
+    }
 
     testWidgets('an order without a number asks nobody', (tester) async {
       final (t, _) = await pumpOrder(tester, takeout('o1'));
@@ -263,6 +360,13 @@ void main() {
       live.changed(topics: ['menu']);
       await tester.pumpAndSettle();
       expect(t.hub.callsAsks.length, asked + 1);
+      // and where the answer is lost the next time, the call that was read stays
+      live.cut.add('/orders/o1/calls');
+      live.changed(topics: ['calls']);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(live.cut, isEmpty);
+      expect(find.text('1 recorded call'), findsOneWidget);
       await stop(tester);
       live.close();
       t.api.dispose();
@@ -275,9 +379,9 @@ void main() {
       await pumpOrder(tester, phoneOrder('o1'), calls: twoCalls());
       await openCalls(tester);
       expect(find.text('Recorded calls'), findsOneWidget);
-      expect(find.text('18:30 · They called'), findsOneWidget);
+      expect(find.text('6:30 PM · They called'), findsOneWidget);
       expect(find.text('1:35 · the order was opened on this call · stereo'), findsOneWidget);
-      expect(find.text('19:05 · We called them'), findsOneWidget);
+      expect(find.text('7:05 PM · We called them'), findsOneWidget);
       expect(find.text('0:30'), findsOneWidget);
       expect(find.text('Stereo: the customer is on the left, the restaurant on the right.'), findsOneWidget);
       expect(find.byKey(const ValueKey('call-seek')), findsNothing); // nothing plays until somebody presses
@@ -308,9 +412,9 @@ void main() {
           ),
         ),
       );
-      expect(find.text('24 Nov 11:00 · They called'), findsOneWidget);
-      expect(find.text('yesterday 15:05 · They called'), findsOneWidget);
-      expect(find.text('10:00 · We called them'), findsOneWidget);
+      expect(find.text('Nov 24, 11:00 AM · They called'), findsOneWidget);
+      expect(find.text('Yesterday 3:05 PM · They called'), findsOneWidget);
+      expect(find.text('10:00 AM · We called them'), findsOneWidget);
       expect(find.text('1:01'), findsOneWidget);
       // no call is in stereo: nothing is said of left and right
       expect(find.textContaining('Stereo:'), findsNothing);
@@ -354,7 +458,7 @@ void main() {
       expect(player.played.last, [4, 5, 6]);
       expect(find.byKey(const ValueKey('call-seek')), findsOneWidget);
       // closed, the speaker is let go; opened again from the same order, the PIN is not asked again
-      await tester.tap(find.byTooltip('Close'));
+      await tester.tapAt(const Offset(10, 10)); // over the sheet
       await tester.pumpAndSettle();
       expect(player.closed, isTrue);
       await openCalls(tester);

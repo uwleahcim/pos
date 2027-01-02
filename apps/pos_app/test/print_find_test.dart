@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/paper_shelf.dart';
 import 'package:pos_app/print_log.dart';
+import 'package:pos_app/why_not.dart';
 
 /// The cases the hub's search is held to as well (backend/tests/printing/test_search_cases.py reads the
 /// same file): what the app marks on a line is what the hub found the print by.
@@ -91,7 +92,7 @@ void main() {
     late PaperShelf shelf;
     setUp(() {
       hub = Papers();
-      shelf = PaperShelf(hub.read, problem: (err) => err.status == null ? 'away' : 'refused ${err.status}');
+      shelf = PaperShelf(hub.read, problem: (err) => Unread(err.status == null ? 'away' : 'refused ${err.status}'));
     });
     tearDown(() => shelf.dispose());
 
@@ -150,7 +151,7 @@ void main() {
       shelf.want(listed[0]);
       expect(hub.asked, ['j0', 'j0']);
       await hub.refuse('j0');
-      expect(shelf.of(listed[0]).value?.problem, 'refused 404');
+      expect(shelf.of(listed[0]).value?.problem?.words, 'refused 404');
       // refused, it is left alone until it is asked for again
       shelf.want(listed[0]);
       expect(hub.asked.length, 2);
@@ -165,7 +166,7 @@ void main() {
       shelf.want(listed[0]);
       expect(hub.asked, ['j0']);
       await hub.refuse('j0', status: null);
-      expect(shelf.of(listed[0]).value?.problem, 'away');
+      expect(shelf.of(listed[0]).value?.problem?.words, 'away');
     });
 
     test('with the hub away nothing more is read ahead, until the prints are named again', () async {
@@ -188,7 +189,7 @@ void main() {
     });
 
     test('an answer that comes after the screen is gone is dropped', () async {
-      final shelf = PaperShelf(hub.read, problem: (err) => 'no');
+      final shelf = PaperShelf(hub.read, problem: (err) => const Unread('no'));
       final slot = shelf.of(listed[0]);
       shelf
         ..want(listed[0])

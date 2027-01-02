@@ -17,6 +17,7 @@
 /// points the hub keeps: every change, for good.
 library;
 
+import 'clock.dart';
 import 'money.dart';
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
@@ -75,7 +76,7 @@ String? whyNoPoints(String why) => switch (why) {
 int _cents(String dollars) => cents(dollars);
 
 /// Cents as people read them: "\$5.00".
-String _dollars(int cents) => '\$${money(cents)}';
+String _dollars(int cents) => dollars(money(cents));
 
 /// What so many points take off where 100 of them are worth [worth] dollars, in cents: rounded down, as
 /// the hub does it (`money_of` in pos.orders.points), on the worth exactly as it is written.
@@ -398,7 +399,7 @@ class SpendOffer {
           ? 'Nothing on this check can be paid with points.'
           : 'Nothing on this check can be paid with points. Points take nothing off alcoholic drinks.',
     'spent' =>
-      '${pointsWords(spentPoints)} are spent on this check already: \$$spentAmount off. '
+      '${pointsWords(spentPoints)} are spent on this check already: ${dollars(spentAmount)} off. '
           'To spend another amount, take them off first: tap the Points row on the check.',
     _ => 'Points cannot be spent on this check now.',
   };
@@ -420,14 +421,14 @@ String slowDaysWords(List<int> days) {
   return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 }
 
-/// A time of day in a line that has no screen to ask how the device writes one: "2 PM", "2:30 PM"; the end
-/// of the day is "midnight".
-String clockWords(int minutes) {
-  if (minutes >= 24 * 60) return 'midnight';
-  final hour = minutes ~/ 60, minute = minutes % 60;
-  final twelve = hour % 12 == 0 ? 12 : hour % 12;
-  return '$twelve${minute == 0 ? '' : ':${minute.toString().padLeft(2, '0')}'} ${hour < 12 ? 'AM' : 'PM'}';
-}
+/// An hour of the rules in a line: "2 PM", "2:30 PM"; the end of the day is "midnight". As the hub's bill
+/// says it ([paper]) it has AM and PM whatever this device is set to.
+String clockWords(int minutes, {bool paper = false}) =>
+    minutes >= 24 * 60 ? 'midnight' : hourShort(minutes, to24: paper ? false : null);
+
+/// ", 2 PM to 5 PM" behind the days of a rule that has hours; nothing for one that holds all day.
+String _hours(int? from, int? until, {bool paper = false}) =>
+    from == null || until == null ? '' : ', ${clockWords(from, paper: paper)} to ${clockWords(until, paper: paper)}';
 
 /// "14:00", as the hub is told an hour; the end of the day is "24:00".
 String clockSent(int minutes) =>
@@ -490,15 +491,20 @@ class SlowTime {
   bool get allDay => from == null || until == null;
 
   /// "Mondays", "Mondays and Tuesdays, 2 PM to 5 PM".
-  String get when => '${slowDaysWords(days)}${allDay ? '' : ', ${clockWords(from!)} to ${clockWords(until!)}'}';
+  String get when => '${slowDaysWords(days)}${_hours(from, until)}';
 
   /// "double points on Mondays", "1.5 times the points every day, 2 PM to 5 PM".
-  String get words => '${timesWords(times)} points ${days.length == 7 ? '' : 'on '}$when';
+  String get words => _words(when);
+
+  String _words(String when) => '${timesWords(times)} points ${days.length == 7 ? '' : 'on '}$when';
 
   /// As the hub's bill names it where the bills name the slow days: "Double points on Mondays"; with its
   /// name first where it carries one, "Early bird: double points on Mondays to Thursdays, 4 PM to 6 PM" (the
   /// hub puts the days on the next line where that is too long for the paper).
-  String get billWords => name.isEmpty ? '${words[0].toUpperCase()}${words.substring(1)}' : '$name: $words';
+  String get billWords {
+    final words = _words('${slowDaysWords(days)}${_hours(from, until, paper: true)}');
+    return name.isEmpty ? '${words[0].toUpperCase()}${words.substring(1)}' : '$name: $words';
+  }
 
   /// This slow time with no name: what it earns by, which a name is no part of.
   SlowTime get bare => name.isEmpty ? this : SlowTime(days: days, times: times, from: from, until: until);
@@ -515,12 +521,9 @@ class SlowTime {
   };
 }
 
-/// The months as a date that earns more names them, as the hub's bill does.
-const _monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /// A day of the calendar as the hub's bill names it: "Thu, Dec 24". No year: a date that earns more is
 /// within a year of the day it is set.
-String dateWords(DateTime day) => '${slowDayShort[day.weekday - 1]}, ${_monthShort[day.month - 1]} ${day.day}';
+String dateWords(DateTime day) => weekdayDay(day);
 
 /// "2026-12-24", as the hub is told a day.
 String daySent(DateTime day) =>
@@ -569,7 +572,7 @@ class SlowDate {
   bool get allDay => from == null || until == null;
 
   /// "Thu, Dec 24", "Thu, Dec 24, 2 PM to 5 PM".
-  String get when => '${dateWords(date)}${allDay ? '' : ', ${clockWords(from!)} to ${clockWords(until!)}'}';
+  String get when => '${dateWords(date)}${_hours(from, until)}';
 
   /// "double points on Thu, Dec 24", "1.5 times the points on Fri, Jan 1, 2 PM to 5 PM".
   String get words => '${timesWords(times)} points on $when';
@@ -578,7 +581,7 @@ class SlowDate {
   /// its name beside the day where it carries one, "Double points on Snow day, Thu, Dec 24" (the hub puts
   /// the day on the next line where that is too long for the paper).
   String get billWords {
-    final rate = timesWords(times);
+    final rate = timesWords(times), when = '${dateWords(date)}${_hours(from, until, paper: true)}';
     return '${rate[0].toUpperCase()}${rate.substring(1)} points on ${name.isEmpty ? '' : '$name, '}$when';
   }
 
@@ -670,10 +673,10 @@ class YearlyDate {
   SlowDate dated(DateTime today) => SlowDate(date: next(today), times: times, from: from, until: until, name: name);
 
   /// "Dec 24".
-  String get dayWords => '${_monthShort[month - 1]} $day';
+  String get dayWords => monthDay(DateTime(2024, month, day)); // (a year that has a February 29)
 
   /// "every Dec 24", "every Dec 24, 2 PM to 5 PM".
-  String get when => 'every $dayWords${allDay ? '' : ', ${clockWords(from!)} to ${clockWords(until!)}'}';
+  String get when => 'every $dayWords${_hours(from, until)}';
 
   /// "double points every Dec 24", "1.5 times the points every Mar 17, 2 PM to 5 PM".
   String get words => '${timesWords(times)} points $when';
@@ -1119,6 +1122,18 @@ class PointsRules {
   /// What one change by hand to a guest's points is held to; null from a hub that takes none.
   final HandRules? byHand;
 
+  /// What the bills say of points, as one part of [summary]: "on the bill with free dishes and slow days"; null where
+  /// they say nothing. [slow]: whether they name the slow days.
+  String? _billWords({bool slow = false}) {
+    final named = [
+      // only where a dish is listed: with none there is nothing for a bill to name
+      if (rewardsOnBill && rewards.isNotEmpty) 'free dishes',
+      if (slow) 'slow days',
+    ].join(' and ');
+    if (onBill) return named.isEmpty ? 'on the bill' : 'on the bill with $named';
+    return named.isEmpty ? null : '$named on the bill';
+  }
+
   /// One line on the rules for the Location screen and the head of the guest list.
   String get summary {
     final spending = !spends
@@ -1133,8 +1148,7 @@ class PointsRules {
             : 'Off: nobody earns points until you set how many a dollar earns',
         if (ever && spend.on) ?spending,
         if (ever) ?rewardsWords,
-        if (ever && onBill) 'on the bill',
-        if (ever && rewardsOnBill && rewards.isNotEmpty) 'free dishes on the bill',
+        if (ever) ?_billWords(),
       ].join(' · ');
     }
     final except = earning.exceptWords;
@@ -1147,13 +1161,10 @@ class PointsRules {
       'points last ${lastWords(days)}',
       ?spending,
       ?rewardsWords,
-      if (onBill) 'on the bill',
-      // only where a dish is listed: with none there is nothing for a bill to name
-      if (rewardsOnBill && rewards.isNotEmpty) 'free dishes on the bill',
+      // (slow days only where a slow time or a date is set, and a bill says what its check earns: else nothing names one)
+      ?_billWords(slow: slowOnBill && earning.multiplies && (onBill || askNumber)),
       // only where somebody earns: a check that would earn nothing is asked for nothing
       if (askNumber) 'bills ask for a number',
-      // only where a slow time or a date is set, and a bill says what its check earns: else nothing names one
-      if (slowOnBill && earning.multiplies && (onBill || askNumber)) 'slow days on the bill',
     ].join(' · ');
   }
 }
@@ -1428,9 +1439,8 @@ class HandChanges {
 
   factory HandChanges.fromJson(Map<String, dynamic> json) => HandChanges(
     changes: [
-      if (json['changes'] case final List rows)
-        for (final row in rows)
-          if (row is Map) HandChange.fromJson(row.cast<String, dynamic>()),
+      for (final row in json['changes'] as List)
+        if (row is Map) HandChange.fromJson(row.cast<String, dynamic>()),
     ],
     given: _i(json['given']),
     taken: _i(json['taken']),

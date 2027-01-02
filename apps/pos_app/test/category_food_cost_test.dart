@@ -6,6 +6,7 @@ import 'package:pos_app/sales_report.dart' show FoodCost;
 import 'package:pos_app/screens/dishes_screen.dart';
 import 'package:pos_app/screens/span_report.dart';
 import 'package:pos_app/screens/theme.dart';
+import 'package:pos_app/words.dart' show together;
 
 import 'cost_per_dish_test.dart' show costs;
 import 'dishes_advice_test.dart' as advice;
@@ -111,14 +112,14 @@ final beerFrom = 'Its dish over 15%: Tsingtao ${together(r'by $26.40')}';
 
 /// The line under a category of the sheet that names its dishes; null where it has none.
 Text? fromLine(WidgetTester tester, String id) => tester
-    .widgetList<Text>(find.descendant(of: key('dishes-category:$id'), matching: find.byType(Text)))
+    .widgetList<Text>(find.descendant(of: key('dishes-category:$id'), matching: find.bySubtype<Text>()))
     .where((text) => (text.data ?? '').startsWith('Its dish'))
     .firstOrNull;
 
 /// The last part of the quieter line under a category of the sheet: its words, their colour and their weight.
 ({String words, Color? color, FontWeight? weight}) last(WidgetTester tester, String id) {
   final line = tester
-      .widgetList<Text>(find.descendant(of: key('dishes-category:$id'), matching: find.byType(Text)))
+      .widgetList<Text>(find.descendant(of: key('dishes-category:$id'), matching: find.bySubtype<Text>()))
       .firstWhere((text) => text.textSpan != null);
   final part = (line.textSpan! as TextSpan).children!.last as TextSpan;
   return (words: part.text ?? '', color: part.style?.color, weight: part.style?.fontWeight);
@@ -880,7 +881,7 @@ void main() {
       );
       Color? ink(String name) {
         final line = tester
-            .widgetList<Text>(find.descendant(of: key(name), matching: find.byType(Text)))
+            .widgetList<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>()))
             .firstWhere((text) => text.textSpan != null);
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
       }
@@ -934,7 +935,7 @@ void main() {
         expect(last(tester, first).color, dark ? colors.firedBorder : colors.firedText);
         // every word of it is on the screen, within the width of the sheet
         final words = tester.getRect(
-          find.descendant(of: key('dishes-category:$first'), matching: find.byType(Text)).last,
+          find.descendant(of: key('dishes-category:$first'), matching: find.bySubtype<Text>()).last,
         );
         expect(words.left >= 0 && words.right <= 320, isTrue, reason: '$words');
         for (var i = 0; i < 4; i++) {
@@ -1083,7 +1084,7 @@ void main() {
       );
       // it stands under the line of the category, as wide as that one, and inside the row that is tapped
       final above = tester.getRect(
-        find.descendant(of: key('dishes-category:dinner:sides'), matching: find.byType(Text)).at(2),
+        find.descendant(of: key('dishes-category:dinner:sides'), matching: find.bySubtype<Text>()).at(2),
       );
       final words = tester.getRect(find.text(appsFrom));
       expect(words.top >= above.bottom - 0.01, isTrue, reason: '$words under $above');

@@ -52,7 +52,7 @@ String marked(WidgetTester tester, String name) => amber(tester, key(name));
 
 /// What a row of Dishes sold has marked: the amber part of the quieter line under it.
 String markedIn(WidgetTester tester, String row) => [
-  for (final text in find.descendant(of: key(row), matching: find.byType(Text)).evaluate())
+  for (final text in find.descendant(of: key(row), matching: find.bySubtype<Text>()).evaluate())
     amber(tester, find.byWidget(text.widget)),
 ].join();
 
@@ -69,7 +69,7 @@ String? flag(WidgetTester tester, String category) {
   expect(place, findsOneWidget, reason: 'the place of the flag of $category');
   // (a category with none over the aim keeps its flag laid out, drawn with no ink)
   final drawn = tester.widget<Opacity>(find.descendant(of: place, matching: find.byType(Opacity))).opacity > 0;
-  final number = tester.widget<Text>(find.descendant(of: place, matching: find.byType(Text))).data;
+  final number = tester.widget<Text>(find.descendant(of: place, matching: find.bySubtype<Text>())).data;
   expect(drawn, number != '0', reason: 'a flag is drawn where there is something to count, and only there');
   return drawn ? number : null;
 }
@@ -380,7 +380,7 @@ void main() {
         ..refuseFoodCost = null
         ..foodCostDown = true;
       await save(tester);
-      expect(underBox(tester), ('No hub answered, so it is not saved', true));
+      expect(underBox(tester), ('The hub is not answering: nothing was saved.', true));
       expect(rowSays(tester), startsWith('None set'), reason: 'nothing was saved');
       t.hub.foodCostDown = false;
       await save(tester);
@@ -390,7 +390,7 @@ void main() {
 
     testWidgets('a hub from before it: the row says so and opens nothing', (tester) async {
       await pumpRow(tester, hub: (hub) => hub.foodCost = null);
-      expect(rowSays(tester), contains('an older hub: update it'));
+      expect(rowSays(tester), 'This hub is older than the food cost to aim for: update it (sudo hubctl update)');
       await openBox(tester);
       expect(find.byType(AlertDialog), findsNothing);
     });

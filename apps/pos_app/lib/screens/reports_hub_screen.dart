@@ -14,10 +14,14 @@ import 'day_report_screen.dart';
 import 'dishes_screen.dart';
 import 'eighty_six_board.dart';
 import 'expressive.dart';
+import 'from_the_top.dart';
 import 'guests_screen.dart';
 import 'kitchen_times_screen.dart';
 import 'location_search.dart';
 import 'logbook_screen.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
+import 'one_line.dart';
 import 'online_orders_screen.dart';
 import 'sales_screen.dart';
 import 'settings_pane.dart';
@@ -62,9 +66,20 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
   final FocusNode _searchFocus = FocusNode();
   bool _searching = false;
 
+  // How things stand, which three of the rows say: null until a hub told of it.
   List<BoardRow>? _board;
   OnlineStatus? _online;
   ContestList? _contests;
+
+  /// Whether the list stands there: with the last of the three answers, since a row that says more once it was told
+  /// pushes the ones under it down (docs/nothing-shifts.md, "How a screen opens"); [_patience] after it was opened at
+  /// the latest, and at once where no hub is in reach.
+  late bool _whole = !widget.api.connection.value.isOnline;
+  static const _patience = Duration(milliseconds: 400);
+  Timer? _holding;
+
+  /// What asks once more for each of the three that was lost on its way ([AsksAgain]).
+  final _lost = <Future<void> Function()>{};
 
   bool _may(String power) => widget.holds == null || widget.holds!.contains(power);
 
@@ -72,12 +87,20 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
-    unawaited(_loadLive());
+    if (!_whole) _holding = Timer(_patience, _stand);
+    unawaited(Future.wait([_readBoard(), _readOnline(), if (_may('reports')) _readContests()]).whenComplete(_stand));
+  }
+
+  /// The list is there, and stays.
+  void _stand() {
+    _holding?.cancel();
+    if (mounted && !_whole) setState(() => _whole = true);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _holding?.cancel();
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -108,27 +131,33 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
     });
   }
 
-  Future<void> _loadLive() async {
+  Future<void> _readBoard() => _read(_readBoard, widget.api.board(), (rows) => _board = rows);
+
+  Future<void> _readOnline() => _read(_readOnline, widget.api.onlineStatus(), (status) => _online = status);
+
+  Future<void> _readContests() =>
+      _read(_readContests, widget.api.contestList(), (list) => _contests = list, copy: 'contests');
+
+  /// How things stand is a help and no more. Until a hub told of it, and where none does, the row says what the page
+  /// behind it is for, and leads there all the same: that page reads for itself, and says what is the matter.
+  ///
+  /// Where this device keeps a [copy] of it, under that name, the row says what that says while no hub answers. What
+  /// the hub has was lost all the same.
+  Future<void> _read<T>(
+    Future<void> Function() again,
+    Future<T> answer,
+    void Function(T it) keep, {
+    String? copy,
+  }) async {
+    var lost = false;
     try {
-      final board = await widget.api.board();
-      if (mounted) setState(() => _board = board);
-    } on ApiException {
-      // leave null summary
+      final it = await answer;
+      if (mounted) setState(() => keep(it));
+      if (copy != null) lost = widget.api.whyCopied(copy)?.away ?? false;
+    } on ApiException catch (err) {
+      lost = err.away;
     }
-    try {
-      final online = await widget.api.onlineStatus();
-      if (mounted) setState(() => _online = online);
-    } on ApiException {
-      // leave null summary
-    }
-    if (_may('reports')) {
-      try {
-        final contests = await widget.api.contestList();
-        if (mounted) setState(() => _contests = contests);
-      } on ApiException {
-        // leave null summary
-      }
-    }
+    if (mounted) setState(() => lost ? _lost.add(again) : _lost.remove(again));
   }
 
   String get _contestsSummary {
@@ -161,13 +190,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
         builder: (_) => OnlineOrdersScreen(api: widget.api, by: widget.by ?? '', status: _online),
       ),
     );
-    if (!mounted) return;
-    try {
-      final online = await widget.api.onlineStatus();
-      if (mounted) setState(() => _online = online);
-    } on ApiException {
-      // ignore
-    }
+    if (mounted) await _readOnline();
   }
 
   Future<void> _openContests() async {
@@ -181,13 +204,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
         ),
       ),
     );
-    if (!mounted) return;
-    try {
-      final contests = await widget.api.contestList();
-      if (mounted) setState(() => _contests = contests);
-    } on ApiException {
-      // ignore
-    }
+    if (mounted) await _readContests();
   }
 
   List<_ReportItem> _allItems(BuildContext context) => [
@@ -227,7 +244,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
       title: 'Online orders',
       subtitle: _online?.summary ?? 'How the orders from the website arrive, and the ones to look at',
       keywords: 'website web gloriafood internet',
-      onTap: _online == null ? null : _openOnline,
+      onTap: _openOnline,
     ),
     if (_may('reports')) ...[
       _ReportItem(
@@ -315,7 +332,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
         group: 'shift',
         icon: Icons.people_outline,
         title: 'Guests',
-        subtitle: 'Phone customers: visits, what they spent, favourites and points',
+        subtitle: 'Phone customers: visits, what they spent, favorites and points',
         keywords: 'customers regulars loyalty directory',
         onTap: () => Navigator.of(context).push(
           PosPageRoute<void>(
@@ -360,7 +377,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
         title: 'Contests',
         subtitle: _contestsSummary,
         keywords: 'competition leaderboard staff prize',
-        onTap: _contests == null ? null : _openContests,
+        onTap: _openContests,
       ),
     if (_may('notes'))
       _ReportItem(
@@ -400,7 +417,7 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
           leading: Icon(item.icon),
           title: Text(item.title),
           subtitle: Text(item.subtitle),
-          trailing: item.onTap == null ? null : const Icon(Icons.chevron_right),
+          trailing: const Icon(Icons.chevron_right),
           onTap: item.onTap,
         ),
     ],
@@ -458,13 +475,10 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
                 focusNode: _searchFocus,
                 hint: 'Search reports and operations',
                 onChanged: (_) => setState(() {}),
-                onSubmitted: () {
-                  final first = filtered.where((e) => e.onTap != null).firstOrNull;
-                  first?.onTap?.call();
-                },
+                onSubmitted: () => filtered.firstOrNull?.onTap(),
                 onClose: _closeSearch,
               )
-            : const Text('Reports & operations'),
+            : const OneLine('Reports & operations'),
         actions: [
           if (_searching)
             IconButton(tooltip: 'Close search', icon: const Icon(Icons.close), onPressed: _closeSearch)
@@ -478,73 +492,78 @@ class _ReportsHubScreenState extends State<ReportsHubScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: SettingsTwoPane(
-        categories: categories,
-        hideRail: query.isNotEmpty,
-        selectedCategory: _selectedCategory,
-        onSelectCategory: (id) => setState(() => _selectedCategory = id),
-        child: query.isNotEmpty
-            ? (filtered.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'No report matches "${_search.text.trim()}".',
-                          style: Theme.of(context).textTheme.titleMedium,
+      body: AsksAgain(
+        onAgain: _lost.isEmpty ? null : () => _lost.toList().forEach((again) => unawaited(again())),
+        lost: true,
+        child: SettingsTwoPane(
+          categories: categories,
+          hideRail: query.isNotEmpty || !_whole,
+          selectedCategory: _selectedCategory,
+          onSelectCategory: (id) => setState(() => _selectedCategory = id),
+          child: FromTheTop(
+            of: query.isEmpty ? null : query,
+            child: !_whole
+                ? const Center(child: ExpressiveLoadingIndicator())
+                : query.isNotEmpty && filtered.isEmpty
+                ? MiddleWords(
+                    key: const ValueKey('reports-hub-none'),
+                    icon: Icons.search_off,
+                    words: 'No report matches "${_search.text.trim()}".',
+                  )
+                : query.isNotEmpty
+                ? ListView(padding: const EdgeInsets.all(16), children: [_cardFor(filtered)])
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (live.isNotEmpty)
+                        SettingsCategorySection(
+                          id: 'live',
+                          selectedId: _selectedCategory,
+                          children: [
+                            SettingsSectionHeader(
+                              key: _liveAnchor,
+                              title: 'Live service & stock',
+                              icon: Icons.bolt_outlined,
+                              subtitle: 'Tonight in real time, 86 counts, and incoming website orders',
+                              first: true,
+                            ),
+                            _cardFor(live),
+                          ],
                         ),
-                      ),
-                    )
-                  : ListView(padding: const EdgeInsets.all(16), children: [_cardFor(filtered)]))
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (live.isNotEmpty)
-                    SettingsCategorySection(
-                      id: 'live',
-                      selectedId: _selectedCategory,
-                      children: [
-                        SettingsSectionHeader(
-                          key: _liveAnchor,
-                          title: 'Live service & stock',
-                          icon: Icons.bolt_outlined,
-                          subtitle: 'Tonight in real time, 86 counts, and incoming website orders',
-                          first: true,
+                      if (analytics.isNotEmpty)
+                        SettingsCategorySection(
+                          id: 'analytics',
+                          selectedId: _selectedCategory,
+                          children: [
+                            SettingsSectionHeader(
+                              key: _analyticsAnchor,
+                              title: 'Sales, dishes & kitchen',
+                              icon: Icons.insights_outlined,
+                              subtitle: 'End-of-day totals, historical comparisons, menu mix, and ticket speed',
+                              first: live.isEmpty || _selectedCategory != null,
+                            ),
+                            _cardFor(analytics),
+                          ],
                         ),
-                        _cardFor(live),
-                      ],
-                    ),
-                  if (analytics.isNotEmpty)
-                    SettingsCategorySection(
-                      id: 'analytics',
-                      selectedId: _selectedCategory,
-                      children: [
-                        SettingsSectionHeader(
-                          key: _analyticsAnchor,
-                          title: 'Sales, dishes & kitchen',
-                          icon: Icons.insights_outlined,
-                          subtitle: 'End-of-day totals, historical comparisons, menu mix, and ticket speed',
-                          first: live.isEmpty || _selectedCategory != null,
+                      if (shift.isNotEmpty)
+                        SettingsCategorySection(
+                          id: 'shift',
+                          selectedId: _selectedCategory,
+                          children: [
+                            SettingsSectionHeader(
+                              key: _shiftAnchor,
+                              title: 'Guests, shift & logs',
+                              icon: Icons.assignment_outlined,
+                              subtitle: 'Guest directory, time clock hours, waste log, contests, and shift notes',
+                              first: (live.isEmpty && analytics.isEmpty) || _selectedCategory != null,
+                            ),
+                            _cardFor(shift),
+                          ],
                         ),
-                        _cardFor(analytics),
-                      ],
-                    ),
-                  if (shift.isNotEmpty)
-                    SettingsCategorySection(
-                      id: 'shift',
-                      selectedId: _selectedCategory,
-                      children: [
-                        SettingsSectionHeader(
-                          key: _shiftAnchor,
-                          title: 'Guests, shift & logs',
-                          icon: Icons.assignment_outlined,
-                          subtitle: 'Guest directory, time clock hours, waste log, contests, and shift notes',
-                          first: (live.isEmpty && analytics.isEmpty) || _selectedCategory != null,
-                        ),
-                        _cardFor(shift),
-                      ],
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+          ),
+        ),
       ),
     );
   }
@@ -567,5 +586,5 @@ class _ReportItem {
   final String title;
   final String subtitle;
   final String keywords;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 }

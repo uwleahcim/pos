@@ -1,23 +1,13 @@
+import 'clock.dart';
+import 'money.dart' show dollars;
 import 'voids.dart' show checkName;
+
+export 'money.dart' show dollars;
 
 /// The day's report as the hub reckons it (`GET /reports/day`, docs/day-report.md): what was sold on a day of
 /// service, the money taken for it, what came off the checks and what is still open. The hub does every
 /// sum; this is its answer read into names. Amounts stay the hub's own words ("58.60") so that nothing is
 /// rounded twice; [dollars] writes one for a person.
-
-/// "58.60" as "$58.60", "12345.5" as "$12,345.50", "-2.00" as "-$2.00".
-String dollars(String amount) {
-  final negative = amount.startsWith('-');
-  final parts = (negative ? amount.substring(1) : amount).split('.');
-  final whole = parts[0].isEmpty ? '0' : parts[0];
-  final cents = (parts.length > 1 ? parts[1] : '').padRight(2, '0').substring(0, 2);
-  final grouped = StringBuffer();
-  for (var i = 0; i < whole.length; i++) {
-    if (i > 0 && (whole.length - i) % 3 == 0) grouped.write(',');
-    grouped.write(whole[i]);
-  }
-  return '${negative ? '-' : ''}\$$grouped.$cents';
-}
 
 /// Whether an amount of the hub's is anything at all: "0.00" and "" are not.
 bool isMoney(String amount) => (double.tryParse(amount) ?? 0) != 0;
@@ -43,8 +33,7 @@ String kindLabel(String kind) => switch (kind) {
 };
 
 /// An hour of the day as a clock says it: 17 is "5 PM", 0 is "12 AM".
-String hourLabel(int? hour) =>
-    hour == null ? 'No time kept' : '${hour % 12 == 0 ? 12 : hour % 12} ${hour < 12 ? 'AM' : 'PM'}';
+String hourLabel(int? hour) => hour == null ? 'No time kept' : hourShort(hour * 60);
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value) => value is num ? value.toInt() : 0;
@@ -298,8 +287,8 @@ class DayReport {
   });
 
   factory DayReport.fromJson(Map<String, dynamic> json) {
-    final sales = (json['sales'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final money = (json['money'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final sales = (json['sales'] as Map).cast<String, dynamic>();
+    final money = (json['money'] as Map).cast<String, dynamic>();
     String of(Map<String, dynamic> from, String key) => _s(from[key], '0.00');
     return DayReport(
       day: DateTime.tryParse(_s(json['day'])) ?? DateTime(2000),

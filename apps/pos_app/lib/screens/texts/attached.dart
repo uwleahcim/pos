@@ -5,68 +5,59 @@ part of '../texts_screen.dart';
 
 /// A picture of a text, small; a tap shows it large. What is no picture is named and not opened.
 class _PictureTile extends StatelessWidget {
-  const _PictureTile({super.key, required this.picture, required this.bytes, required this.onOpen});
+  const _PictureTile({super.key, required this.picture, required this.ask, required this.onOpen});
 
   final TextPicture picture;
-  final Future<Uint8List?>? bytes;
+
+  /// Asks the hub for it; null for what is no picture.
+  final Future<Uint8List?> Function()? ask;
   final void Function(Uint8List bytes) onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    // as tall as its words need: large type makes them three lines and more
-    Widget plain(IconData icon, String words) => Container(
-      width: 132,
-      constraints: const BoxConstraints(minHeight: 132),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(10)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: scheme.onSurfaceVariant),
-          const SizedBox(height: 6),
-          Text(words, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-        ],
-      ),
-    );
-    final bytes = this.bytes;
-    if (bytes == null) return plain(Icons.attach_file, 'A file the POS does not show (${picture.type})');
-    return FutureBuilder<Uint8List?>(
-      future: bytes,
-      builder: (context, read) {
-        if (read.connectionState != ConnectionState.done) {
-          return SizedBox(
-            width: 132,
-            height: 132,
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2, color: scheme.onSurfaceVariant),
-              ),
-            ),
-          );
-        }
-        final data = read.data;
-        if (data == null) return plain(Icons.broken_image_outlined, 'The picture could not be fetched');
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            onTap: () => onOpen(data),
-            child: Image.memory(
-              data,
+    const broken = Icons.broken_image_outlined;
+    final ask = this.ask;
+    if (ask == null) {
+      return FilePlain(icon: Icons.attach_file, words: 'A file the POS does not show (${picture.type})');
+    }
+    return AskedFor<Uint8List>(
+      ask: ask,
+      until: (context, how, again) => how == Asking.reading
+          ? SizedBox(
               width: 132,
               height: 132,
-              fit: BoxFit.cover,
-              cacheWidth: tileDecodeWidth(context, 132),
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => plain(Icons.broken_image_outlined, 'A picture this device cannot show'),
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          : FilePlain(
+              icon: broken,
+              words: 'The picture could not be fetched. Tap to try again.',
+              busy: how == Asking.again,
+              onTap: again,
             ),
+      given: (context, bytes, _) => ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: () => onOpen(bytes),
+          child: Image.memory(
+            bytes,
+            width: 132,
+            height: 132,
+            fit: BoxFit.cover,
+            cacheWidth: tileDecodeWidth(context, 132),
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const FilePlain(icon: broken, words: 'A picture this device cannot show'),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

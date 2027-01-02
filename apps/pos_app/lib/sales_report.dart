@@ -349,7 +349,7 @@ class SalesReport {
   const SalesReport({required this.span, required this.before, this.maxDays = 92, this.nowMs = 0});
 
   factory SalesReport.fromJson(Map<String, dynamic> json) => SalesReport(
-    span: SalesSpan.fromJson((json['span'] as Map?)?.cast<String, dynamic>() ?? const {}),
+    span: SalesSpan.fromJson((json['span'] as Map).cast<String, dynamic>()),
     before: SalesSpan.fromJson((json['before'] as Map?)?.cast<String, dynamic>() ?? const {}),
     maxDays: json['max_days'] is num ? (json['max_days'] as num).toInt() : 92,
     nowMs: _i(json['now_ms']),
@@ -381,16 +381,10 @@ class SalesSheet {
   });
 
   factory SalesSheet.fromJson(Map<String, dynamic> json) {
-    List<String> line(Object? cells) => [
-      if (cells is List)
-        for (final cell in cells) '$cell',
-    ];
+    List<String> line(Object? cells) => [for (final cell in cells! as List) '$cell'];
     return SalesSheet(
       columns: line(json['columns']),
-      rows: [
-        if (json['rows'] is List)
-          for (final row in json['rows'] as List) line(row),
-      ],
+      rows: [for (final row in json['rows'] as List) line(row)],
       total: line(json['total']),
       running: json['running'] == true,
       maxDays: json['max_days'] is num ? (json['max_days'] as num).toInt() : 92,
@@ -443,13 +437,6 @@ Change changeWords(num now, num before) {
       ? 'under 0.1'
       : size.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
   return (words: '${percent > 0 ? 'up' : 'down'} $said%', up: percent > 0);
-}
-
-/// Minutes as a person says a table's time: "45 min", "1 h 5 min".
-String minutesWords(int minutes) {
-  final h = minutes ~/ 60, m = minutes % 60;
-  if (h == 0) return '$m min';
-  return m == 0 ? '$h h' : '$h h $m min';
 }
 
 /// The spans the screen offers by name. Each is whole days of service, named as the hub names them.

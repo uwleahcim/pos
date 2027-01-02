@@ -21,7 +21,7 @@ The box takes the place of the row of chips, and the list narrows as the words a
   - `tab`: any bar tab that has not sat down (`bar-tabs.md`). A tab is also found by the name on it, before
     and after it is given a table.
 - **What a row says.** Besides what the list always says, a check that is looked for starts with when it
-  was opened ("19:42", "yesterday 19:42", "14 Nov 19:42") and ends with its server's name.
+  was opened ("7:42 PM", "yesterday 7:42 PM", "Nov 14, 7:42 PM") and ends with its server's name.
 - **Leaving.** The cross at the end of the row, or Escape, closes the box: the list is the open checks
   again.
 

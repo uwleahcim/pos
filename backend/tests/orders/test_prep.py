@@ -145,12 +145,12 @@ def test_the_list_on_paper():
     assert paper.inverted == ["2 DISHES NOT SENT TO THE KITCHEN"]
     orders = text[text.index("THE ORDERS") + 1 :][:3]
     assert [" ".join(line.split()) for line in orders] == [
-        "12:00 #1 Chen, 30 guests, delivery 5 dishes",
-        "12:00 #7 Ann 2 dishes",  # the seventh to-go order of the week
-        "18:00 #2 Park, 8 guests, pickup 1 dish",
+        "12:00 PM #1 Chen, 30 guests, delivery 5 dishes",
+        "12:00 PM #7 Ann 2 dishes",  # the seventh to-go order of the week
+        "6:00 PM #2 Park, 8 guests, pickup 1 dish",
     ]
     # the bar in letters, with by when; the fryer's dishes as the kitchen reads them, drawn
-    assert " ".join(text[text.index("BAR") + 1].split()) == "2 x Tsingtao by 12:00"
+    assert " ".join(text[text.index("BAR") + 1].split()) == "2 x Tsingtao by 12:00 PM"
     assert "FRYER" in text and len(paper.images) >= 4 and paper.cuts == 1
 
 
@@ -165,7 +165,7 @@ def test_printing_needs_a_dish_and_a_printer():
     h.op("c2", "set_field", at(18), promised_at=at(12, day=21))
     again = h.c.post("/orders/ahead/prep/print", json={"day": SATURDAY, "printer": "front"})
     paper = decode(h.printing.store.get(again.json()["job_id"]).data)
-    assert not any("by 12:00" in line for line in paper.text)
+    assert not any("by 12:00 PM" in line for line in paper.text)
 
 
 def test_a_platter_counts_once_among_the_dishes_and_wings_add_up_across_orders():

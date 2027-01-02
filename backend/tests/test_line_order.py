@@ -92,7 +92,7 @@ def test_a_line_not_yet_sent_is_a_late_addition_only_while_it_sits_under_a_cours
 
 
 def test_a_line_says_when_the_kitchen_got_it(op):
-    """The check shows it ("sent 18:42"): each line carries the time of the fire that sent it, on the clock
+    """The check shows it ("sent 6:42 PM"): each line carries the time of the fire that sent it, on the clock
     of the screen that sent it, and nothing until then. A later fire sends only what was waiting."""
     ops = [
         op("create", at=0),

@@ -1,12 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/allergies.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/local_order.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 
 import 'hub.dart';
+import 'pin_no_hub_test.dart' show deviceLetters;
 
 /// An allergy told at the table (the Toast comparison, 2026-11-15): the Allergy chip beside the seats notes
 /// it for the whole table or for one seat, the order carries it in a red strip, and a dish the menu says
@@ -52,6 +53,7 @@ Future<Terminal> pumpOrder(
   t.hub.orders.add(order ?? table('o1', {...lines}));
   await tester.pumpWidget(
     MaterialApp(
+      theme: PosTheme.light(),
       home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
     ),
   );
@@ -74,6 +76,8 @@ List<Map<String, dynamic>> told(Terminal t) => [
 ];
 
 void main() {
+  setUpAll(deviceLetters); // (a test's own are squares: "Shellfish" would take the room of two allergens)
+
   test('an allergy is read the way the hub reads it, and worded the way the ticket words it', () {
     final read = Allergy.fromJson({
       'seat': 2,
@@ -106,7 +110,7 @@ void main() {
   });
 
   test('an order carries its allergies and each dish what it has of them', () {
-    final order = Order.fromJson({
+    final order = readOrder({
       ...table('o1', {
         'L1': {
           ...gtc(),
@@ -130,12 +134,12 @@ void main() {
       <String>[],
     ]);
     expect(order.lines.first.copyWith(qty: 2).allergy, ['wheat']);
-    expect(Order.fromJson(table('o1', {})).allergies, isEmpty); // a hub older than allergies
+    expect(readOrder(table('o1', {})).allergies, isEmpty); // a hub older than allergies
   });
 
   test('an allergy this screen has yet to send shows at once: the latest word on a seat stands', () {
     Map<String, dynamic> op(Map<String, dynamic> data) => {'kind': 'allergy', 'data': data};
-    final base = Order.fromJson({
+    final base = readOrder({
       ...table('o1', {}),
       'allergies': [
         {

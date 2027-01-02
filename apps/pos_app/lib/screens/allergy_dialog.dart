@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../allergies.dart';
+import 'bar_note.dart' show wordsWide;
 import 'compact.dart';
 
 /// An allergy a guest told of: who has it (the whole table or one seat; a to-go order has no seats, so it is
@@ -9,7 +12,7 @@ import 'compact.dart';
 /// changed, an allergy with nothing left in it among them: that one takes the seat's allergy off.
 ///
 /// The buttons are small on purpose, three across: the nine or so allergens and the line under them fit a
-/// phone without scrolling.
+/// phone without scrolling. Two across where a name's word is wider than a third of the box ([_across]).
 class AllergyDialog extends StatefulWidget {
   const AllergyDialog({
     super.key,
@@ -135,9 +138,8 @@ class _AllergyDialogState extends State<AllergyDialog> {
     final offered = _offered;
     return AlertDialog(
       title: const Text('Allergy'),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -169,7 +171,7 @@ class _AllergyDialogState extends State<AllergyDialog> {
                     padding: EdgeInsets.zero,
                     physics: const NeverScrollableScrollPhysics(),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: constraints.maxWidth < 260 ? 2 : 3, // nine allergens: three rows of three
+                      crossAxisCount: _across(context, constraints.maxWidth, offered),
                       mainAxisSpacing: 8,
                       crossAxisSpacing: 8,
                       mainAxisExtent: 52,
@@ -226,6 +228,17 @@ class _AllergyDialogState extends State<AllergyDialog> {
   }
 }
 
+/// How many of [offered] stand side by side in [width]: three, so that nine take three rows, or two where a word of
+/// theirs would be broken in a third of it (a phone with large type).
+int _across(BuildContext context, double width, List<Allergen> offered) {
+  final style = _AllergenButton.lit(Theme.of(context).textTheme);
+  final widest = [
+    for (final allergen in offered)
+      for (final word in allergen.name.split(' ')) wordsWide(context, word, style),
+  ].fold(0.0, math.max);
+  return (width - 2 * 8) / 3 < widest + 2 * (_AllergenButton.side + 2) ? 2 : 3;
+}
+
 /// One allergen: a button that stays down, red, while the guest cannot have it.
 class _AllergenButton extends StatelessWidget {
   const _AllergenButton({super.key, required this.name, required this.selected, required this.onTap});
@@ -234,12 +247,18 @@ class _AllergenButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// Between its name and its edge, at both sides.
+  static const side = 6.0;
+
+  /// How its name is written while it is down, which is the widest it gets.
+  static TextStyle? lit(TextTheme type) => type.titleSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.15);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Semantics(
-      selected: selected,
+      checked: selected,
       child: Material(
         color: selected ? scheme.errorContainer : scheme.surfaceContainerLowest,
         shape: RoundedRectangleBorder(
@@ -251,17 +270,15 @@ class _AllergenButton extends StatelessWidget {
           onTap: onTap,
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: side),
               child: Text(
                 name,
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: selected ? scheme.onErrorContainer : scheme.onSurface,
-                  fontWeight: selected ? FontWeight.w700 : null,
-                  height: 1.15,
-                ),
+                style: selected
+                    ? lit(theme.textTheme)?.copyWith(color: scheme.onErrorContainer)
+                    : theme.textTheme.titleSmall?.copyWith(color: scheme.onSurface, height: 1.15),
               ),
             ),
           ),

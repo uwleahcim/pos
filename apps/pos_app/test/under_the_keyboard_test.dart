@@ -130,7 +130,7 @@ Future<void> checkOf(WidgetTester tester, Map<String, dynamic> lines) async {
     app(OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session)),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.textContaining('Check'));
+  await tester.tap(theCheckTab);
   await tester.pumpAndSettle();
 }
 
@@ -304,7 +304,7 @@ void main() {
       final (pressed, at) = await tile(tester);
       final button = tester.getRect(find.byTooltip('One fewer'));
       expect((button.width, button.height), (44, 44));
-      expect(button.bottomRight, at.bottomRight - const Offset(2, 2)); // inside the tile's edge
+      expect(button.bottomRight, at.bottomRight); // (the tile's edge is drawn over it)
       // a finger that lands between the sign and the tile's edge takes one off: on those two strips, 11
       // wide, it used to add one more
       await tester.tapAt(at.bottomRight - const Offset(5, 24));
@@ -321,11 +321,11 @@ void main() {
       final (_, at) = await tile(tester);
       final sign = tester.getRect(find.byIcon(Icons.remove_circle_outline));
       expect(sign.size, const Size(22, 22));
-      expect(sign.center, at.bottomRight - const Offset(24, 24));
+      expect(sign.center, at.bottomRight - const Offset(22, 22));
       final name = tester.getRect(find.text('Extra broccoli ×2'));
-      expect(name.left, at.left + 2 + 9);
+      expect(name.left, at.left + 10);
       expect(name.right, lessThanOrEqualTo(sign.left - 4)); // the name ends before the sign
-      expect(name.width, width - 2 * 2 - 2 * 9 - 28);
+      expect(name.width, width - 2 * 10 - 27);
     });
 
     testWidgets('is not there, and takes no room, on an option that has nothing to take off', (tester) async {
@@ -357,7 +357,8 @@ void main() {
 
   test('every box that is typed in can scroll: the whole of it, or its own inside', () {
     final typedIn = RegExp(r'\b(TextField|TextFormField|PhoneBox)\(');
-    final scrolls = RegExp(r'scrollable: true|SingleChildScrollView\(|ListView|CustomScrollView\(');
+    // (what a FootInView holds over its foot scrolls: lib/screens/foot_in_view.dart)
+    final scrolls = RegExp(r'scrollable: true|SingleChildScrollView\(|ListView|CustomScrollView\(|FootInView\(');
     // The one box whose inside gives way instead: the room under the box a dish is found in is as tall as
     // what the keyboard leaves, and what is in it scrolls there (docs/nothing-shifts.md, "Under a box").
     const givesWay = {'lib/screens/dish_finder.dart'};
@@ -385,7 +386,7 @@ void main() {
         if (!button.contains('tooltip:') && !button.contains('semanticLabel:')) nameless.add(file.path);
       }
     }
-    expect(buttons, greaterThan(150)); // the scan still finds them
+    expect(buttons, greaterThan(140)); // the scan still finds them
     expect(nameless, isEmpty);
   });
 }

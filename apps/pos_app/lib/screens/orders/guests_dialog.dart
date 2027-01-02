@@ -68,7 +68,6 @@ class _GuestsDialogState extends State<_GuestsDialog> {
     final sayTurn = widget.plan.turn == null ? null : widget.onSayTurn; // a hub older than the turn keeps none
     return AlertDialog(
       title: Text(widget.title ?? 'Seat ${widget.table.label}'),
-      insetPadding: boxInset(context), // a phone keeps its width
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -126,19 +125,23 @@ class _GuestsDialogState extends State<_GuestsDialog> {
             if (widget.servers.isNotEmpty) ...[
               // under the guests; the first thing asked where the location counts none
               if (widget.counted) SizedBox(height: sayTurn == null ? 16 : 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Server', style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
-                  ),
-                  if (sayTurn != null)
-                    TextButton(
-                      key: const ValueKey('turn-edit'),
-                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: () => _editTurn(sayTurn),
-                      child: const Text("Tonight's turn"),
-                    ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  children: [
+                    Text('Server', style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
+                    if (sayTurn != null)
+                      TextButton(
+                        key: const ValueKey('turn-edit'),
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () => _editTurn(sayTurn),
+                        child: const Text("Tonight's turn"),
+                      ),
+                  ],
+                ),
               ),
               SizedBox(height: sayTurn == null ? 8 : 0),
               Align(

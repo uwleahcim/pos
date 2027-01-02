@@ -1,10 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/to_go_stages.dart';
 
 import 'counter_test.dart';
-import 'hub.dart' show table;
+import 'hub.dart' show readOrder, table;
 import 'quote_times_test.dart' show inMinutes, quoted;
 
 /// To-go orders by stage (the Toast comparison, 2026-11-15): one row of chips above the list of checks,
@@ -25,7 +24,7 @@ List<Map<String, dynamic>> evening() => [
 void main() {
   test('an order is Later until its ticket prints, then Cooking, then Ready; Unpaid cuts across', () {
     final now = DateTime.now();
-    final orders = {for (final json in evening()) json['order_id'] as String: Order.fromJson(json)};
+    final orders = {for (final json in evening()) json['order_id'] as String: readOrder(json)};
     Set<String> under(ToGoChip chip) => {
       for (final order in orders.values)
         if (inChip(chip, order, now)) order.orderId,
@@ -53,24 +52,24 @@ void main() {
     expect(waitsForItsTime(orders['o6']!, now), isFalse);
 
     // A closed order is under no chip.
-    final closed = Order.fromJson({...evening()[4], 'status': 'closed'});
+    final closed = readOrder({...evening()[4], 'status': 'closed'});
     expect(ToGoChip.values.any((chip) => inChip(chip, closed, now)), isFalse);
   });
 
   test('a chip lists the order due first at the top, and keeps the list\'s order within a minute', () {
     final rows = [
       for (final (id, at) in [('a', 30), ('b', 10), ('c', 30), ('d', 20)])
-        Order.fromJson(quoted(id, at: DateTime(2026, 11, 15, 18, at).millisecondsSinceEpoch)),
+        readOrder(quoted(id, at: DateTime(2026, 11, 15, 18, at).millisecondsSinceEpoch)),
     ];
     expect(dueFirst(rows, (order) => order).map((order) => order.orderId), ['b', 'd', 'a', 'c']);
-    final untimed = Order.fromJson(table('t1', const {}));
+    final untimed = readOrder(table('t1', const {}));
     expect(dueFirst([untimed, ...rows], (order) => order).last.orderId, 't1');
   });
 
   testWidgets('the row counts the to-go orders by stage; a chip lists only its orders, due first', (tester) async {
     await pumpOrders(tester, evening());
     String said(ToGoChip chip) => tester
-        .widget<Text>(find.descendant(of: find.byKey(ValueKey('chip:${chip.name}')), matching: find.byType(Text)))
+        .widget<Text>(find.descendant(of: find.byKey(ValueKey('chip:${chip.name}')), matching: find.bySubtype<Text>()))
         .textSpan!
         .toPlainText();
     expect([for (final chip in ToGoChip.values) said(chip)], ['Later 2', 'Cooking 2', 'Ready 1', 'Unpaid 5']);
@@ -138,7 +137,7 @@ void main() {
     final at = DateTime.now().add(const Duration(minutes: 20, milliseconds: 1500)).millisecondsSinceEpoch;
     await pumpOrders(tester, [quoted('o1', quote: 20, at: at, forLater: true, fired: true)]);
     String said(String chip) => tester
-        .widget<Text>(find.descendant(of: find.byKey(ValueKey('chip:$chip')), matching: find.byType(Text)))
+        .widget<Text>(find.descendant(of: find.byKey(ValueKey('chip:$chip')), matching: find.bySubtype<Text>()))
         .textSpan!
         .toPlainText();
     expect((said('later'), said('cooking')), ('Later 1', 'Cooking 0'));

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import 'expressive.dart';
@@ -8,6 +11,8 @@ import 'grow_in.dart';
 import 'not_read.dart';
 import 'say.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
+import 'words_room.dart';
 
 /// What the reports over a span of days share (Sales, Dishes sold): the buttons that pick the days, the
 /// calendar for other days, the lines that name the days and the days they are held beside, what the
@@ -37,6 +42,7 @@ Future<DateTimeRange?> deviceSpan(BuildContext context, DateTimeRange? from) {
     lastDate: DateTime(now.year, now.month, now.day + 60), // an order can be rung for a day to come
     helpText: 'The days to add up',
     saveText: 'Read',
+    builder: wholeWindow,
   );
 }
 
@@ -73,13 +79,14 @@ String spanDays(BuildContext context, DateTime first, DateTime last, {bool whole
   return '${local.formatMediumDate(first)} to ${local.formatMediumDate(last)}$year';
 }
 
-/// What to say when the hub did not give a report; [what] names it ("the sales report").
-String reportError(ApiException err, String what) => switch (err.status) {
-  401 || 403 => "The manager's hour here is over: go back and open Location again.",
-  404 => 'This hub is older than $what. Update the hub to see it here.',
-  null => 'The hub is not answering',
-  _ => (err.detail?['message'] as String?) ?? err.message,
-};
+/// What to say when the hub did not give a report; [what] names it ("the sales report"). Its words are for the
+/// middle of the page ([SpanError]); of something that was pressed, [Unread.why] is said at the foot.
+Unread reportError(ApiException err, String what) => unread(
+  err,
+  '${what[0].toUpperCase()}${what.substring(1)}',
+  hour: 'Location',
+  older: 'This hub is older than $what. Update the hub to see it here.',
+);
 
 /// Today, Yesterday, 7 days, 4 weeks, and other days from the calendar.
 class SpanChips extends StatelessWidget {
@@ -170,12 +177,12 @@ class SpanHeading extends StatelessWidget {
     final days = calendarDays(first, last);
     final many = days > 1;
     final weeks = (days + 6) ~/ 7;
-    final read = TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(nowMs)).format(context);
+    final read = clockTime(nowMs);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(spanDays(context, first, last), key: ValueKey('$prefix-days'), style: theme.textTheme.titleMedium),
-        Text(
+        UnbrokenText(spanDays(context, first, last), key: ValueKey('$prefix-days'), style: theme.textTheme.titleMedium),
+        UnbrokenText(
           'Beside the same ${many ? 'days' : 'day'} ${weeks == 1 ? 'a week' : '$weeks weeks'} before: '
           '${spanDays(context, beforeFirst, beforeLast, whole: false)}.',
           key: ValueKey('$prefix-beside'),
@@ -184,7 +191,7 @@ class SpanHeading extends StatelessWidget {
         if (running)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(
+            child: UnbrokenText(
               '${many ? 'The last day' : 'The day'} is still running: read at $read. '
               'Its figures will still move.',
               key: ValueKey('$prefix-running'),
@@ -208,20 +215,22 @@ class SpanReading extends StatelessWidget {
     // scrolls where a small phone with large text leaves it less room than it takes
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        key: ValueKey('$prefix-reading'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ExpressiveLoadingIndicator(),
-          const SizedBox(height: 16),
-          const Text('Adding up the days'),
-          if (many)
-            Text(
-              'Many days can take some seconds the first time.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-        ],
+      child: OnceItLasts(
+        child: Column(
+          key: ValueKey('$prefix-reading'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ExpressiveLoadingIndicator(),
+            const SizedBox(height: 16),
+            const Text('Adding up the days'),
+            if (many)
+              Text(
+                'Many days can take some seconds the first time.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -229,27 +238,22 @@ class SpanReading extends StatelessWidget {
 
 /// The hub gave no report: why, and a way to ask again.
 class SpanError extends StatelessWidget {
-  const SpanError({super.key, required this.prefix, required this.message, required this.onRetry});
+  const SpanError({super.key, required this.prefix, required this.why, required this.onRetry});
 
   final String prefix;
-  final String message;
+  final Unread why;
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => NotRead(words: message, wordsKey: ValueKey('$prefix-error'), onAgain: onRetry);
+  Widget build(BuildContext context) => NotRead.because(why, wordsKey: ValueKey('$prefix-error'), onAgain: onRetry);
 }
 
 /// The ink of the words that say which way a figure went, on a quieter line ([ReportLine.change], and a
 /// line of words that is no row: the food cost on Today): the green of good news where it went the better
 /// way, the red of trouble where it went the worse. [up] is the way it went; [lessIsBetter] where up is the
 /// worse way (a food cost).
-Color movedInk(BuildContext context, {required bool up, bool lessIsBetter = false}) {
-  final theme = Theme.of(context);
-  final colors = PosColors.of(context);
-  return up != lessIsBetter
-      ? (theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText)
-      : theme.colorScheme.error;
-}
+Color movedInk(BuildContext context, {required bool up, bool lessIsBetter = false}) =>
+    up != lessIsBetter ? goodInk(context) : Theme.of(context).colorScheme.error;
 
 /// One row: words, how many when that is known, and an amount at the right edge; a quieter line under the
 /// words for the figure before, ending with how far the two are apart ([change]). Where more is better
@@ -304,7 +308,7 @@ class ReportLine extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final further = below.isEmpty ? null : Text(below, style: small);
+    final further = below.isEmpty ? null : UnbrokenText(below, style: small);
     final style = TextStyle(fontWeight: strong ? FontWeight.w700 : null);
     final moved = change != null && change!.words.isNotEmpty ? change! : null;
     final movedColor = !judged || moved?.up == null
@@ -327,7 +331,7 @@ class ReportLine extends StatelessWidget {
     ];
     final quieter = parts.isEmpty
         ? null
-        : Text.rich(
+        : UnbrokenText.rich(
             TextSpan(
               children: [
                 for (final (n, part) in parts.indexed) ...[if (n > 0) const TextSpan(text: ' · '), part],
@@ -348,7 +352,7 @@ class ReportLine extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(words, style: style),
+                    UnbrokenText(words, style: style),
                     if (quieter != null && !underWide) quieter,
                     if (further != null && !underWide) further,
                   ],
@@ -402,8 +406,55 @@ class ReportLine extends StatelessWidget {
 
 num _amount(String? amount) => double.tryParse(amount ?? '') ?? 0;
 
+/// How wide the [names] before a report's bars stand: each whole on its line, its bar 8 after the widest, and no
+/// narrower than [least]. "Wed, Nov 11" in large type went on under itself.
+double barNamesWide(BuildContext context, Iterable<String> names, {required double least}) =>
+    columnWide(context, names, Theme.of(context).textTheme.bodyMedium, least: least - 8) + 8;
+
+/// A row of a report's bars: its [name], its [bar], its [figures]. The names of all rows have [names] ([barNamesWide])
+/// and the figures [wide], so the bars begin and end under each other. Where letters are so large that the two would
+/// leave a bar next to nothing, the names go on in a second line.
+class BarRow extends StatelessWidget {
+  const BarRow({
+    super.key,
+    required this.name,
+    required this.names,
+    required this.bar,
+    required this.figures,
+    required this.wide,
+  });
+
+  final String name;
+  final double names;
+  final Widget bar;
+  final Widget figures;
+  final double wide;
+
+  /// What a bar keeps, whatever stands beside it.
+  static const _barAtLeast = 24.0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: LayoutBuilder(
+      builder: (context, room) => Row(
+        children: [
+          Container(
+            width: names.clamp(0, math.max(0, room.maxWidth - wide - _barAtLeast)).toDouble(),
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(name, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          Expanded(child: bar),
+          SizedBox(width: wide, child: figures),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Rows of two bars, the span's thick one over the thin one of the days before, drawn to the same scale
-/// ([MeterBar]: under a [GrowIn] they grow in once as the report opens).
+/// ([MeterBar]: under a [GrowIn] they grow in once as the report opens). Their names have [labelWidth] at the least
+/// ([barNamesWide]).
 List<Widget> pairedBars(
   BuildContext context,
   List<({String key, String label, String now, String before})> rows, {
@@ -420,35 +471,31 @@ List<Widget> pairedBars(
   }
   Widget bar(String amount, double height, Color color) =>
       MeterBar(share: most <= 0 ? 0 : _amount(amount) / most, height: height, color: color);
+  final sum = theme.textTheme.bodyMedium?.copyWith(fontFeatures: PosTheme.tabular);
+  final now = columnWide(context, [for (final row in rows) dollars(row.now)], sum, least: 100);
+  final wide = columnWide(context, [for (final row in rows) dollars(row.before)], small, least: now);
+  final names = barNamesWide(context, [for (final row in rows) row.label], least: labelWidth);
   return [
     for (final row in rows)
-      Padding(
+      BarRow(
         key: ValueKey(row.key),
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
+        name: row.label,
+        names: names,
+        bar: Column(
           children: [
-            SizedBox(width: labelWidth, child: Text(row.label)),
-            Expanded(
-              child: Column(
-                children: [
-                  bar(row.now, 12, scheme.primary),
-                  const SizedBox(height: 3),
-                  bar(row.before, 5, scheme.outlineVariant),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 100,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(dollars(row.now), style: const TextStyle(fontFeatures: PosTheme.tabular)),
-                  Text(dollars(row.before), style: small),
-                ],
-              ),
-            ),
+            bar(row.now, 12, scheme.primary),
+            const SizedBox(height: 3),
+            bar(row.before, 5, scheme.outlineVariant),
           ],
         ),
+        figures: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(dollars(row.now), style: sum),
+            Text(dollars(row.before), style: small),
+          ],
+        ),
+        wide: wide,
       ),
   ];
 }

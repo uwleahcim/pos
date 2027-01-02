@@ -31,7 +31,7 @@ day buttons come out under it (`order-details.md`, "When it is for").
 
 ## The order's screen
 
-An order for later has a line under its bar: **For Sat 21 Nov 12:00**, and on a catering order the guests,
+An order for later has a line under its bar: **For Sat, Nov 21, 12:00 PM**, and on a catering order the guests,
 pickup or delivery, the address and the note. Tap the line to change any of it: the day, the time, or the
 event's details. (On a pickup order that is not catering the tap brings out the buttons that say when it
 is for, with its day and time.) The check's history keeps who changed what.
@@ -65,7 +65,7 @@ back is not built (payments are parked).
 
 ## What the list of checks says
 
-- An order for another day says the day: `for Sat 21 Nov 12:00`, `for tomorrow 12:00`.
+- An order for another day says the day: `for Sat, Nov 21, 12:00 PM`, `for tomorrow 12:00 PM`.
 - An order a deposit was taken on says what is left: `$45.01 due`. Paid up, it says `paid`; with nothing
   taken, `pay at pickup`, as before.
 - The **Unpaid** chip counts every open to-go order with money still to collect, a part-paid one included.
@@ -113,7 +113,7 @@ An order sent ahead prints nothing when it is sent. The hub keeps it and prints 
 comes (`printing.md`, "Orders sent ahead"). For a catering order that is **60 minutes before its time**
 to start with. A manager changes it under **Location › Quote times**, in the row **Catering**.
 
-A ticket for another day says the day: `READY BY 12:00  SAT NOV 21`. The takeout station's copy says
+A ticket for another day says the day: `READY BY 12:00 PM  SAT NOV 21`. The takeout station's copy says
 `NOT PAID  $45.01` with what was paid so far, or `PAID`.
 
 ## The pack sheet
@@ -124,7 +124,7 @@ kitchen's tickets, which are as they were.
 It says, from the top:
 
 - `PACK SHEET`, the order's number and the name, large;
-- `FOR 12:00  SAT NOV 21`, always with the day;
+- `FOR 12:00 PM  SAT NOV 21`, always with the day;
 - `DELIVERY` or `PICKUP`, large, and for a delivery the address;
 - how it was taken, the guests and the phone number;
 - the note for the event;
@@ -179,7 +179,7 @@ never money.
   (`3 × Extra spicy, Brown rice`, `1 × no onions`); the rest are plain. A dish that is a part of a
   combination says which (`with 4 Pu Pu Platter`).
 - When the day's orders are for more than one time, each dish says by when the first is wanted
-  (`by 12:00`).
+  (`by 12:00 PM`).
 
 The orders on it are the day's orders of **Orders ahead**, no more and no fewer: an order handed over or
 voided is gone from both. The list changes by itself as orders change.

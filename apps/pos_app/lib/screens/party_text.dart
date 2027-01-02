@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../party_text.dart';
 import '../waitlist.dart';
+import '../why_not.dart';
+import '../words.dart' show unbroken;
 import 'bar_note.dart' show wordsWide;
 import 'compact.dart';
 import 'say.dart';
@@ -56,7 +58,7 @@ class PartyName extends StatelessWidget {
         return Text.rich(
           TextSpan(
             text: name,
-            children: [TextSpan(text: '  ${words ?? forms.last}', style: said)],
+            children: [TextSpan(text: '  ${unbroken(words ?? forms.last)}', style: said)],
           ),
           style: style,
           // whatever letters a guest writes in, the line is as high as the name's
@@ -245,16 +247,16 @@ void sayTexted(
   );
 }
 
-/// Says that the text did not go, or that no hub answered and nobody can tell, to a host who tapped and went
-/// on to another page: the list, which would have said it, is gone.
+/// Says that the text did not go, or that nobody can tell, to a host who tapped and went on to another page:
+/// the list, which would have said it, is gone.
 void sayNotTexted(ScaffoldMessengerState messenger, WaitParty party, ApiException err) {
   messenger.say(
     SnackBar(
       key: const ValueKey('party-not-texted'),
       content: Text(
-        err.status == null
-            ? 'The hub cannot be reached: ${party.name} may not have been texted.'
-            : 'Not sent to ${party.name}: ${err.detail?['message'] as String? ?? err.message}',
+        err.unsure
+            ? '${because(err)} ${party.name} may have been texted all the same: look on the waitlist.'
+            : '${party.name} was not texted. ${because(err)}',
       ),
     ),
   );
@@ -275,9 +277,9 @@ Future<Waitlist?> takeTextBack(
     list = await api.takePartyTextBack(staffId, party.id, id: held.id);
     said = 'Taken back: ${party.name} was not texted';
   } on ApiException catch (err) {
-    said = err.status == null
-        ? 'The hub cannot be reached: the text to ${party.name} may go out all the same.'
-        : err.detail?['message'] as String? ?? err.message;
+    said = err.status == null || err.unsure
+        ? '${because(err)} The text to ${party.name} may go out all the same.'
+        : whyNot(err);
   }
   if (messenger.mounted) messenger.say(SnackBar(key: const ValueKey('party-untexted'), content: Text(said)));
   return list;

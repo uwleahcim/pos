@@ -40,6 +40,34 @@ def by_whom(actor: str | None) -> str:
     return _NUMBER.sub("", actor)
 
 
+def headed(
+    number: int,
+    row: Mapping[str, Any],
+    *,
+    ahead: Mapping[int, datetime] | None = None,
+    changed: Mapping[int, Mapping[str, Any]] | None = None,
+    back: Mapping[int, date] | None = None,
+    named: Mapping[int, str] | None = None,
+) -> dict[str, Any]:
+    """What every list of saves says of the save its `number` names, `row` being any row of it: when it was, by
+    whom, and what it was where prices kept for a day (`pos.menu.ahead`) started or ended with it. `saves` says what
+    each of the four has; the menu's history (`pos.menu.history`) heads its saves the same."""
+    kept = (ahead or {}).get(number)
+    last = (changed or {}).get(number) if kept is not None else None
+    ended = (back or {}).get(number) if kept is not None else None
+    return {
+        "save": number,
+        "at": row["at"].isoformat(),
+        "ahead": kept.isoformat() if kept is not None else None,
+        "ahead_changed": last.get("at") if last is not None else None,
+        "ahead_changed_by": by_whom(last.get("by")) if last is not None else None,
+        "ahead_back_from": ended.isoformat() if ended is not None else None,
+        "ahead_early": bool(last.get("early")) if last is not None else False,
+        "ahead_name": (named or {}).get(number) if kept is not None else None,
+        "by": by_whom(row["actor"]),
+    }
+
+
 def on_menu(name: str) -> str:
     """The heading the prices a menu has of its own stand under, where the others stand under their
     category: "On Lunch"."""
@@ -173,23 +201,11 @@ def saves(
         )
         options = sorted((option_line(row) for row in of_save if row["kind"] == OPTION), key=lambda line: line[0])
         number = max(row["id"] for row in of_save)
-        kept = (ahead or {}).get(number)
-        last = (changed or {}).get(number) if kept is not None else None
-        ended = (back or {}).get(number) if kept is not None else None
-        called = (named or {}).get(number) if kept is not None else None
         # (said only to whoever asked for it: the lists of the prices that wait are made here too)
         end = {} if ends is None else {"ends": ends[number].isoformat() if number in ends else None}
         out.append(
             {
-                "save": number,
-                "at": at.isoformat(),
-                "ahead": kept.isoformat() if kept is not None else None,
-                "ahead_changed": last.get("at") if last is not None else None,
-                "ahead_changed_by": by_whom(last.get("by")) if last is not None else None,
-                "ahead_back_from": ended.isoformat() if ended is not None else None,
-                "ahead_early": bool(last.get("early")) if last is not None else False,
-                "ahead_name": called,
-                "by": by_whom(of_save[0]["actor"]),
+                **headed(number, of_save[0], ahead=ahead, changed=changed, back=back, named=named),
                 "up": sum(1 for row in of_save if row["now"] > row["was"]),
                 "down": sum(1 for row in of_save if row["now"] < row["was"]),
                 "sizes": [line for _, line in sizes],

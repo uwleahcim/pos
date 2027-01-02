@@ -97,8 +97,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Asking the hub…'), findsNothing);
-    expect(_lines(tester)['voids'], 'The hub has not answered about voids (an older hub: update it)');
-    expect(find.textContaining('The hub has not answered about ').evaluate().length, greaterThan(20));
+    expect(_lines(tester)['voids'], 'This hub is older than the void rules: update it (sudo hubctl update)');
+    expect(find.textContaining('This hub is older than ').evaluate().length, greaterThan(20));
   });
 
   testWidgets('a hub that does not answer in time is not taken for an old one', (tester) async {
@@ -107,7 +107,7 @@ void main() {
     expect(_lines(tester)['voids'], 'Asking the hub…');
     // (past the time a question to the hub may take)
     await _wait(tester, const Duration(seconds: 20));
-    expect(_lines(tester)['voids'], 'The hub did not answer. Go back and open this screen again.');
+    expect(_lines(tester)['voids'], 'The void rules could not be read. The hub is not answering.');
     expect(find.textContaining('older hub'), findsNothing);
     slow.answer();
   });

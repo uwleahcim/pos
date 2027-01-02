@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/local_order.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/session.dart';
@@ -17,7 +16,7 @@ Map<String, dynamic> ben() => {
 
 void main() {
   test("a line carries who added it, from the hub and from this screen's own operations", () {
-    final order = Order.fromJson({
+    final order = readOrder({
       'order_id': 'o1',
       'fields': {'server': 'Amy', 'server_id': 's1'},
       'lines': {
@@ -66,7 +65,7 @@ void main() {
     expect(find.textContaining('by Amy'), findsNothing, reason: "the order is Amy's: her own dishes need no name");
 
     // Ben steps up: the camera knew him, the session is his, and the order stays on the screen.
-    t.session.applySignIn(ben());
+    t.session.applySignIn(SignedIn.fromJson(ben()));
     await tester.pumpAndSettle();
     expect(find.byType(OrderScreen), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('e:dinner:1:EGGROLL')));

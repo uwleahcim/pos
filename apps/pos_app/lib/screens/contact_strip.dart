@@ -21,6 +21,7 @@ class ContactStrip extends StatelessWidget {
     required this.name,
     required this.thread,
     required this.calls,
+    required this.noCalls,
     required this.listens,
     this.ready,
     required this.onText,
@@ -37,6 +38,9 @@ class ContactStrip extends StatelessWidget {
   final ReadyText? ready;
 
   final OrderCalls calls;
+
+  /// What the line of the calls alone says while there is none to show.
+  final String noCalls;
 
   /// Whether the line keeps a place for the calls: the hub reads a phone server's recordings, so one may
   /// come for this order at any time.
@@ -58,7 +62,7 @@ class ContactStrip extends StatelessWidget {
     final thread = this.thread;
     if (thread == null && ready == null) {
       // the calls alone: the line they always had, with nothing in it until there is one
-      return calls.isEmpty ? const _NoCallsYet() : CallsStrip(calls: calls, onTap: onCalls);
+      return calls.isEmpty ? _NoCalls(noCalls) : CallsStrip(calls: calls, onTap: onCalls);
     }
     final text = TextStrip(name: name, thread: thread, ready: ready, onTap: onText);
     if (!listens && calls.isEmpty) return text;
@@ -138,10 +142,11 @@ class _CallsHalf extends StatelessWidget {
   }
 }
 
-/// The line of an order nobody can be texted about, on a hub that reads recordings, before any call with
-/// its number was recorded: its room, and nothing in it.
-class _NoCallsYet extends StatelessWidget {
-  const _NoCallsYet();
+/// The line of an order nobody can be texted about, on a hub that reads recordings, while there is no call with
+/// its number to show: its room, and why there is nothing in it.
+class _NoCalls extends StatelessWidget {
+  const _NoCalls(this.says);
+  final String says;
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +163,7 @@ class _NoCallsYet extends StatelessWidget {
             Icon(Icons.graphic_eq, size: 16, color: scheme.onSurfaceVariant),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('No recorded calls yet', maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+              child: Text(says, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
             ),
           ],
         ),

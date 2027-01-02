@@ -1,30 +1,40 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../coursing.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
+import '../menu_history.dart';
 import '../menu_hours.dart';
 import '../money.dart' as m;
 import '../own_prices.dart' show ownPriceId;
+import '../price_changes.dart' show savedByWords, savedWhenWords;
 import '../prices_ahead.dart' show PricesAhead, WaitingFor, waitingByName, waitsWords;
 import '../printers.dart';
 import '../settings.dart';
+import 'bar_note.dart';
 import 'comes_over.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'from_the_top.dart';
 import 'menu_costs.dart';
 import 'menu_prices.dart';
 import 'middle_words.dart';
 import 'moment.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'one_of_each.dart';
+import 'one_tap.dart';
+import 'pick_row.dart';
 import 'pin_prompt.dart';
 import 'price_changes_screen.dart';
 import 'prices_ahead_screen.dart' show AheadDoor;
 import 'report_cards.dart';
+import 'same_again.dart';
 import 'say.dart';
-import 'theme.dart' show PosColors, PosPageRoute, PosTheme, PressableScale, markedInk;
+import 'theme.dart' show goodInk, markedInk, PosColors, PosPageRoute, PosTheme, PressableScale;
+import 'unbroken_text.dart';
 import 'under_a_box.dart';
 
 part 'menu_editor/state.dart';
@@ -53,13 +63,16 @@ part 'menu_editor/dialogs.dart';
 /// group on the right. Edits stay on this screen until Save; the backend checks the whole menu and saves
 /// it in one go, or says what is wrong and saves nothing. Every terminal picks up a save within seconds.
 class MenuEditorScreen extends StatefulWidget {
-  const MenuEditorScreen({super.key, required this.api, required this.settings, this.token});
+  const MenuEditorScreen({super.key, required this.api, required this.settings, this.token, this.now});
 
   final PosApi api;
   final Settings settings;
 
   /// A token from an earlier sign-in (tests); otherwise the screen asks for a manager PIN.
   final String? token;
+
+  /// What time it is, for "Today at 9:05 AM" (tests); otherwise by this device's clock.
+  final DateTime Function()? now;
 
   @override
   State<MenuEditorScreen> createState() => _MenuEditorScreenState();

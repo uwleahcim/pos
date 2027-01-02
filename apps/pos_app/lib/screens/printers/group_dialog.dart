@@ -1,7 +1,7 @@
 part of '../printers_screen.dart';
 
-/// Which of a printer's stations print together on one ticket: a button for each station it could be,
-/// ticked for the ones picked. Two or more make a group; it pops with them, or with nothing when closed.
+/// Which of a printer's stations print together on one ticket: a button for each station it could be, lit
+/// for the ones picked. Two or more make a group; it pops with them, or with nothing when closed.
 class _GroupDialog extends StatefulWidget {
   const _GroupDialog({required this.stations, required this.picked, required this.nameOf});
 
@@ -25,6 +25,7 @@ class _GroupDialogState extends State<_GroupDialog> {
     ];
     return AlertDialog(
       title: const Text('Print together'),
+      scrollable: true, // a printer can have a dozen stations
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Column(
@@ -32,7 +33,8 @@ class _GroupDialogState extends State<_GroupDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'The stations ticked share one ticket, headed with all their names. The rest keep a ticket each.',
+              'Two or more stations picked share one ticket, headed with all their names. '
+              'The rest keep a ticket each.',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),

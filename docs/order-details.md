@@ -21,6 +21,13 @@ Across the top of the order, under its title, is one line:
   the top of the check and the menu while they are open, and nothing else on the screen is blocked: a dish
   can still be tapped beside them (and that tap puts the details away, see "Put away by a touch elsewhere").
 
+**The bar over it names the order** by its number, the customer and when it is for: "#62 Linda Chen ·
+6:05 PM". Where the bar has no room for all three it says less, and never half a name (since 2026-12-27; a
+phone cut it to "#62 Linda Chen ·..."): "#62 Linda C · 6:05 PM", then "#62 · 6:05 PM" on a phone, whose
+line under the bar has the name, then "#62" on a small phone with large type. An order for another day
+gives up its day before the name, a closed one says "closed" in each of them, and one the hub has not
+numbered yet is "To go · 6:05 PM" there (`_takeoutTitles`).
+
 Under the arrow is everything the old form asked, and it works as it did there:
 
 - **Email** (see "An email address" below).
@@ -69,8 +76,11 @@ out and a fifth to go. Nothing else on the screen moves for it (`nothing-shifts.
 set to reduce motion (Settings, Accessibility) shows and hides them at once.
 
 **What is asked in the details stays in its groups.** How the order came in (**Counter**, **Phone**,
-**Catering**) is one group, the language (**English**, **中文**) another. A row too narrow for both puts
-the language under the channel, whole; it used to leave **中文** alone on a row of its own.
+**Catering**) is one group, the language (**English**, **中文**) another, how it leaves (**Pickup**,
+**Delivery**) a third. A row too narrow for two of them puts the second under the first, whole. So a phone
+has two rows, how it came in and then the language beside how it leaves (three rows until 2026-12-27, the
+two short ones half empty), and a tablet has two as well. **Book a table** comes with **Phone** and goes
+with it, so it stands at the end of a row, and nothing moves for it.
 
 ### When the order becomes an order
 
@@ -116,14 +126,14 @@ narrower one, with a few words after them that say what the order is promised:
 - **ASAP** is how every order starts: ready as soon as the kitchen can, by the quote of its channel
   ("Ready in about 15 min", "There in about 45 min" for a delivery, with the rush and the traffic said as
   before).
-- **15 min**, **30 min**, **1 hr**: the customer wants it that long from now. The order is for that
+- **15 min**, **30 min**, **1 h**: the customer wants it that long from now. The order is for that
   minute, exactly as if the time had been picked by hand: the title and the list say the time, and the
-  kitchen's ticket prints ahead of it by the channel's quote ("For 18:45: the ticket prints 15 min
-  before"). A time sooner than the quote is said so ("For 18:20: sooner than the 20 min quote") and its
+  kitchen's ticket prints ahead of it by the channel's quote ("For 6:45 PM: the ticket prints 15 min
+  before"). A time sooner than the quote is said so ("For 6:20 PM: sooner than the 20 min quote") and its
   ticket prints as the order is sent.
 - **Later** is for any other time, today or another day. The day (**Today**, **Tomorrow**, **Another
   day**) and the time come out under the buttons. Once the time is picked they fold away again and the
-  button itself says them ("19:30", "tomorrow 12:30"); tap it to bring the day and the time back and
+  button itself says them ("7:30 PM", "tomorrow 12:30 PM"); tap it to bring the day and the time back and
   change them.
 
 The lit button is the one that holds. A tap on another changes the order at once, with no Save: **ASAP**
@@ -137,15 +147,15 @@ same words, as one that is right.
 
 Which times are offered is the location's to say: **Location** › **Quote times** › **Time buttons** (a
 manager's PIN). Four boxes hold minutes from now, 1 to 1440; an empty box is one button fewer, and all four
-empty leave **ASAP** and **Later** alone. They start as 15, 30 and 60. The buttons read "45 min", "1 hr",
-"1 hr 30".
+empty leave **ASAP** and **Later** alone. They start as 15, 30 and 60. The buttons read "45 min", "1 h",
+"1 h 30 min".
 
 - **Once the kitchen has an order for now**, its time stays: the buttons are grey. An order for later that
   was sent ahead keeps its time buttons and **Later**, to move its time; it cannot become ASAP.
 - **A catering order** always names its day and time, so it has neither ASAP nor time buttons: one button
   on the line says its day and time ("Pick its day and time" until then) and opens the details, where
   they are picked with the rest of its event.
-- **The strip over the line** that says "For 19:30" is still there, with the pack sheet's button. A tap
+- **The strip over the line** that says "For 7:30 PM" is still there, with the pack sheet's button. A tap
   on it brings the buttons and the day and the time out (the details, for a delivery or a catering order).
 
 ## On a phone
@@ -156,7 +166,7 @@ the name and the number as they stand, or faintly "Name" and "Phone" while they 
 - **A tap on the name or on the number** turns the row into the two boxes with the cursor in the one that
   was tapped. When the boxes are left (Enter, or a tap elsewhere) they fold back into the slim row, which
   now says what was typed.
-- **When it is for is the third thing the row says**: "ASAP", or the time ("18:45", "Mon 12:30"), or
+- **When it is for is the third thing the row says**: "ASAP", or the time ("6:45 PM", "Mon 12:30 PM"), or
   "Time?" in red for an order for Later with no time yet. A tap on it brings the buttons out under the
   row, over the top of the menu. A pick puts them back: **ASAP**, a time button, or the time of day picked
   for **Later**. So does a second tap on the word, or a tap anywhere else on the screen.
@@ -230,7 +240,7 @@ bartender or a manager (the check counts the table's seats); a host picks whose 
 2. Rebuild the app on every device.
 
 An updated app on a hub that was not updated works as described, without the Email box, and with the
-usual three time buttons (15 min, 30 min, 1 hr) and no boxes to change them. An old app on an updated hub
+usual three time buttons (15 min, 30 min, 1 h) and no boxes to change them. An old app on an updated hub
 still shows its pop-ups and its For later switch.
 
 ## For whoever works on the code

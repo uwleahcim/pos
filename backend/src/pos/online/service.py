@@ -1120,11 +1120,11 @@ def cut_short(arrival: Arrival) -> bool:
 
 
 def _when(at_ms: int, now_ms: int) -> str:
-    """A moment on the restaurant's own clock, for a sentence: "at 18:42", and with its day when that is
-    not the day it is said on ("on Thu Dec 24 at 18:42")."""
+    """A moment on the restaurant's own clock, for a sentence: "at 6:42 PM", and with its day when that is
+    not the day it is said on ("on Thu, Dec 24 at 6:42 PM")."""
     at = datetime.fromtimestamp(at_ms / 1000, localtime.zone())
-    clock = f"at {at:%H:%M}"
-    return clock if at.date() == localtime.day_of(now_ms) else f"on {at:%a %b} {at.day} {clock}"
+    clock = f"at {localtime.clock_words(at)}"
+    return clock if at.date() == localtime.day_of(now_ms) else f"on {localtime.day_words(at)} {clock}"
 
 
 def _since(row: Arrival) -> int:

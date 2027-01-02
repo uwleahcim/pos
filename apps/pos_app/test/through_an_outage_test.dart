@@ -202,12 +202,37 @@ void main() {
       expect(inCheck(find.text('Egg roll')), findsOneWidget);
       expect(reading, findsNothing);
       expect(checkAway, findsNothing);
-      expect(tester.widget<Text>(asRead).data, 'The hub is not answering: this check is as read at 17:02');
+      expect(tester.widget<Text>(asRead).data, 'The hub is not answering: this check is as read at 5:02 PM');
       expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, isNotNull); // the colour of trouble
       // what the hub said it comes to, not a sum worked out here
       expect(find.text('3.21'), findsOneWidget);
       expect(find.text('Total'), findsOneWidget);
-      expect(find.text('Total (updating)'), findsNothing);
+      expect(find.textContaining('updating'), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('one a hub that is there fails on stands as it was read, and its bar does not call the hub away', (
+      tester,
+    ) async {
+      final (t, slow, _) = await readAtFive(tester);
+      wide(tester);
+      await open(tester, t);
+      slow.refuse = (url) => url.path == '/orders/o1' ? http.Response('Internal Server Error', 500) : null;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(inCheck(find.text('Egg roll')), findsOneWidget);
+      expect(tester.widget<Text>(asRead).data, 'Something went wrong on the hub: this check is as read at 5:02 PM');
+      // it answers no more at all, and then it is read again
+      slow.away = (_) => true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.widget<Text>(asRead).data, 'The hub is not answering: this check is as read at 5:02 PM');
+      slow
+        ..away = ((_) => false)
+        ..refuse = ((_) => null);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(asRead, findsNothing);
       await stop(tester);
     });
 
@@ -225,7 +250,7 @@ void main() {
       now = DateTime(2026, 12, 24, 21, 30);
       slow.away = (_) => true;
       await open(tester, t);
-      expect(tester.widget<Text>(asRead).data, 'As read at 17:05');
+      expect(tester.widget<Text>(asRead).data, 'As read at 5:05 PM');
       await stop(tester);
     });
 
@@ -277,7 +302,7 @@ void main() {
       final colour = tester.widget<Text>(asRead).style?.color;
       t.api.connection.value = const Connection(error: hubAway, capturing: true);
       await tester.pump();
-      expect(tester.widget<Text>(asRead).data, 'As read at 17:02. $captureWords');
+      expect(tester.widget<Text>(asRead).data, 'As read at 5:02 PM. $captureWords');
       // one colour for the line either way: the bar's own for trouble, not the green of food that is ready
       expect(tester.widget<Text>(asRead).style?.color, colour);
       await stop(tester);
@@ -317,6 +342,7 @@ void main() {
           home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 400)); // (it waits that long for what hangs on the check)
       expect(reading, findsOneWidget);
       expect(inCheck(find.text('Egg roll')), findsNothing, reason: 'an old copy flashed before the check as it is');
       slow.answer();
@@ -396,21 +422,30 @@ void main() {
       final (t, slow, _) = await readAtFive(tester);
       slow.away = (_) => true;
       await open(tester, t);
-      expect(tester.widget<Text>(asRead).data, 'As read at 17:02');
+      expect(tester.widget<Text>(asRead).data, 'As read at 5:02 PM');
       t.api.connection.value = const Connection(error: hubAway, capturing: true);
       await tester.pump();
-      expect(tester.widget<Text>(asRead).data, 'As read at 17:02');
+      expect(tester.widget<Text>(asRead).data, 'As read at 5:02 PM');
       await stop(tester);
     });
 
     test('what the bar says, from the most room to the least', () {
-      expect(asReadWords('17:02', capturing: false), 'The hub is not answering: this check is as read at 17:02');
-      expect(asReadBriefer('17:02', capturing: false), ['As read at 17:02']);
+      expect(asReadWords('5:02 PM', capturing: false), 'The hub is not answering: this check is as read at 5:02 PM');
       expect(
-        asReadWords('17:02', capturing: true),
-        'As read at 17:02. Nothing prints, cash only, prices are estimates',
+        asReadWords('5:02 PM', capturing: false, why: hubFailed),
+        'Something went wrong on the hub: this check is as read at 5:02 PM',
       );
-      expect(asReadBriefer('17:02', capturing: true), ['As read at 17:02. Nothing prints', 'As read at 17:02']);
+      expect(asReadBriefer('5:02 PM', capturing: false), ['As read at 5:02 PM', 'No hub']);
+      expect(asReadBriefer('5:02 PM', capturing: false, why: hubFailed).last, 'Not read');
+      expect(
+        asReadWords('5:02 PM', capturing: true),
+        'As read at 5:02 PM. Nothing prints, cash only, prices are estimates',
+      );
+      expect(asReadBriefer('5:02 PM', capturing: true), [
+        'As read at 5:02 PM. Nothing prints',
+        'As read at 5:02 PM',
+        'No hub',
+      ]);
     });
 
     testWidgets('a dish added meanwhile stands under what was read, and the check is worked out anew', (tester) async {
@@ -595,9 +630,7 @@ void main() {
       t.outbox.dispose();
     });
 
-    testWidgets('the words give way to the reading mark when a hub answers that it has no such check yet', (
-      tester,
-    ) async {
+    testWidgets('the words are the hub\'s own once one answers that it has no such check yet', (tester) async {
       final (t, slow) = await slowTerminal(tester, (_) => false);
       slow.away = (_) => true;
       await open(tester, t);
@@ -607,8 +640,8 @@ void main() {
       slow.refuse = (url) => ofTheCheck(url) ? http.Response('{"detail":"no such order"}', 404) : null;
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(checkAway, findsNothing);
-      expect(reading, findsOneWidget);
+      expect(tester.widget<MiddleWords>(middleOf(checkAway)).words, 'The hub has no such check.');
+      expect(reading, findsNothing);
       await stop(tester);
     });
 
@@ -652,7 +685,7 @@ void main() {
       await open(tester, t);
       expect(inCheck(find.text('Egg roll')), findsNothing);
       expect(asRead, findsNothing);
-      expect(checkAway, findsNothing);
+      expect(tester.widget<MiddleWords>(middleOf(checkAway)).words, 'The hub has no such check.');
       await stop(tester);
     });
 
@@ -669,7 +702,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(inCheck(find.text('Egg roll')), findsNothing);
       expect(asRead, findsNothing);
-      expect(reading, findsOneWidget);
+      expect(tester.widget<MiddleWords>(middleOf(checkAway)).words, 'The hub has no such check.');
       await stop(tester);
     });
 

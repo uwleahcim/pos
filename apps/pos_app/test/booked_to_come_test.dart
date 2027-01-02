@@ -46,7 +46,7 @@ String words(WidgetTester tester, String name) => tester.widget<Text>(key(name))
 
 /// The number on the mark of booked tables, under the waitlist's button.
 String marked(WidgetTester tester, String level) =>
-    tester.widget<Text>(find.descendant(of: key('waitlist-booked:$level'), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key('waitlist-booked:$level'), matching: find.bySubtype<Text>())).data!;
 
 /// The orders screen of [who], the clock of the hub and of the screen reading now, on a hub with a waitlist
 /// ([parties], nobody unless said) and a book ([bookings], [twoAhead] unless said).
@@ -132,18 +132,18 @@ void main() {
       Booking of(Map<String, dynamic> json) => Booking.fromJson(json);
       final at = Hub.bookedAt(mon, '18:30');
       final chen = of(Hub.booking('b1', 'Chen', 4, time: '18:30', table: 'A8'));
-      expect(nextBookedWords(chen, at - 60 * minute), 'Next at 18:30: Chen, 4 guests · table A8');
-      expect(nextBookedWords(chen, at - 5 * minute), 'Next at 18:30: Chen, 4 guests · table A8');
-      expect(nextBookedWords(chen, at + 5 * minute), 'Next at 18:30: Chen, 4 guests · table A8');
+      expect(nextBookedWords(chen, at - 60 * minute), 'Next at 6:30 PM: Chen, 4 guests · table A8');
+      expect(nextBookedWords(chen, at - 5 * minute), 'Next at 6:30 PM: Chen, 4 guests · table A8');
+      expect(nextBookedWords(chen, at + 5 * minute), 'Next at 6:30 PM: Chen, 4 guests · table A8');
       // a quarter of an hour past its time with nobody seated, it is due
-      expect(nextBookedWords(chen, at + 15 * minute), 'Due since 18:30: Chen, 4 guests · table A8');
+      expect(nextBookedWords(chen, at + 15 * minute), 'Due since 6:30 PM: Chen, 4 guests · table A8');
       // no table held, and a party of one
       final lee = of(Hub.booking('b2', 'Lee', 1, time: '18:30'));
-      expect(nextBookedWords(lee, at - minute), 'Next at 18:30: Lee, 1 guest');
+      expect(nextBookedWords(lee, at - minute), 'Next at 6:30 PM: Lee, 1 guest');
       // a party that came in and waits for its table is here, however late the hour
       final here = of(Hub.booking('b3', 'Okafor', 6, time: '18:30', arrivedMs: at - 2 * minute));
-      expect(nextBookedWords(here, at - minute), 'Here for 18:30: Okafor, 6 guests');
-      expect(nextBookedWords(here, at + 40 * minute), 'Here for 18:30: Okafor, 6 guests');
+      expect(nextBookedWords(here, at - minute), 'Here for 6:30 PM: Okafor, 6 guests');
+      expect(nextBookedWords(here, at + 40 * minute), 'Here for 6:30 PM: Okafor, 6 guests');
     });
 
     test('only the book of today has tables to come', () {
@@ -172,7 +172,7 @@ void main() {
       // nobody waits: the round badge has no number, and the button says what the square one counts
       expect(find.byTooltip('Waitlist · 2 booked tables to come'), findsOneWidget);
       expect(find.descendant(of: key('waitlist-badge:ok'), matching: find.text('2')), findsOneWidget);
-      expect(find.descendant(of: key('waitlist-open'), matching: find.byType(Text)), findsOneWidget);
+      expect(find.descendant(of: key('waitlist-open'), matching: find.bySubtype<Text>()), findsOneWidget);
       expect(t.hub.bookAsks, contains(null)); // today's book was asked for
       expect(t.hub.bookPosts, isEmpty);
       expect(tester.takeException(), isNull);
@@ -238,14 +238,14 @@ void main() {
       );
       expect(key('waitlist-open'), findsOneWidget);
       expect(find.byTooltip('Waitlist'), findsOneWidget);
-      expect(find.descendant(of: key('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(find.descendant(of: key('waitlist-open'), matching: find.bySubtype<Text>()), findsNothing);
       await stop(tester);
     });
 
     testWidgets('a hub older than the book leaves the button as it was', (tester) async {
       final t = await pumpFloor(tester, mike, parties: twoWaiting, bookings: (_) => null);
       expect(find.byTooltip('Waitlist: 2 waiting'), findsOneWidget);
-      expect(find.descendant(of: key('waitlist-open'), matching: find.byType(Text)), findsOneWidget);
+      expect(find.descendant(of: key('waitlist-open'), matching: find.bySubtype<Text>()), findsOneWidget);
       expect(t.hub.requests.where((r) => r.startsWith('GET /reservations')), isNotEmpty); // it asked
       expect(tester.takeException(), isNull);
       await stop(tester);
@@ -292,7 +292,7 @@ void main() {
       // nothing booked for today: the tile has its name and no count
       await pumpFloor(tester, amy, size: phone, bookings: (_) => []);
       await openMore(tester);
-      expect(find.descendant(of: homeTile('reservations'), matching: find.byType(Text)), findsOneWidget);
+      expect(find.descendant(of: homeTile('reservations'), matching: find.bySubtype<Text>()), findsOneWidget);
       await stop(tester);
 
       // the host's button carries the mark too, and so does everybody's while a party waits
@@ -335,7 +335,7 @@ void main() {
     ) async {
       final (t, popped) = await pumpList(tester, bookings: tonight());
       expect(words(tester, 'waitlist-booked-count'), '2 booked tables to come');
-      expect(words(tester, 'waitlist-booked-next'), 'Next at 19:30: Chen, 4 guests · table A8');
+      expect(words(tester, 'waitlist-booked-next'), 'Next at 7:30 PM: Chen, 4 guests · table A8');
       // above whoever waits, and above the word that nobody does
       expect(tester.getTopLeft(key('waitlist-booked')).dy < tester.getTopLeft(key('waitlist-empty')).dy, isTrue);
       expect(t.hub.bookAsks, [null]);
@@ -353,7 +353,7 @@ void main() {
           Hub.booking('b2', 'Okafor', 6, time: '20:00'),
         ],
       );
-      expect(words(tester, 'waitlist-booked-next'), 'Due since 18:40: Chen, 4 guests');
+      expect(words(tester, 'waitlist-booked-next'), 'Due since 6:40 PM: Chen, 4 guests');
       await stop(tester);
 
       await pumpList(
@@ -361,7 +361,7 @@ void main() {
         bookings: [Hub.booking('b1', 'Chen', 4, time: '18:40', arrivedMs: seven - 3 * minute)],
       );
       expect(words(tester, 'waitlist-booked-count'), '1 booked table to come');
-      expect(words(tester, 'waitlist-booked-next'), 'Here for 18:40: Chen, 4 guests');
+      expect(words(tester, 'waitlist-booked-next'), 'Here for 6:40 PM: Chen, 4 guests');
       await stop(tester);
     });
 
@@ -444,7 +444,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(words(tester, 'waitlist-booked-count'), '1 booked table to come');
-      expect(words(tester, 'waitlist-booked-next'), 'Next at 20:00: Okafor, 6 guests');
+      expect(words(tester, 'waitlist-booked-next'), 'Next at 8:00 PM: Okafor, 6 guests');
 
       hub.bookings!.add(Hub.booking('b1', 'Chen', 4, time: '19:30', table: 'A8'));
       live.changed(topics: ['reservations']);
@@ -452,7 +452,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // told reads are a second apart at the least
       await tester.pumpAndSettle();
       expect(words(tester, 'waitlist-booked-count'), '2 booked tables to come');
-      expect(words(tester, 'waitlist-booked-next'), 'Next at 19:30: Chen, 4 guests · table A8');
+      expect(words(tester, 'waitlist-booked-next'), 'Next at 7:30 PM: Chen, 4 guests · table A8');
       // and it goes with the last of them
       for (final b in hub.bookings!) {
         b['status'] = 'cancelled';
@@ -485,7 +485,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(words(tester, 'waitlist-booked-count'), '11 booked tables to come');
-      expect(words(tester, 'waitlist-booked-next'), startsWith('Next at 19:30: Bartholomew-Fitzgerald, 12 guests'));
+      expect(words(tester, 'waitlist-booked-next'), startsWith('Next at 7:30 PM: Bartholomew-Fitzgerald, 12 guests'));
       final row = tester.getRect(key('waitlist-booked'));
       expect(row.left >= 0 && row.right <= 320, isTrue, reason: '$row');
       // two lines at the most, and the whole of it is inside the row

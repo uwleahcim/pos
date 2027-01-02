@@ -85,6 +85,56 @@ void main() {
     });
   });
 
+  test('on a phone held on its side no table stands on another, whatever phone it is', () {
+    // (the map from the bar of rooms to the foot of the screen, with the two buttons in its corner)
+    for (final view in const [Size(844, 280), Size(750, 259), Size(740, 250), Size(667, 265), Size(568, 210)]) {
+      for (final room in [null, 'D', 'AB', 'JK']) {
+        final growth = FloorGrowth.of(tablesOf(plan, room));
+        final places = FloorLayout.of(growth, view, top: room == null ? 32 : 16, right: 248).places.toList();
+        for (var i = 0; i < places.length; i++) {
+          for (var j = i + 1; j < places.length; j++) {
+            final pair = '${places[i].table.id} and ${places[j].table.id} on $view, room $room';
+            expect(touch(places[i], places[j]), isFalse, reason: pair);
+          }
+          expect(places[i].bounds.right, lessThanOrEqualTo(view.width - 247), reason: places[i].table.id);
+          // (the smallest phone there is, held on its side, has not the height for more)
+          expect(places[i].side + 0.01, greaterThanOrEqualTo(view.width < 600 ? 15 : 22), reason: places[i].table.id);
+        }
+      }
+    }
+  });
+
+  test('on a low screen a table is no smaller than the height asks for', () {
+    // The heights a map has on the smallest phone there is held on its side, on one a little higher, and on every other.
+    for (final (high, smallest) in const [(210.0, 15.0), (230.0, 18.0), (250.0, 22.0), (280.0, 22.0)]) {
+      for (final wide in const [568.0, 700.0, 844.0]) {
+        final layout = FloorLayout.of(FloorGrowth.of(plan.tables), Size(wide, high), top: 32, right: 248);
+        expect(layout.smallest, smallest, reason: '$wide across and $high high');
+      }
+    }
+  });
+
+  test('tables that were moved apart do not touch: the eye tells one from the next', () {
+    for (final (view, right) in const [
+      (phone, 12.0),
+      (Size(320, 400), 12.0),
+      (Size(844, 280), 248.0),
+      (Size(740, 250), 248.0),
+      (Size(568, 210), 248.0),
+    ]) {
+      for (final room in [null, 'D', 'AB', 'JK']) {
+        final growth = FloorGrowth.of(tablesOf(plan, room));
+        final places = FloorLayout.of(growth, view, top: room == null ? 32 : 16, right: right).places.toList();
+        for (var i = 0; i < places.length; i++) {
+          for (var j = i + 1; j < places.length; j++) {
+            final pair = '${places[i].table.id} and ${places[j].table.id} on $view, room $room';
+            expect(touch(places[i], places[j], -1), isFalse, reason: pair); // (a point between them, at the least)
+          }
+        }
+      }
+    }
+  });
+
   group('on the screen', () {
     test('the whole floor on a phone: far larger tables than the plan drawn to fit, all of them on the screen', () {
       final layout = layoutOf(plan, phone);

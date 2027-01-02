@@ -21,12 +21,7 @@ mixin _HubKeysSaying on _HubKeysCore {
     try {
       said = await ask();
     } on ApiException catch (err) {
-      said = (
-        words: err.status == null
-            ? 'The hub did not answer.'
-            : _sentence(err.detail?['message'] as String? ?? err.message),
-        bad: true,
-      );
+      said = (words: sentence(whyNot(err)), bad: true);
     }
     if (!mounted) return;
     setState(() {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/price_changes.dart';
 import 'package:pos_app/print_log.dart';
+import 'package:pos_app/screens/bar_note.dart';
 import 'package:pos_app/screens/menu_editor.dart';
 import 'package:pos_app/screens/price_changes_screen.dart';
 import 'package:pos_app/screens/span_report.dart' show ReportLine;
@@ -170,8 +171,8 @@ void main() {
       expect(PriceOfSize.fromJson(size(null, null, null, '1.00', '2.00')).what, 'A dish');
     });
 
-    test('an answer with nothing the page knows reads as no saves, and a save with no time still has its number', () {
-      expect(PriceChanges.fromJson(const {}).saves, isEmpty);
+    test('no save is a list with nothing in it, and a save with no time still has its number', () {
+      expect(PriceChanges.fromJson(const {'saves': <dynamic>[]}).saves, isEmpty);
       final save = PriceSave.fromJson(const {'save': 4, 'at': 'x'});
       expect((save.save, save.at, save.count), (4, null, 0));
     });
@@ -187,7 +188,7 @@ void main() {
     test('the day of a save beside today', () {
       expect(saveDayWords(DateTime(2026, 12, 8, 9, 5), now()), 'Today');
       expect(saveDayWords(DateTime(2026, 12, 7, 23, 59), now()), 'Yesterday');
-      expect(saveDayWords(DateTime(2026, 12, 1, 16, 30), now()), 'Tue Dec 1');
+      expect(saveDayWords(DateTime(2026, 12, 1, 16, 30), now()), 'Tue, Dec 1');
       expect(saveDayWords(DateTime(2025, 12, 8, 9), now()), 'Dec 8, 2025');
       // (a day is a day of the calendar: a minute before midnight is yesterday a minute after it)
       expect(saveDayWords(DateTime(2026, 12, 7, 23, 59), DateTime(2026, 12, 8, 0, 1)), 'Yesterday');
@@ -207,7 +208,7 @@ void main() {
       expect(said(tester, 'price-save-says:17'), 'Saved by Mike · 6 prices went up, 1 went down');
       expect(said(tester, 'price-save-when:14'), 'Yesterday at 9:40 PM');
       expect(said(tester, 'price-save-says:14'), 'Saved by Holly · 1 price went down');
-      expect(said(tester, 'price-save-when:9'), 'Tue Dec 1 at 4:30 PM');
+      expect(said(tester, 'price-save-when:9'), 'Tue, Dec 1 at 4:30 PM');
       expect(said(tester, 'price-save-says:9'), 'Saved by an import of the menu · 1 price went up');
       final tops = [
         for (final save in [17, 14, 9]) tester.getTopLeft(key('price-save:$save')).dy,
@@ -288,7 +289,7 @@ void main() {
     testWidgets('a hub that does not answer is asked again with Try again', (tester) async {
       final t = await pumpList(tester, saves: [raise()], hub: (hub) => hub.priceChangesDown = true);
       expect(key('price-changes-stopped'), findsOneWidget);
-      expect(find.text('The hub is not answering.'), findsOneWidget);
+      expect(find.text('The prices that changed could not be read. The hub is not answering.'), findsOneWidget);
       t.hub.priceChangesDown = false;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
@@ -367,18 +368,28 @@ void main() {
 
       t.hub.down = true; // the cable pulled
       await print();
-      expect(find.text('The hub is not answering: nothing was printed'), findsOneWidget);
+      expect(find.text('The hub is not answering: nothing was printed.'), findsOneWidget);
 
       // the hub is back and its answer never comes: it may well be printing
-      t.hub
-        ..down = false
-        ..deaf = true;
+      t.hub.down = false;
+      await t.api.health();
+      t.hub.deaf = true;
       await print();
       expect(
         find.text('The hub took too long to answer. The prices may still have printed: look before printing again.'),
         findsOneWidget,
       );
       expect(tester.widget<FilledButton>(key('price-save-print:17')).onPressed, isNotNull, reason: 'it can be tried');
+
+      // nor does the page say that nothing printed of an answer it cannot read
+      t.hub
+        ..deaf = false
+        ..garbled = true;
+      await print();
+      expect(
+        find.text("The hub's answer could not be read. The prices may still have printed: look before printing again."),
+        findsOneWidget,
+      );
     });
 
     testWidgets('while a print is asked for its button waits, and nothing on the page moves', (tester) async {
@@ -551,10 +562,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(key('price-save:14'), findsOneWidget, reason: 'the list stays up');
-      expect(key('price-changes-stopped'), findsNothing);
+      expect(tester.widget<BarTitle>(find.byType(BarTitle)).note, isNull);
       await tester.tap(key('price-changes-refresh'));
       await tester.pumpAndSettle();
-      expect(find.text('The hub is not answering.'), findsOneWidget);
+      expect(key('price-save:14'), findsOneWidget, reason: 'and it does when it is asked');
+      expect(tester.widget<BarTitle>(find.byType(BarTitle)).note, startsWith('The hub is not answering'));
       await finish(tester, live, t);
     });
   });

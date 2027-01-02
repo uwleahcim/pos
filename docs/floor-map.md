@@ -15,7 +15,8 @@ a row of stools under the dining rooms, and C and D are still left of the main d
 
 **What a table says is written at a size that reads.** The table's name is never under 12 points and the
 other words never under about 10, on a phone as on a Mac. A larger table writes larger (a name up to 22
-points), but no table writes smaller to fit more in.
+points), but no table writes smaller to fit more in. A name that stands alone on a small table may come nearer to its
+edge, so that a round table and one turned on its corner write theirs as large as a square one beside them.
 
 **A table with no room for everything says less.** What matters least at a glance goes first:
 
@@ -41,11 +42,13 @@ it starts at twelve o'clock, drains counter-clockwise, turns amber and then flas
 its badge is the minutes alone ("7m", "+2m"), and the badge for dishes waiting to be carried is the mark
 and the count ("2").
 
-**Rooms.** On the map of the whole floor each room has a faint frame with its name. Tap a room's name in
-the bar above the map, or tap the room's frame on the map itself, and that room is shown by itself with
-its tables as large as the screen allows. The tables glide from where they were to where they now stand,
-so the eye keeps its place. **Whole floor** brings every room back. Somebody who has animations turned
-off on the device gets the room at once.
+**Rooms.** On the map of the whole floor each room has a faint frame with its name in the upper left corner, or, where
+a table stands there, in another corner that is free. In a narrow frame the name is written smaller, and nearer to the
+frame's side, sooner than be cut (on the smallest phone there is, held on its side, a long one still ends in dots).
+Tap a room's name in the bar above the map, or tap the room's frame on the map itself, and that room is shown by itself
+with its tables as large as the screen allows. The tables glide from where they were to where they now stand, so the eye
+keeps its place. **Whole floor** brings every room back. Somebody who has animations turned off on the device gets the
+room at once.
 
 **On a phone** the whole floor is the overview: every table by name and colour, its ring and badges, how
 long the taller tables have sat, and the marks above. Its room is one tap away and says the rest.
@@ -54,12 +57,16 @@ long the taller tables have sat, and the marks above. Its room is one tap away a
 | ------------------------- | ------------------------------------------ | ---------------- |
 | Phone (375 to 430 wide)   | 26 points                                  | 44 points        |
 | The narrowest phone (320) | 22 points                                  | 44 points        |
+| Phone held on its side    | 22 points                                  | 26 points        |
+| The smallest on its side  | 15 points                                  | 22 points        |
 | Tablet on its side        | 32 points                                  | 44 and more      |
 | Mac                       | 38 points                                  | 44 and more      |
 
 (On the plan drawn to scale, a four-top on a phone was about 10 points across.) Where a small screen
 cannot give every table that much room in its own place, the tables in the way give a little, and none
-changes its order in its row.
+changes its order in its row. **No table stands on another**, on any screen: where 22 points are too many for that, the
+tables are drawn smaller. (A phone held on its side is 320 to 430 high, and until 28 December 2026 up to twelve pairs of
+tables stood on each other there.)
 
 **Your own text size counts.** With the device's text set larger, the words on the tables are larger too,
 up to a third: more than that a table has no room for, and it would say less instead. **Whose table it is
@@ -72,7 +79,10 @@ corner where the star of a tagged guest would stand, whatever the table's size. 
 the old POS has on the order (`MGR`).
 
 **No table hides under the screen's buttons.** Where **Tab** and **To go** float over the corner of the
-map, the map ends above them.
+map, the map ends above them, or beside them where that leaves the tables more room: on a phone held on its side.
+
+**A phone held on its side gives its height to the tables.** The row under the map that says what the colours mean is
+left out there; hold the phone upright and it is back.
 
 Two fingers still make the map larger, and a tap, a hold, moving a table, **Mine**, the colours of the
 stages and the row under the map are as they were.
@@ -82,8 +92,11 @@ stages and the row under the map are as they were.
 - A table cannot be made larger than its neighbours allow, so on the map of the whole floor a table
   turned on its corner says two lines at most, on a tablet too: its name, and the party with its minutes.
   Its server's name is in its room.
-- On a 320-point phone the names on the tables turned on their corners are drawn a little smaller than 12
-  points, and one stool of the bar stands a little out of its row.
+- On a 320-point phone one stool of the bar stands a little out of its row. The smallest phone there is, 568 by 320, held
+  on its side, draws the names on its tables at 7 to 12 points: a room by itself has them larger.
+- On a phone held on its side half of the map's width stands empty beside the floor, which is taller than it is wide. The
+  rooms side by side would give each table about 30 points there and not 22, but the bar would no longer be under the
+  dining rooms.
 - None of this was tried on the restaurant's own devices: it was built and checked with pictures of the
   restaurant's real plan at the sizes of a phone, a tablet and a Mac, in light and dark.
 
@@ -108,5 +121,6 @@ stages and the row under the map are as they were.
 - Tests: `test/floor_layout_test.dart` (growing, fitting, no two tables in each other's way on any screen,
   the rooms' frames, the room across a table), `test/floor_readable_test.dart` (the sizes of the words,
   what a table says on a phone and in its room, the glide, large type, the marks on the edge, the
-  screen's buttons), and the tests of what a table says at a size with the room for all of it
+  screen's buttons, a phone held on its side, the rooms' names), and the tests of what a table says at a size with the
+  room for all of it
   (`floor_test.dart`, `floor_guests_test.dart`, `booked_tables_test.dart`, `table_timers_test.dart`).

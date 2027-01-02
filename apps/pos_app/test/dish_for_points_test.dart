@@ -457,7 +457,7 @@ void main() {
         ),
         findsOne,
       );
-      expect(find.descendant(of: key('points-reward:EGGROLL'), matching: find.byType(Text)), findsNWidgets(2));
+      expect(find.descendant(of: key('points-reward:EGGROLL'), matching: find.bySubtype<Text>()), findsNWidgets(2));
       // with the switch turned on in the box, the drink's mark goes
       await tapKey(tester, 'points-spend-alcohol');
       expect(find.text('An alcoholic drink: not while points pay for none'), findsNothing);
@@ -578,7 +578,8 @@ void main() {
       expect(
         find.descendant(
           of: key('discount-$id'),
-          matching: find.text('Points · on Egg roll · 60 points · Mike approved'),
+          // (who approved it has no room in a test's letters, twice as wide as a device's)
+          matching: find.text('Points · on Egg roll · 60 points'),
         ),
         findsOne,
       );
@@ -772,7 +773,7 @@ void main() {
   });
 
   group('a dish that changes checks', () {
-    Order traded() => Order.fromJson({
+    Order traded() => readOrder({
       'order_id': 'o1',
       'status': 'open',
       'fields': {'table': 'A7'},
@@ -824,7 +825,7 @@ void main() {
         staysBehind([order], whose: "A7's whole check", to: 'B5'),
         "Points traded for a dish stay behind too: they are the guest's again.",
       );
-      final plain = Order.fromJson({
+      final plain = readOrder({
         'order_id': 'o3',
         'status': 'open',
         'fields': {'table': 'A8'},

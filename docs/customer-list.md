@@ -10,8 +10,8 @@ their line in the guest list (`guest-list.md`).
 - The to-go form of their call, or of their number typed on an order, fills in **their name**, and their
   **e-mail address** and **delivery address** where the list has one.
 - The line on how well the restaurant knows them counts the orders from before: `38 orders since Mar 2012,
-  the last on 12 Oct, all before this POS`. Once they order here, both are counted, and it says how many
-  were before: `40 orders since Mar 2012, the last on 3 Nov, 38 of them before this POS`. Where the list
+  the last on Oct 12, all before this POS`. Once they order here, both are counted, and it says how many
+  were before: `40 orders since Mar 2012, the last on Nov 3, 38 of them before this POS`. Where the list
   does not say when somebody first ordered (the website only says when they ordered last), "since" is left
   out, never made up.
 - **Their note**, where the list has one ("NO MSG"), is the note of that customer: on the form, in the strip

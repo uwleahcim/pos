@@ -2,15 +2,19 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart';
 import '../dishes_report.dart' show DishMeasure;
 import '../sales_report.dart';
 import '../timeclock.dart' show hoursMinutes;
 import 'dishes_screen.dart';
 import 'fold_away.dart';
+import 'not_read.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// Sales over any days, for a manager (docs/sales-report.md): one day, the seven or the twenty-eight just
 /// gone, or any days picked on the calendar, each figure beside the same days whole weeks earlier. The
@@ -50,7 +54,7 @@ class _SalesScreenState extends State<SalesScreen> {
   SalesChoice _choice = SalesChoice.week;
   DateTimeRange? _other;
   SalesReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
 
   /// How many times other days were picked: each time the list is a new one, laid out from its top (a list
@@ -119,7 +123,7 @@ class _SalesScreenState extends State<SalesScreen> {
     } on ApiException catch (err) {
       error = err.status == 404
           ? 'This hub is older than this table. Update the hub, then copy again.'
-          : reportError(err, 'this table');
+          : reportError(err, 'this table').why;
     } on PlatformException {
       error = 'This device would not take it on its clipboard.';
     }
@@ -261,8 +265,8 @@ class _SalesScreenState extends State<SalesScreen> {
       _figure(
         'sales-turn',
         'A table, opened to closed',
-        now: span.turnMinutes == null ? '–' : minutesWords(span.turnMinutes!),
-        before: before.turnMinutes == null ? '–' : minutesWords(before.turnMinutes!),
+        now: span.turnMinutes == null ? '–' : lengthWords(span.turnMinutes!),
+        before: before.turnMinutes == null ? '–' : lengthWords(before.turnMinutes!),
         change: changeWords(span.turnMinutes ?? 0, before.turnMinutes ?? 0),
         note: count(span.turnTables, 'table', 'tables'),
         judged: false,
@@ -492,7 +496,7 @@ class _SalesScreenState extends State<SalesScreen> {
     final foot = [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-        child: Text(
+        child: UnbrokenText(
           'A day runs from 4 AM to 4 AM. A check counts on the day it was opened, or on the day it is for when '
           'that is later; a check voided whole is no sale. Every sale and every payment is in these figures. '
           "A table's time is the middle one of the tables closed: half stood longer, half not as long. "
@@ -771,8 +775,8 @@ class _SalesScreenState extends State<SalesScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = SpanError(prefix: 'sales', message: _error!, onRetry: _load);
+    if (report == null && _error != null) {
+      body = SpanError(prefix: 'sales', why: _error!, onRetry: _load);
     } else if (report == null) {
       body = SpanReading(prefix: 'sales', many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
@@ -790,17 +794,7 @@ class _SalesScreenState extends State<SalesScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sales'),
-        actions: [
-          IconButton(
-            key: const ValueKey('sales-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: readBar(context, 'Sales', prefix: 'sales', failed: report == null ? null : _error, onRead: _load),
       // The buttons that pick the days stand over the page's own edge, whichever width it is drawn at.
       body: Column(
         children: [

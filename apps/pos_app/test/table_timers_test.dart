@@ -546,7 +546,7 @@ void main() {
     await tester.enterText(find.byType(TextField).last, '9999');
     await tester.pumpAndSettle();
     await bringUp(tester, 'table-timers');
-    expect(find.textContaining('The hub has not answered about table timers'), findsOneWidget);
+    expect(find.text('This hub is older than the table timers: update it (sudo hubctl update)'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('table-timers')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('timers-save')), findsNothing);

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../floor.dart';
+import '../money.dart' show dollars;
 import '../roster.dart';
 import 'lot_comp_dialog.dart' show dishes;
 import 'server_picker.dart';
@@ -166,6 +167,7 @@ class LandingDialog extends StatelessWidget {
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
+      scrollable: true, // its three buttons stand in a column on a small phone
       title: Text('${to.label} is seated'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
@@ -264,7 +266,7 @@ class _CheckTile extends StatelessWidget {
     ].join(' · ');
     final what = [
       check.items == 0 ? 'no dishes yet' : dishes(check.items),
-      if (check.total != null) '\$${check.total}',
+      if (check.total != null) dollars(check.total!),
     ];
     return Material(
       color: scheme.surfaceContainerLow,

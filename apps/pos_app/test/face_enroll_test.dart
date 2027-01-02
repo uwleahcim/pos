@@ -6,11 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/faces.dart';
 import 'package:pos_app/screens/face_enroll_dialog.dart';
+import 'package:pos_app/screens/face_guide.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/tags.dart';
+import 'package:pos_app/words.dart' show endingIn;
 
+import 'every_look.dart' show Look, longGuest, phone, smallPhone;
 import 'hub.dart';
 import 'location_rows.dart';
+import 'look_leftovers_test.dart' show device, key, phoneLarge, phoneSide, smallSide, smallUsual;
+import 'pin_no_hub_test.dart' show deviceLetters;
+import 'words_whole_test.dart' show notWhole;
 
 class FrameCamera extends EventCamera {
   int frames = 0;
@@ -93,11 +100,13 @@ Future<Terminal> pumpLocation(WidgetTester tester, {EventCamera? camera, TagRead
 String hint(WidgetTester tester) => tester.widget<Text>(find.byKey(const ValueKey('enroll-hint'))).data!;
 
 void main() {
+  setUpAll(deviceLetters); // what is in view hangs on how wide the words are
+
   testWidgets('the card lists the staff with their enrollment, the switch and the forget button', (tester) async {
     final t = await pumpLocation(tester);
     expect(find.text('Sign in by face'), findsOneWidget);
     expect(find.text('Hub ready · 1 enrolled · switched off: no screen looks until the switch is on'), findsOneWidget);
-    expect(find.text('Server · Enrolled, 5 views on 11/1'), findsOneWidget);
+    expect(find.text('Server · Enrolled on Nov 1, 2025 · 5 views'), findsOneWidget);
     expect(find.text('Bartender · Not enrolled: signs in by PIN'), findsOneWidget);
     expect(find.text('Enroll again'), findsOneWidget);
     expect(find.text('Enroll'), findsOneWidget);
@@ -164,7 +173,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('enroll-done')));
     await tester.pumpAndSettle();
     expect(find.text('Ben: 5 views enrolled'), findsOneWidget);
-    expect(find.text('Bartender · Enrolled, 5 views on 10/27'), findsOneWidget);
+    expect(find.text('Bartender · Enrolled on Oct 27, 2024 · 5 views'), findsOneWidget);
     expect(find.byKey(const ValueKey('forget:s2')), findsOneWidget);
   });
 
@@ -228,8 +237,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(t.hub.tagged, [('s2', '04A2B3C4D5E6F7')]);
     expect(find.text('A tag for Ben'), findsNothing, reason: 'kept: the dialog closes');
-    expect(find.text('Ben: tag …E6F7 kept'), findsOneWidget);
-    expect(find.text('Bartender · Not enrolled: signs in by tag or PIN · tag …E6F7'), findsOneWidget);
+    expect(find.text('Ben: tag ${endingIn('E6F7')} kept'), findsOneWidget);
+    expect(find.text('Bartender · Not enrolled: signs in by tag or PIN · tag ${endingIn('E6F7')}'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5)); // the word about it goes
     await tester.pumpAndSettle();
     // Someone else's tag.
@@ -262,7 +271,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tag-save')));
     await tester.pumpAndSettle();
     expect(t.hub.tagged, [('s1', '04:A2:B3:C4')], reason: 'as typed; the hub tidies it');
-    expect(find.text('Amy: tag …B3C4 kept'), findsOneWidget);
+    expect(find.text('Amy: tag ${endingIn('B3C4')} kept'), findsOneWidget);
   });
 
   testWidgets('a screen without a camera cannot enroll', (tester) async {
@@ -282,8 +291,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await bringUp(tester, 'faces-enabled');
-    expect(find.textContaining('The hub has not answered about face sign-in'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('faces-enabled'))).onChanged, isNull);
+    expect(find.text('This hub is older than face sign-in: update it (sudo hubctl update)'), findsOneWidget);
+    // (no switch: a hub without it is neither on nor off)
+    expect(tester.widget(find.byKey(const ValueKey('faces-enabled'))), isNot(isA<SwitchListTile>()));
+    expect(find.byKey(const ValueKey('staff:s2')), findsNothing);
   });
 
   testWidgets('the dialog on its own: a hub error is shown and the views go on', (tester) async {
@@ -306,6 +317,94 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('2 of 5 views'), findsOneWidget);
     expect(camera.frames, 2);
+  });
+
+  // The person looks at the picture and does what the words under it ask. On a small phone the box was taller than
+  // the screen, and each time the words took a line more or less, everything in it moved by itself.
+  group('The box of enrolling a face, on a phone', () {
+    const person = StaffEntry(staffId: 's2', name: longGuest, role: 'bartender');
+    final parts = {
+      'the picture': find.byType(FaceGuide),
+      'the dots': key('enroll-progress'),
+      'the count': find.textContaining('of 5 views'),
+    };
+
+    /// The box on [look] in a device's own letters; the hub says [answers], one for each view.
+    Future<void> pumpBox(WidgetTester tester, Look look, List<Map<String, dynamic>> answers) async {
+      final t = await terminal(tester);
+      t.hub.enrollAnswers = answers;
+      device(tester, look);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          home: FaceEnrollDialog(
+            api: t.api,
+            token: 'tok-admin',
+            staff: person,
+            camera: FrameCamera(),
+            device: 't1',
+            interval: const Duration(milliseconds: 100),
+          ),
+        ),
+      );
+    }
+
+    for (final look in const <Look>[phone, phoneLarge, smallUsual, smallPhone, phoneSide]) {
+      testWidgets('all of it is in view, and the picture is the part that gives way: ${look.name}', (tester) async {
+        await pumpBox(tester, look, [step(accepted: false, reason: 'looks_like', samples: 0, looksLike: longGuest)]);
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(tester.takeException(), isNull);
+        final box = tester.getRect(find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first);
+        final button = tester.getRect(key('enroll-cancel'));
+        expect(box.expandToInclude(button), box);
+        for (final part in [...parts.values, key('enroll-hint')]) {
+          expect(box.expandToInclude(tester.getRect(part)), box, reason: '$part');
+          expect(tester.getRect(part).bottom, lessThanOrEqualTo(button.top), reason: '$part is not under the button');
+        }
+        expect(notWhole(tester, inside: find.byType(Dialog)), isEmpty);
+        expect(tester.getSize(find.byType(FaceGuide)).height, greaterThanOrEqualTo(96), reason: 'a face can be seen');
+        final oval = tester.widget<FaceGuide>(find.byType(FaceGuide));
+        expect(oval.width / oval.height, closeTo(120 / 156, 0.01), reason: 'smaller, and still a face');
+      });
+    }
+
+    testWidgets('where there is no room for the picture and the words it scrolls: ${smallSide.name}', (tester) async {
+      await pumpBox(tester, smallSide, [step(samples: 1)]);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(FaceGuide)).height, greaterThanOrEqualTo(96));
+      await tester.ensureVisible(parts['the count']!);
+      await tester.pump();
+      expect(parts['the count']!.hitTestable(), findsOneWidget);
+      expect(key('enroll-cancel').hitTestable(), findsOneWidget);
+    });
+
+    for (final look in const <Look>[phone, smallPhone]) {
+      testWidgets('what it asks for next moves nothing: ${look.name}', (tester) async {
+        await pumpBox(tester, look, [
+          step(accepted: false, reason: 'no_face', samples: 0),
+          step(samples: 1),
+          step(accepted: false, reason: 'looks_like', samples: 1, looksLike: 'Amy'),
+          step(accepted: false, reason: 'blurry', samples: 1),
+          step(samples: 2),
+        ]);
+        await tester.pump(); // the first frame: nothing was asked of the hub yet
+        final first = {for (final MapEntry(:key, :value) in parts.entries) key: tester.getRect(value)};
+        // (the letters of a test are even by themselves, a Mac's and an iPhone's are not)
+        expect(tester.widget<Text>(parts['the count']!).style?.fontFeatures, PosTheme.tabular);
+        final button = tester.getRect(key('enroll-cancel'));
+        final said = <String>{hint(tester)};
+        for (var n = 0; n < 5; n++) {
+          await tester.pump(const Duration(milliseconds: 110));
+          said.add(hint(tester));
+          for (final MapEntry(key: name, value: part) in parts.entries) {
+            expect(tester.getRect(part), first[name], reason: '$name, under "${hint(tester)}"');
+          }
+          expect(tester.getRect(key('enroll-cancel')), button, reason: '"Cancel" is "Stop here" once a view is kept');
+        }
+        expect(said, hasLength(4), reason: 'it said four things: $said');
+      });
+    }
   });
 }
 

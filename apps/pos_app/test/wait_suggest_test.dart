@@ -122,9 +122,11 @@ void main() {
         longestMinutes: 60,
         like: false,
       );
-      expect(mixed.why(), 'A party of 7 or more ahead has waited 1 h 00 already.');
+      expect(mixed.why(), 'A party of 7 or more ahead has waited 1 h already.');
       const long = WaitSuggestion(from: 1, to: 2, minutes: 90, aboutMinutes: 110, ahead: 17, eachMinutes: 6);
-      expect(long.words, '1 h 30 or more (about 1 h 50)');
+      expect(long.words, '1 h 30 min or more (about 1 h 50 min)');
+      const longest = WaitSuggestion(from: 1, to: 2, minutes: 90, aboutMinutes: 90, ahead: 15, eachMinutes: 6);
+      expect(longest.words, '1 h 30 min');
     });
 
     test('the hub answer is read by size, and a row with no wait is no suggestion', () {
@@ -214,7 +216,7 @@ void main() {
       expect(outlined(tester), ['party-quote:90']);
       expect(
         line(tester),
-        'Suggested: 1 h 30 or more (about 1 h 50). 17 parties are ahead, at about 6 min a party tonight.',
+        'Suggested: 1 h 30 min or more (about 1 h 50 min). 17 parties are ahead, at about 6 min a party tonight.',
       );
       await stop(tester);
     });
@@ -266,7 +268,7 @@ void main() {
         Hub.suggested(7, 60, 45, about: 41, by: 'longest', ahead: 1, longest: 41),
       ];
       await tapKey(tester, 'party-add');
-      expect(line(tester), startsWith('Suggested: 1 h 30 or more (about 1 h 50).'));
+      expect(line(tester), startsWith('Suggested: 1 h 30 min or more (about 1 h 50 min).'));
       expect(tester.takeException(), isNull);
       await tester.tap(key('party-size:8'));
       await tester.pump();
