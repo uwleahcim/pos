@@ -196,13 +196,18 @@ void main() {
         tester,
       ) async {
         final t = await device(tester, ahead: ahead);
-        final soon = hubNow(ahead).add(const Duration(seconds: 4)).millisecondsSinceEpoch;
+        // (by the hub's time as this device has it: an answer says it to the second, so it has it to half a second)
+        final soon = t.api.nowMs() + 4000;
         t.hub.quotes = quotesNow(rush: 20, until: soon);
         await pumpOrdersOn(tester, t);
         expect(find.byKey(const ValueKey('rush-tag')), findsOneWidget);
         // The screen's clock rings once, when the rush is over; the wall clock has to get there too.
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 4200)));
-        await tester.pump(const Duration(seconds: 5));
+        await tester.runAsync(() async {
+          while (t.api.nowMs() < soon) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+        await tester.pump(const Duration(seconds: 6));
         expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
         await stop(tester);
       });
