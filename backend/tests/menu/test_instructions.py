@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal as D
 
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
+from pos.menu.defs import Group, Option
 from pos.menu.engine import all_problems
 from pos.menu.fixtures.example import build_example
 from pos.menu.request import LineRequest, Selection
@@ -82,3 +84,41 @@ def test_the_price_preview_shows_the_instruction_on_the_choice():
     assert D(by_option["addons:shrimp"]["price"]) == 0
     assert (by_option["rice:brown"]["label"], by_option["rice:brown"]["price"]) == ("SIDE Brown rice", "1.00")
     assert "SIDE 糙米" in priced["kitchen"][0]["labels"] and "NO 加虾" in priced["kitchen"][0]["labels"]
+
+
+def test_what_is_left_off_may_be_out(engine):
+    """ "No shrimp" on a dish that was rung before the shrimp ran out: the line was refused when it was changed later
+    ("addons:shrimp is sold out"), though none is asked for."""
+    engine.set_availability("addons:shrimp", "sold_out")
+    without = Selection("addons", "addons:shrimp", prefix="no")
+    line = engine.resolve(LineRequest("GTC:pint", 1, "dinner:87", (without,)))
+    assert line.ok and [m.kitchen_label for m in line.modifiers if m.option_id == "addons:shrimp"] == ["NO 加虾"]
+    # any other word asks for some
+    for word in (None, "extra", "side", "light"):
+        pick = Selection("addons", "addons:shrimp", prefix=word)
+        assert [p.code for p in engine.validate(LineRequest("GTC:pint", 1, "dinner:87", (pick,)))] == ["sold_out"]
+
+
+def test_what_is_left_off_may_be_gone_from_the_menu(engine, defs):
+    """The line was rung in the morning, and the shrimp taken off the menu since: "no shrimp" stays as it was said."""
+    defs.options["addons:shrimp"] = replace(defs.options["addons:shrimp"], active=False)
+
+    def wrong(word):
+        pick = Selection("addons", "addons:shrimp", prefix=word)
+        return [p.code for p in engine.validate(LineRequest("GTC:pint", 1, "dinner:87", (pick,)))]
+
+    assert (wrong("no"), wrong(None), wrong("extra")) == ([], ["option_hidden"], ["option_hidden"])
+
+
+def test_what_is_left_off_asks_none_of_its_own_questions(engine, defs):
+    """How the shrimp is cooked is asked with shrimp, and not without any."""
+    defs.add(Group("cooked", {"en": "Shrimp style"}, min_select=1, max_select=1))
+    defs.add(Option("cooked:fried", "cooked", "fried", {"en": "Fried"}))
+    defs.options["addons:shrimp"] = replace(defs.options["addons:shrimp"], child_groups=("cooked",))
+
+    def line(word):
+        pick = Selection("addons", "addons:shrimp", prefix=word)
+        return engine.resolve(LineRequest("GTC:pint", 1, "dinner:87", (pick,)))
+
+    assert [p.message for p in line(None).problems] == ["Choose shrimp style for Add shrimp"]
+    assert line("no").ok

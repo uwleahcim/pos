@@ -76,7 +76,7 @@ void main() {
     expect(bill.header, ['China Sky', '', 'Winchester']);
     expect((bill.nameOf('p2'), bill.nameOf('p9'), bill.nameOf(null)), ('Bar', null, null));
     expect(bill.chosen, isNull); // the location's choice is no longer a printer: the usual one it is
-    expect(BillSettings.fromJson(const {}).printers, isEmpty);
+    expect(BillSettings.fromJson(const {'header': <Object>[], 'footer': <Object>[]}).printers, isEmpty);
   });
 
   test('the lines typed are the lines kept: gaps inside stay, the ones at either end go', () {
@@ -213,7 +213,7 @@ void main() {
 
   testWidgets('the button fits beside the total on a phone', (tester) async {
     await pumpOrder(tester, size: const Size(390, 844));
-    await tester.tap(find.textContaining('Check'));
+    await tester.tap(theCheckTab);
     await tester.pumpAndSettle();
     expect(button, findsOneWidget);
     final bill = tester.getRect(button);

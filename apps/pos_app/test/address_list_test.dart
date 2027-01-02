@@ -44,7 +44,9 @@ Future<void> type(WidgetTester tester, String letters, {String box = 'event-addr
 
 /// The lines of the list under the box as they read, the top one first. Empty when there is no list.
 List<String> lines(WidgetTester tester) => [
-  for (final line in tester.widgetList<Text>(find.descendant(of: key('address-list'), matching: find.byType(Text))))
+  for (final line in tester.widgetList<Text>(
+    find.descendant(of: key('address-list'), matching: find.bySubtype<Text>()),
+  ))
     if (line.textSpan != null) line.textSpan!.toPlainText(),
 ];
 
@@ -1110,6 +1112,7 @@ void main() {
       }
       await tester.pumpWidget(
         MaterialApp(
+          theme: PosTheme.light(),
           home: LocationSettingsScreen(api: t.api, token: 'tok-admin', device: 't1'),
         ),
       );
@@ -1409,7 +1412,7 @@ void main() {
 
     testWidgets('a hub older than the list says so, and the row opens nothing', (tester) async {
       await pumpLocation(tester);
-      expect(rowWords(tester), 'The hub has not answered about the list of addresses (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than the address list: update it (sudo hubctl update)');
       expect(tester.widget<ListTile>(key('address-list')).onTap, isNull);
       await stop(tester);
     });

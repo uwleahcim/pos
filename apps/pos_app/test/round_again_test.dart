@@ -16,6 +16,7 @@ import 'package:pos_app/rounds.dart';
 import 'package:pos_app/screens/landed.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/round_sheet.dart';
+import 'package:pos_app/screens/sheet.dart';
 import 'package:pos_app/session.dart';
 
 import 'hub.dart';
@@ -155,6 +156,7 @@ Map<String, dynamic> table12(List<Map<String, dynamic>> dishes, {Map<String, Obj
   'fields': {'table': '12', 'guests': 4, 'order_type': 'dine_in', ...more},
   'lines': lines(dishes),
   'fired': <String, dynamic>{},
+  'payments': <String, dynamic>{},
 };
 
 /// The screen of [order], with Amy signed in; [fromTables], opened from there, for a test that leaves it.
@@ -257,16 +259,13 @@ Future<void> pumpList(
   tester.platformDispatcher.textScaleFactorTestValue = type;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  final order = Order.fromJson(lindasTab(dishes));
+  final order = Order.fromJson({'payments': <String, dynamic>{}, ...lindasTab(dishes)});
   await tester.pumpWidget(
     MaterialApp(
       home: Builder(
         builder: (context) => TextButton(
-          onPressed: () => showModalBottomSheet<RoundAgain>(
-            context: context,
-            showDragHandle: true,
-            isScrollControlled: true,
-            useSafeArea: true,
+          onPressed: () => showSheet<RoundAgain>(
+            context,
             builder: (_) => RoundSheet(
               rounds: roundsOf(order.activeLines, isDrink: (_) => true),
               nameOf: (line) => line.item,
@@ -342,8 +341,8 @@ void main() {
 
     await tap(tester, again);
     expect(key('round-sheet'), findsOneWidget);
-    expect(inside('round:0', find.text('Sent 20:25, 12 min ago')), findsOneWidget);
-    expect(inside('round:1', find.text('Sent 19:59, 38 min ago')), findsOneWidget);
+    expect(inside('round:0', find.text('Sent 8:25 PM, 12 min ago')), findsOneWidget);
+    expect(inside('round:1', find.text('Sent 7:59 PM, 38 min ago')), findsOneWidget);
     expect(key('round:2'), findsNothing); // the egg roll is no drink, and of no round
     expect(inside('round-sheet', find.text('Egg Roll')), findsNothing);
     expect(
@@ -762,15 +761,20 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a check that was closed on another screen while the list was up takes nothing', (tester) async {
+  testWidgets('a check that was closed on another screen while the list was up takes the round like any dish', (
+    tester,
+  ) async {
     final t = await pump(tester, lindasTab(evening()));
     await openRounds(tester);
     t.hub.orders.single['status'] = 'closed';
     await tester.pump(const Duration(seconds: 3)); // the check is read again
     await tester.pumpAndSettle();
+    expect(find.text('This check is closed. Reopen it to add items.'), findsOneWidget);
+    expect(key('round-sheet'), findsOneWidget, reason: 'nothing closes by itself under a finger');
     await tap(tester, key('round-fire'));
-    expect(t.hub.batches, isEmpty);
-    expect(find.byType(SnackBar), findsNothing);
+    // (the hub opens the check again and the screen says so, as for a dish: test/menu_gone_test.dart)
+    expect(t.hub.batches.single.map((op) => op['kind']), ['add_line', 'add_line', 'fire']);
+    expect(said(tester), 'Same round again: 3 dishes fired.');
     await stop(tester);
   });
 

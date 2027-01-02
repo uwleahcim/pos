@@ -43,8 +43,10 @@ nothing is asked. One dish let go there is voided like a hold on its bin. The re
 void of its own, all with the same reason and the same manager.
 
 **Changing a sent dish** (its choices, a note) is not a void. It still voids the line and sends the changed
-dish in its place on one ticket, and nothing is asked, as long as the quantity does not go down. A change
-that lowers the price a little (a smaller size, an add-on taken off) is not treated as a void either.
+dish in its place on one ticket, and nothing is asked, as long as the quantity does not go down and the dish does
+not come to less: a smaller size, or an add-on taken off, takes money off the check and asks the two questions (see
+"What counts as a void"). **Update with nothing changed** leaves the dish alone. Until 28 December 2026 it voided the
+dish and sent the very same one again: a VOID and a new ticket at its station, for somebody who had only looked.
 
 **With no hub or cloud answering**, a sent dish cannot be voided where a manager must approve: nobody can
 check the PIN. The screen says so. Tell the kitchen by hand and void the dish when the connection is back.
@@ -178,7 +180,8 @@ Since the audit of 2026-11-29 the hub judges every road to the same end by the r
   lets servers void with a reason alone, they open a closed check again without one. The hub opens one by
   itself, with nobody asked, when a dish lands on it: see "A closed check that takes a dish" below.
 - **A voided check takes nothing more**: a dish, a change to a dish (`set_line`), a payment, a discount
-  or a charge sent to it is refused (`order_voided`).
+  or a charge sent to it is refused (`order_voided`). Its screen says so where the menu stood, and has no
+  **Reopen**.
 
 The hub also writes `sent: true` into the void of a dish the kitchen has (only the hub writes `sent` and
 `stood_in`: from a screen both are dropped). Replaying the log goes by the
@@ -350,9 +353,10 @@ and the kitchen had a ticket for guests who went home on Thursday. Now:
   floor map and in no list of open checks.
 - **Thursday's report shows what is owed for it**, among the checks closed and not paid in full
   (`day-report.md`).
-- **Nothing of it is cooked.** No ticket prints for a check that was closed on an earlier day. So the screens
-  of an evening without a hub, which send it all the next morning, print no heap of tickets for food that was
-  eaten either. What was not closed yet prints, headed LATE, as before.
+- **Nothing of it is cooked.** No ticket prints for a check that was closed on an earlier day, and none stands
+  on the kitchen's screens or the pass. So the screens of an evening without a hub, which send it all the next
+  morning, print no heap of tickets for food that was eaten either. What was not closed yet prints, headed
+  LATE, as before.
 - **The screen that sent it says so**, in the line that stays until somebody dismisses it: "Table A4: this
   check was closed on Thursday, January 14, and stays closed. What was added is on it and in that day's
   report. Nothing went to the kitchen."
@@ -429,6 +433,9 @@ where nobody paid, Close asks first how the check was paid.
 - **A table that pays on several checks** lists them first. Each guest pays their own, one after the other, and
   the last one closes the table (`split.md`, "Paying").
 - **Cancel**, here or at the PIN, leaves the check as it was.
+- **Tapped twice, it asks once**, and the button that takes the place of Close takes no tap with it. The box
+  comes after 0.15 seconds at the latest: where the hub is slower than that, its reasons are those this
+  device read before (`a-second-tap.md`).
 
 A dish on the house is no unpaid check: take it off with a comp (`discounts.md`), and the check that owes
 nothing after it closes at the tap. **Pays later** keeps no account. The check is in that day's report as
@@ -460,7 +467,8 @@ closed and not paid in full; when the money comes, a manager opens it again and 
 **With no hub or cloud answering**, a check that was paid closes as ever: the payment and the close wait on
 the device and go when a hub is back. If a dish came from another screen meanwhile, the hub keeps the check
 open with the payment on it, and the device says what was not done (`outbox.md`). A check nobody paid has
-to wait, since nobody can check a PIN, and the box says so.
+to wait, since nobody can check a PIN, and the box says so. So does one this device never read, whose sum
+nobody can say: it stays open, and the screen says why (`through-an-outage.md`, "A sum that is not known").
 
 ### Where it shows
 

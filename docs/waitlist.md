@@ -29,14 +29,14 @@ booked for today and the days ahead. The book has **Waitlist** at its top right,
 **Booked tables are on the button and on the list too.** A second, square number at the bottom left of the
 button counts the tables booked for today that are still to come, amber when one is near its time and red
 when one is past it. At the top of the list a row says how many and which is next ("5 booked tables to
-come", "Next at 18:30: Chen, 4 guests · table A8"), and a tap on it opens the book. With nothing booked for
+come", "Next at 6:30 PM: Chen, 4 guests · table A8"), and a tap on it opens the book. With nothing booked for
 today neither shows (`reservations.md`, "On the waitlist's button").
 
 ## Adding a party
 
 **Add party**, at the bottom of the list.
 
-- **Name.** It cannot be left empty, and takes 24 letters.
+- **Name.** It cannot be left empty, and takes 40 letters.
 - **How many guests.** A tap on 1 to 6 or 8, or minus and plus for any number up to 60. It starts at 2.
 - **Wait told.** No time, or 5, 10, 15, 20, 30, 45 minutes, 1 hour, 1 hour 30. It starts at no time. Once a
   few parties have sat down tonight, one of the waits has an outline: the wait the hub suggests (below).
@@ -77,8 +77,8 @@ How it is worked out:
   already waited 41, the wait is at least theirs: "A party of 3 to 4 ahead has waited 41 min already."
   Only a party of the same size counts for this: eight guests waiting an hour for the one large table do
   not make the wait for a table for two an hour.
-- **Past the longest button**, the top one is outlined and the line says the figure: "1 h 30 or more
-  (about 1 h 50)".
+- **Past the longest button**, the top one is outlined and the line says the figure: "1 h 30 min
+  or more (about 1 h 50 min)".
 
 Nothing is suggested, and the question looks as it always did:
 
@@ -360,7 +360,7 @@ it as any check opened by mistake.
   changes it); it names nobody and changes nothing. App: `WaitSuggestion`, `WaitSuggestions`
   (`lib/waitlist.dart`), `PosApi.waitSuggestions` (empty from an older hub, which answers 405, and with no
   hub), asked once by `PartyDialog` when a new party's question opens.
-- App: `lib/waitlist.dart` (`Waitlist`, `WaitParty`, `WaitCounts`, `waitWords`),
+- App: `lib/waitlist.dart` (`Waitlist`, `WaitParty`, `WaitCounts`),
   `lib/screens/waitlist_screen.dart` (`WaitlistScreen`, pops a `SeatParty`, or an `OpenReservations` for
   the reservation book),
   `lib/screens/party_dialog.dart` (`PartyDialog`, which names a new party with `MadeOnce`, so Add tapped

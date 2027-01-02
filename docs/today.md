@@ -47,7 +47,9 @@ Under the pace, what the whole of that day came to last week, and two buttons: *
 
 **Open checks**: how many are open at this moment and what is not yet paid on them. The oldest come first:
 a check left open from an earlier day stands at the top with the day it is from, then tonight's with the
-server and how long each has been open. Five are listed; **Show all** lists the rest. A line in red says
+server and how long each has been open. Five are listed; **Show all** lists the rest. These are the checks of
+the last three days; a line under them says how many open ones are older, and a tap on it lists those
+(`left-open.md`). A line in red says
 how many dishes were never sent to the kitchen, and each check says how many of them it holds. Under the
 list stands how many checks were closed without being paid in full, and how many were paid more than they
 come to (`voids.md`): **The day in full** names them. A tap on a check opens its history, for whoever may
@@ -182,7 +184,9 @@ shown and not allowed changes nothing.
   `{now_ms, day, before, per_check, hours, open, pace}`. `day` is exactly `GET /reports/day` for the
   running day, with `clock.net_per_hour` added; `before` is exactly the `span` of `GET /reports/sales` for
   the day a week earlier; `hours` is `[{hour, now, before}]` in the order a night runs; `open` is
-  `{count, total, due}` over `day.open` and `day.earlier`; `pace` is `{now, before, before_ms}`. One call
+  `{count, total, due}` over `day.open` and `day.earlier`; `pace` is `{now, before, before_ms}`. With
+  `recent=true`, as the app and the dashboard ask, neither holds an open check older than three days, and
+  `day.left_open` says how many those are (`left-open.md`). One call
   reads the week's orders once: `orders_between`, `report_for` and `clock_part` in `api/day.py` and
   `api/sales.py` are the pieces the three reports share.
 - The answer is written down as types (`backend/src/pos/api/answers/today.py`: `Today`), and every test

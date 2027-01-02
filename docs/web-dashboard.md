@@ -54,14 +54,15 @@ figures yet it says only "The hub is not answering". Nothing drops into the page
 - **Needs somebody**: what the hub says is wrong or waiting, worst first, each with where to go about it
   (papers that did not come out of a printer, online orders not coming in or waiting to be put on the POS,
   dishes never sent to the kitchen, checks still open from an earlier day, the desk phones not connected, a
-  screen that went quiet, what is sold out). None of it is the page's own opinion of the restaurant.
+  screen that went quiet, what is sold out, and how many open checks nobody has touched for three days, which
+  are on none of the page's lists: `left-open.md`). None of it is the page's own opinion of the restaurant.
   The papers are counted from the newest fifty the hub hands over. Where the hub's log holds more than
   those, the line says "50 or more papers have not come out" and names one of them, since the oldest may
   not be among them; System's Printers card says how many wait at each printer ("200 or more papers wait"
   from two hundred on). Why a printer does not print is said as the app says it ("The printer refused the
   connection"), here and under System.
 - **Today hour by hour**, beside last week's same day, as a chart or as a table.
-- **Open checks**, oldest first.
+- **Open checks** of the last three days, oldest first.
 - **Kitchen is busy**: the minutes added to every quote. One tap, and it acts at once (it is the rush button
   of the app).
 - **Sold out**: the 86 board, with **Bring back** on each line.

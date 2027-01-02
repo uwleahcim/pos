@@ -478,7 +478,7 @@ void main() {
 
     testWidgets('a hub older than points says so, and the row opens nothing', (tester) async {
       await pumpLocation(tester);
-      expect(rowWords(tester), 'The hub has not answered about points (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than the points: update it (sudo hubctl update)');
       expect(tester.widget<ListTile>(key('points')).onTap, isNull);
       await stop(tester);
     });

@@ -31,14 +31,14 @@ void main() {
         home: const Scaffold(body: Text('home')),
       ),
     );
-    session.applySignIn(person('s1', 'Amy', 'pin'));
+    session.applySignIn(SignedIn.fromJson(person('s1', 'Amy', 'pin')));
     await tester.pump();
     expect(find.text('Hi Amy'), findsNothing, reason: 'a PIN sign-in from nobody: no hello');
     navigator.currentState!.push(
       MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('location settings'))),
     );
     await tester.pumpAndSettle();
-    session.applySignIn(person('s2', 'Ben', 'face'));
+    session.applySignIn(SignedIn.fromJson(person('s2', 'Ben', 'face')));
     await tester.pumpAndSettle();
     expect(find.text('location settings'), findsNothing, reason: "a manager's screen does not pass to the next person");
     expect(find.text('home'), findsOneWidget);
@@ -57,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
     navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('a sheet'))));
     await tester.pumpAndSettle();
-    session.applySignIn(person('s1', 'Amy', 'tag'));
+    session.applySignIn(SignedIn.fromJson(person('s1', 'Amy', 'tag')));
     await tester.pumpAndSettle();
     expect(find.text('a sheet'), findsNothing);
     expect(find.text('an order'), findsOneWidget, reason: 'the order stays open for Amy to carry on with');
@@ -70,7 +70,7 @@ void main() {
     expect(find.text('an order'), findsNothing, reason: 'a sign-out closes the order screen too');
     expect(find.text('home'), findsOneWidget);
     expect(find.textContaining('Hi '), findsNothing);
-    session.applySignIn(person('s2', 'Ben', 'tag'));
+    session.applySignIn(SignedIn.fromJson(person('s2', 'Ben', 'tag')));
     await tester.pumpAndSettle();
     expect(find.text('Hi Ben'), findsNothing, reason: 'from nobody signed in, a tag is a plain sign-in');
   });

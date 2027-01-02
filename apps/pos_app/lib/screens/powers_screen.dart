@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../powers.dart';
+import '../why_not.dart';
+import 'one_line.dart';
 import 'save_bar.dart';
 
 /// Who may do what (docs/roles.md): each power with the roles it is handed to, as buttons. A manager or an
@@ -57,7 +59,7 @@ class _PowersScreenState extends State<PowersScreen> {
         _message = switch (err.status) {
           401 => 'The PIN has run out. Go back and open Location again.',
           403 => 'Only a manager or an owner changes who may do what.',
-          _ => err.detail?['message'] as String? ?? err.message,
+          _ => notDone(err, 'nothing was saved'),
         };
       });
     }
@@ -70,7 +72,7 @@ class _PowersScreenState extends State<PowersScreen> {
     final changes = _changes;
     final started = _now == _asItStarted;
     return SaveBarScaffold(
-      appBar: AppBar(title: const Text('Who may do what')),
+      appBar: AppBar(title: const OneLine('Who may do what')),
       changed: changes > 0,
       onSave: _busy ? null : _save,
       saveKey: const ValueKey('powers-save'),

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bar_note.dart' show wordsWide;
+
 /// Material 3 Expressive motion physics (`m3.material.io/styles/motion/overview`).
 ///
 /// Spatial springs move geometry (position, scale, shape corners) and are allowed to overshoot slightly so
@@ -178,8 +180,55 @@ class MorphPolygonBorder extends OutlinedBorder {
   int get hashCode => Object.hash(shape, side, rotation, _radii);
 }
 
+/// What says that something is being read, once the wait is long enough to be seen: nothing for the first [unseen],
+/// then it fades in. A page is there before that on the restaurant's own network, and what stood until then was a
+/// blink at every page that was opened (docs/nothing-shifts.md, "How a screen opens"). [child] has its room from the
+/// start.
+class OnceItLasts extends StatefulWidget {
+  const OnceItLasts({super.key, required this.child});
+
+  static const unseen = Duration(milliseconds: 200);
+
+  final Widget child;
+
+  @override
+  State<OnceItLasts> createState() => _OnceItLastsState();
+}
+
+class _OnceItLastsState extends State<OnceItLasts> with SingleTickerProviderStateMixin {
+  static final _whole = OnceItLasts.unseen + PosMotion.effectsDuration;
+
+  late final AnimationController _wait = AnimationController(
+    vsync: this,
+    duration: _whole,
+    // (it is a wait and a fade, and no motion: a device set to reduce motion has it too)
+    animationBehavior: AnimationBehavior.preserve,
+  );
+  late final CurvedAnimation _seen = CurvedAnimation(
+    parent: _wait,
+    curve: Interval(OnceItLasts.unseen.inMilliseconds / _whole.inMilliseconds, 1),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _wait.forward();
+  }
+
+  @override
+  void dispose() {
+    _seen.dispose();
+    _wait.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(opacity: _seen, child: widget.child);
+}
+
 /// Material 3 Expressive Contained Loading Indicator (`m3.material.io/components/loading-indicator`):
-/// morphs smoothly through [ExpressiveShape] polygons inside a tonal container circle.
+/// morphs smoothly through [ExpressiveShape] polygons inside a tonal container circle. It comes up once the wait
+/// lasts ([OnceItLasts]).
 class ExpressiveLoadingIndicator extends StatefulWidget {
   const ExpressiveLoadingIndicator({super.key, this.size = 44, this.contained = true});
 
@@ -246,19 +295,14 @@ class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
         );
       },
     );
-    if (!widget.contained) {
-      return SizedBox(
+    return OnceItLasts(
+      child: Container(
         width: widget.size,
         height: widget.size,
-        child: Center(child: glyph),
-      );
-    }
-    return Container(
-      width: widget.size,
-      height: widget.size,
-      decoration: BoxDecoration(color: scheme.primaryContainer, shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: glyph,
+        decoration: widget.contained ? BoxDecoration(color: scheme.primaryContainer, shape: BoxShape.circle) : null,
+        alignment: Alignment.center,
+        child: glyph,
+      ),
     );
   }
 }
@@ -280,6 +324,10 @@ class ExpressiveSegment<T> {
 /// Adjacent buttons share `3dp` seams with `24dp` outer corners and `6dp` inner corners at rest. Pressing
 /// a button morphs its corners, and the selected button morphs into a full stadium pill (`999dp`) with
 /// vibrant container ink and spatial spring physics.
+///
+/// Buttons that share a whole line ([expand]) say their words whole: where the line is too narrow for that they
+/// leave their icons out, and where it is too narrow still they stand on two lines. Which of it goes by the
+/// width and the size of type alone, so none moves as another is picked.
 class ExpressiveButtonGroup<T> extends StatefulWidget {
   const ExpressiveButtonGroup({
     super.key,
@@ -297,6 +345,17 @@ class ExpressiveButtonGroup<T> extends StatefulWidget {
   final bool expand;
   final double height;
   final bool compactPadding;
+
+  static const _seam = 3.0;
+  static double _sides({required bool compact}) => compact ? 12 : 16;
+
+  /// How wide buttons with these words on them stand beside each other, each as wide as its words, whichever is
+  /// picked: what has to be known by whoever shares a line with them.
+  static double wide(BuildContext context, Iterable<String> labels, {bool compactPadding = false}) {
+    final picked = Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700); // (the widest)
+    final words = [for (final label in labels) wordsWide(context, label, picked).ceilToDouble()];
+    return words.fold(_seam * (words.length - 1), (all, one) => all + one + 2 * _sides(compact: compactPadding));
+  }
 
   @override
   State<ExpressiveButtonGroup<T>> createState() => _ExpressiveButtonGroupState<T>();
@@ -320,10 +379,10 @@ class _ExpressiveButtonGroupState<T> extends State<ExpressiveButtonGroup<T>> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final count = widget.segments.length;
-    final hPad = widget.compactPadding ? 12.0 : 16.0;
+    final style = theme.textTheme.labelLarge;
+    final wide = ExpressiveButtonGroup._sides(compact: widget.compactPadding);
 
-    Widget buildOne(int i, ExpressiveSegment<T> seg) {
+    Widget buildOne(int i, int count, ExpressiveSegment<T> seg, {bool icons = true}) {
       final active = seg.value == widget.selected;
       final pressed = _pressed == seg.value;
       final radius = _radiusFor(i, count, active: active, pressed: pressed);
@@ -350,21 +409,21 @@ class _ExpressiveButtonGroupState<T> extends State<ExpressiveButtonGroup<T>> {
               borderRadius: radius,
               onTap: () => widget.onSelected(seg.value),
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
+                padding: EdgeInsets.symmetric(horizontal: icons ? wide : _narrow),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (seg.icon != null) ...[Icon(seg.icon, size: 18, color: fg), const SizedBox(width: 7)],
+                    if (icons && seg.icon != null) ...[
+                      Icon(seg.icon, size: _icon, color: fg),
+                      const SizedBox(width: _beside),
+                    ],
                     Flexible(
                       child: Text(
                         seg.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: fg,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        ),
+                        style: style?.copyWith(color: fg, fontWeight: active ? FontWeight.w700 : FontWeight.w600),
                       ),
                     ),
                   ],
@@ -378,19 +437,70 @@ class _ExpressiveButtonGroupState<T> extends State<ExpressiveButtonGroup<T>> {
       final wrapped = seg.tooltip == null ? pill : Tooltip(message: seg.tooltip!, child: pill);
       if (!widget.expand) return wrapped;
       // M3E ButtonGroup flex boost: active/pressed segment expands slightly relative to neighbors.
-      final flex = active ? 115 : (pressed ? 108 : 100);
+      final flex = active ? _picked : (pressed ? 108 : 100);
       return Expanded(flex: flex, child: wrapped);
     }
 
+    Widget rowOf(List<ExpressiveSegment<T>> segments, {bool icons = true}) => Row(
+      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        for (final (i, seg) in segments.indexed) ...[
+          if (i > 0) const SizedBox(width: _seam),
+          buildOne(i, segments.length, seg, icons: icons),
+        ],
+      ],
+    );
+    final segments = widget.segments;
     return Semantics(
       container: true,
-      child: Row(
-        mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          for (var i = 0; i < count; i++) ...[if (i > 0) const SizedBox(width: 3), buildOne(i, widget.segments[i])],
-        ],
-      ),
+      child: widget.expand
+          ? LayoutBuilder(
+              builder: (context, box) {
+                final (:across, :icons) = _stand(context, box.maxWidth, style?.copyWith(fontWeight: FontWeight.w700));
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var from = 0; from < segments.length; from += across) ...[
+                      if (from > 0) const SizedBox(height: _seam),
+                      rowOf(segments.skip(from).take(across).toList(), icons: icons),
+                    ],
+                  ],
+                );
+              },
+            )
+          // as wide as its words; a little smaller where a small phone with large type has no room for them
+          : FittedBox(fit: BoxFit.scaleDown, child: rowOf(segments)),
     );
+  }
+
+  static const _icon = 18.0, _beside = 7.0, _seam = ExpressiveButtonGroup._seam;
+
+  /// What stands on each side of the words where the icons were left out for them.
+  static const _narrow = 8.0;
+
+  /// How wide the picked button is, where every other is 100.
+  static const _picked = 115;
+
+  /// How many buttons share a line where [room] is all there is, and whether with their icons: the first of these
+  /// that has every word whole, whichever is picked (in [style], the picked one's, which is the widest).
+  ({int across, bool icons}) _stand(BuildContext context, double room, TextStyle? style) {
+    final count = widget.segments.length, half = count > 2 ? (count / 2).ceil() : count;
+    final words = [for (final seg in widget.segments) wordsWide(context, seg.label, style)];
+    final wide = 2 * ExpressiveButtonGroup._sides(compact: widget.compactPadding);
+    bool fits(int across, {required bool icons}) {
+      // (what a button has while another of its line is picked)
+      final least = (room - _seam * (across - 1)) * 100 / (100 * (across - 1) + _picked);
+      return widget.segments.indexed.every(
+        (one) => words[one.$1] + (icons ? wide + (one.$2.icon == null ? 0 : _icon + _beside) : 2 * _narrow) <= least,
+      );
+    }
+
+    for (final across in {count, half}) {
+      for (final icons in const [true, false]) {
+        if (fits(across, icons: icons)) return (across: across, icons: icons);
+      }
+    }
+    return (across: half, icons: false);
   }
 }
 
@@ -401,6 +511,10 @@ class _ExpressiveButtonGroupState<T> extends State<ExpressiveButtonGroup<T>> {
 /// `6dp` inner seam corners, `3dp` surface gaps, morphing to `16dp` on touch).
 class ExpressiveCardGroup extends StatefulWidget {
   const ExpressiveCardGroup({super.key, required this.children, this.gap = 3.0, this.color});
+
+  /// How far what stands in a row keeps from the group's sides. A row that is no [ListTile] keeps the same, so that
+  /// the signs and the names of all of them stand under each other (docs/one-look.md, "The cards of the settings").
+  static const side = 18.0;
 
   final List<Widget> children;
   final double gap;
@@ -460,7 +574,7 @@ class _ExpressiveCardGroupState extends State<ExpressiveCardGroup> {
                       type: MaterialType.transparency,
                       child: ListTileTheme.merge(
                         shape: RoundedRectangleBorder(borderRadius: radius),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: ExpressiveCardGroup.side, vertical: 3),
                         iconColor: scheme.primary,
                         child: items[i],
                       ),

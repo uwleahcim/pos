@@ -34,10 +34,9 @@ class ManagerPinDialog extends StatelessWidget {
     // Asks the hub for the session: the box closes with its token, or says why there is none.
     send: (pin) async {
       try {
-        final json = await api.adminSession(device: device, pin: pin, power: power);
-        final holds = json['powers'] as List?;
-        onPowers?.call(holds == null ? null : {...holds.cast<String>()});
-        if (context.mounted) Navigator.of(context).pop(json['token'] as String);
+        final session = await api.adminSession(device: device, pin: pin, power: power);
+        onPowers?.call(session.powers);
+        if (context.mounted) Navigator.of(context).pop(session.token);
         return null;
       } on ApiException catch (err) {
         final powers = api.powers.value;
@@ -46,7 +45,7 @@ class ManagerPinDialog extends StatelessWidget {
           403 when power == null && powers.pinTitle(null) == 'PIN' => 'Nothing under Location is open to this PIN',
           403 => 'Only ${power == null ? 'a manager' : powers.whose(power!)} can $what',
           423 => tooManyTries(err),
-          _ => err.message,
+          _ => whyNot(err),
         };
       }
     },
@@ -96,10 +95,7 @@ class _PickDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SimpleDialog(
     title: Text(title),
-    children: [
-      for (final e in options.entries)
-        SimpleDialogOption(onPressed: () => Navigator.of(context).pop(e.key), child: Text(e.value)),
-    ],
+    children: [for (final e in options.entries) PickRow(e.value, onPressed: () => Navigator.of(context).pop(e.key))],
   );
 }
 
@@ -139,13 +135,22 @@ class _SearchPickDialogState extends State<_SearchPickDialog> {
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: ListView.builder(
-                itemCount: shown.length,
-                itemBuilder: (context, i) => ListTile(
-                  dense: true,
-                  title: Text(shown[i].value),
-                  onTap: () => Navigator.of(context).pop(shown[i].key),
-                ),
+              child: FromTheTop(
+                of: q.isEmpty ? null : q,
+                child: shown.isEmpty
+                    ? const MiddleWords(
+                        key: ValueKey('dish-search-none'),
+                        icon: Icons.search_off,
+                        words: 'No dish has that in its name.',
+                      )
+                    : ListView.builder(
+                        itemCount: shown.length,
+                        itemBuilder: (context, i) => ListTile(
+                          dense: true,
+                          title: Text(shown[i].value),
+                          onTap: () => Navigator.of(context).pop(shown[i].key),
+                        ),
+                      ),
               ),
             ),
           ],

@@ -37,7 +37,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Discounts, comps and service charges](docs/discounts.md), [Voids of sent dishes](docs/voids.md),
   [Tax-exempt checks](docs/tax-exempt.md), [Rounding to the cent](docs/rounding.md),
   [The guest's bill](docs/bill.md),
-  [Finding a check](docs/finding-checks.md), [A check's history](docs/check-history.md), [Bar tabs](docs/bar-tabs.md),
+  [Finding a check](docs/finding-checks.md), [Checks nobody closed](docs/left-open.md),
+  [A check's history](docs/check-history.md), [Bar tabs](docs/bar-tabs.md),
   [What a screen works out by itself](docs/offline-totals.md)
 - **The floor and the door:** [The floor map at a glance](docs/floor-map.md),
   [The floor editor](docs/floor-editor.md), [Whose table it is](docs/table-servers.md),
@@ -71,7 +72,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Which backend a screen talks to](docs/which-backend.md),
   [What a screen has taken and not yet sent](docs/outbox.md), [Window size and the mouse wheel](docs/window-size.md),
   [Keeping the screen on, and brightness that follows the room](docs/screen-light.md),
-  [One tap, one check](docs/one-tap-one-check.md), [When something breaks in the app](docs/when-something-breaks.md),
+  [One tap, one check](docs/one-tap-one-check.md), [A second tap](docs/a-second-tap.md),
+  [When something breaks in the app](docs/when-something-breaks.md),
   [A check through an outage](docs/through-an-outage.md),
   [Taps do not wait](docs/taps-do-not-wait.md), [The web dashboard](docs/web-dashboard.md)
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),

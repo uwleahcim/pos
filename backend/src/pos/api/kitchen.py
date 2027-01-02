@@ -49,6 +49,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
+from ..orders.left_open import lately, parted
 from ..orders.memo import OrderMemo
 from ..orders.sales import KEEP, MAX_DAYS, comparison, span_ms
 from ..printing.finished import DEVICE, finished, op_ready, readies
@@ -383,14 +384,14 @@ def add_kitchen(app: FastAPI) -> None:
         now_ms = store.now_ms()
         # the open orders, the ones that changed while a ticket could still be on a screen (a to-go order
         # paid and closed is still being cooked), and the ones promised for about now (a catering order paid
-        # and closed days ago)
-        entries = {entry.order_id: entry for entry in store.index(status="open")}
-        for more in (
-            store.index(active_since=now_ms - KEEP_MS),
-            store.index(promised=(now_ms - KEEP_MS, now_ms + AHEAD_MS)),
+        # and closed days ago). Not the ones nobody touched for days, open still or closed by a manager since:
+        # their tickets left every screen long ago (pos.orders.left_open)
+        entries = {entry.order_id: entry for entry in parted(store.index(status="open"), now_ms)[0]}
+        for entry in (
+            *lately(store, now_ms - KEEP_MS),
+            *store.index(promised=(now_ms - KEEP_MS, now_ms + AHEAD_MS)),
         ):
-            for entry in more:
-                entries.setdefault(entry.order_id, entry)
+            entries.setdefault(entry.order_id, entry)
         printing: PrintService = hub.printing
         settings: SettingStore = hub.settings
         picked = list(entries.values())

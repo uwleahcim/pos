@@ -14,6 +14,8 @@ import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hub.dart' show readOrder;
+
 Map<String, dynamic> fixture(String name) =>
     jsonDecode(File('test/fixtures/$name.json').readAsStringSync()) as Map<String, dynamic>;
 
@@ -37,7 +39,7 @@ Map<String, dynamic> line(String status, {bool fired = false, String course = '2
 
 void main() {
   test('removed lines leave the screen; a course is held while any line is unsent', () {
-    final order = Order.fromJson({
+    final order = readOrder({
       'order_id': 'o1',
       'lines': {
         'L1': line('removed'),
@@ -120,7 +122,10 @@ void main() {
           case '/menu/items/GTC':
             return http.Response.bytes(utf8.encode(jsonEncode(fixture('item_gtc'))), 200);
           case '/menu/price':
-            return http.Response(jsonEncode({'name': "General Tso's Chicken (Quart)", 'unit_price': '26.95'}), 200);
+            return http.Response(
+              jsonEncode({'name': "General Tso's Chicken (Quart)", 'unit_price': '26.95', 'problems': <Object>[]}),
+              200,
+            );
         }
         return http.Response('{}', 404);
       }),
@@ -156,7 +161,7 @@ void main() {
     bool selected(String label) => tester.widget<ChoiceTile>(chip(label)).selected;
     expect(selected('Brown rice'), isTrue);
     expect(selected('White rice'), isFalse); // the line's choice, not the menu default
-    expect(selected('Medium'), isFalse);
+    expect(selected('Medium'), isTrue); // the line says nothing of the spice, and the kitchen makes it as it comes
     expect(find.text('2'), findsOneWidget);
     expect(find.text('well done'), findsOneWidget);
     expect(find.text('Already sent to the kitchen'), findsOneWidget);
@@ -169,6 +174,9 @@ void main() {
     expect(result!.qty, 2);
     expect(result!.request.selections['rice'], ['rice:white']);
     expect(result!.request.selections['addons'], ['addons:shrimp']);
-    expect(existing.request!.selections['rice'], ['rice:brown']); // the order's own copy is untouched
+    expect(result!.request.selections['spice'], ['spice:medium']);
+    // the order's own copy is untouched
+    expect(existing.request!.selections['rice'], ['rice:brown']);
+    expect(existing.request!.selections.containsKey('spice'), isFalse);
   });
 }

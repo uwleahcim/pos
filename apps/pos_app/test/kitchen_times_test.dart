@@ -212,7 +212,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// Every text inside the row with that key, in order (a line in two colours as the one line it reads as).
 List<String> row(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey('kitchen-times-$key')), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey('kitchen-times-$key')), matching: find.bySubtype<Text>()),
   ))
     text.data ?? text.textSpan?.toPlainText() ?? '',
 ];
@@ -462,7 +462,7 @@ void main() {
       Color? moved(String key) {
         final line = tester
             .widgetList<Text>(
-              find.descendant(of: find.byKey(ValueKey('kitchen-times-$key')), matching: find.byType(Text)),
+              find.descendant(of: find.byKey(ValueKey('kitchen-times-$key')), matching: find.bySubtype<Text>()),
             )
             .firstWhere((text) => text.textSpan != null);
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
@@ -506,6 +506,14 @@ void main() {
       final late = await pumpTimes(tester, now: at(2, 30, 17));
       await tapKey(tester, 'kitchen-times:yesterday');
       expect(late.t.hub.kitchenTimesAsks, [theWeek, '2026-11-15..2026-11-15']);
+    });
+
+    testWidgets('days with no times keep the page as wide as the buttons over it', (tester) async {
+      for (final times in [null, <String, Map<String, dynamic>>{}]) {
+        await pumpTimes(tester, times: times, size: const Size(1440, 900));
+        final page = tester.getRect(find.byKey(const ValueKey('kitchen-times-list')));
+        expect((page.width, page.left), (1316, 62));
+      }
     });
 
     testWidgets('a kitchen that marks nothing has no times, and the screen says why', (tester) async {
@@ -647,14 +655,17 @@ void main() {
           ..refuseKitchenTimes = 422
           ..salesRefusal = 'At most 92 days at a time.',
       );
-      expect(find.text('At most 92 days at a time.'), findsOneWidget);
+      expect(
+        find.text('The kitchen times could not be read. The hub said: At most 92 days at a time.'),
+        findsOneWidget,
+      );
       refused.t.hub.refuseKitchenTimes = null;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('kitchen-times-error')), findsNothing);
       expect(row(tester, 'made-count')[1], '412');
       final down = await pumpTimes(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text('The kitchen times could not be read. The hub is not answering.'), findsOneWidget);
       down.t.hub.down = false;
     });
 

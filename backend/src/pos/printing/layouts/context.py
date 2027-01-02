@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote_plus
 
+from ...localtime import clock_words
 from ...restaurant import Restaurant, carried_over
 from ..bill import ZERO, Bill
 from ..labels import BagLabels
@@ -128,7 +129,7 @@ def context_of(
         "order_id": order_id,
         "short_id": order_id[-8:],
         "date": f"{at:%Y-%m-%d}",
-        "time": f"{at:%H:%M}",
+        "time": clock_words(at),
         "location": location if location and location != "the restaurant" else "",
         "order_no": "",
         "ticket_no": "",

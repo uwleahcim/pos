@@ -82,7 +82,7 @@ Future<void> bags(WidgetTester tester, Size size, {double type = 1, String statu
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.textContaining('Check'));
+  await tester.tap(theCheckTab);
   await tester.pumpAndSettle();
 }
 
@@ -375,7 +375,8 @@ void main() {
       final chip = tester.getRect(key('printer-station:p1:wok1'));
       // (in a test's wide letters it stands under the station, where it stood before it could be cut)
       expect(list.top, greaterThan(chip.bottom));
-      expect((list.left, list.height), (32, 24));
+      expect(list.left, 32);
+      expect(list.height, greaterThanOrEqualTo(finger)); // it was 24: half of what a finger needs
       expect(list.width, moreOrLessEquals(252.7, epsilon: 0.1));
       expect(list.width, lessThan(390 - 2 * 32));
       expect(tester.takeException(), isNull);
@@ -427,8 +428,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('how long until a hands-free screen signs out stays beside its words on a phone', (tester) async {
+    testWidgets('on a usual phone too: beside them it left them ten short lines', (tester) async {
       await handsFree(tester, usual);
+      final title = tester.getRect(find.text('Sign out when the camera has not seen the person for'));
+      final row = tester.getRect(key('hands-free-away-row'));
+      final list = tester.getRect(key('hands-free-away'));
+      expect(list.top, greaterThanOrEqualTo(title.bottom));
+      expect((list.left, list.right), (title.left, title.right));
+      expect(list.bottom, lessThanOrEqualTo(row.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('and with large type where usual letters stand beside them', (tester) async {
+      for (final (type, beside) in [(1.0, true), (large, false)]) {
+        await handsFree(tester, const Size(560, 900), type: type);
+        final title = tester.getRect(find.text('Sign out when the camera has not seen the person for'));
+        expect(tester.getRect(key('hands-free-away')).left > title.right, beside, reason: 'letters of $type');
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('and beside them on a tablet', (tester) async {
+      await handsFree(tester, const Size(820, 1180));
       final title = tester.getRect(find.text('Sign out when the camera has not seen the person for'));
       final row = tester.getRect(key('hands-free-away-row'));
       final list = tester.getRect(key('hands-free-away'));
@@ -474,7 +495,7 @@ void main() {
     // (as wide as such a box is inside on a small phone: two buttons side by side)
     const inside = 240.0;
 
-    Future<(Size, double)> grid(WidgetTester tester, double type) async {
+    Future<(Size, double)> grid(WidgetTester tester, double type, {String long = 'Left without paying'}) async {
       phone(tester, small, type: type);
       await tester.pumpWidget(
         MaterialApp(
@@ -484,7 +505,7 @@ void main() {
               width: inside,
               child: ChoiceGrid(
                 children: [
-                  for (final name in ['Left without paying', 'Other'])
+                  for (final name in [long, 'Other'])
                     ChoiceTile(
                       key: ValueKey(name),
                       groupLabel: 'Not paid',
@@ -499,23 +520,24 @@ void main() {
           ),
         ),
       );
-      final size = tester.getSize(key('Left without paying'));
+      final size = tester.getSize(key(long));
       expect(tester.getSize(key('Other')), size); // every button of a box is the same size
-      return (size, tester.getSize(find.text('Left without paying')).height);
+      return (size, tester.getSize(find.text(long)).height);
     }
 
-    testWidgets('are the menu\'s own tiles with the usual type', (tester) async {
-      final (:columns, :width, :height) = ChoiceTile.grid(inside);
+    testWidgets('are as wide as the menu\'s own tiles and as tall as their words with the usual type', (tester) async {
+      final (:columns, :width, height: _) = ChoiceTile.grid(inside);
       expect(columns, 2);
-      final (size, words) = await grid(tester, 1);
-      expect(size.width, width);
-      expect(size.height, closeTo(height, 0.5));
+      // (a shorter name than the one below: a test's letters are twice as wide as a device's, and a name too long for
+      // two lines is drawn smaller)
+      final (size, words) = await grid(tester, 1, long: 'Left unpaid');
+      expect(size, Size(width, 78));
       expect(words, closeTo(2 * 14 * 1.15, 0.5)); // two lines
     });
 
     testWidgets('hold two lines of a name with large type: "Left without paying" does not say "Left"', (tester) async {
       final (size, words) = await grid(tester, large);
-      expect(size.width, ChoiceTile.grid(inside).width);
+      expect(size, const Size(inside, 78 * large)); // one to a row: side by side the longest word would be cut
       expect(words, closeTo(2 * 14 * 1.15 * large, 0.5));
     });
   });

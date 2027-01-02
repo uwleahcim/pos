@@ -529,9 +529,9 @@ def time_ms(value: Any) -> int | None:
 
 
 def _clock(ms: int) -> str:
-    """A moment on the restaurant's own clock, for a person: "18:25", with the day when it is not today."""
-    at = datetime.fromtimestamp(ms / 1000, localtime.zone())
-    return f"{at:%H:%M}" if at.date() == localtime.now().date() else f"{at:%H:%M} on {at:%b} {at.day}"
+    """A moment on the restaurant's own clock, for a person: "6:25 PM", with the day when it is not today."""
+    at, clock = datetime.fromtimestamp(ms / 1000, localtime.zone()), localtime.time_words(ms)
+    return clock if at.date() == localtime.now().date() else f"{clock} on {at:%b} {at.day}"
 
 
 def _late(order: Mapping[str, Any], now_ms: int) -> str:

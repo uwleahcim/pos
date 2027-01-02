@@ -63,9 +63,9 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
     final String? dineInAmount = isTakeout
         ? null
         : (order.due != null && cents(order.due!) > 0)
-        ? '\$${order.due}'
+        ? dollars(order.due!)
         : subtotalCents > 0
-        ? '\$${money(subtotalCents)}'
+        ? dollars(money(subtotalCents))
         : null;
     return PressableScale(
       // Its own check's, wherever it stands in the list: the screen it opened goes back into this row, and
@@ -154,11 +154,11 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
                   ),
                 ),
               ),
-            Text(
+            UnbrokenText(
               [
                 // Looked for, a check says when it was opened and whose it is.
-                if (finding && order.openedMs != null) _opened(order.openedMs!, now),
-                '$items items',
+                if (finding && order.openedMs != null) capital(whenGone(order.openedMs!, now)),
+                itemWords(items),
                 order.status,
                 if (order.isFired) 'fired',
                 // a time the customer named says its day too, when that is not today
@@ -222,15 +222,17 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
 
   /// The list of checks: one under the other on a phone, and two side by side where the screen is wide, read
   /// across and then down, so that a tablet shows twice as many. Two rows side by side are one height, the
-  /// taller one's.
-  Widget _checkRows(List<(Order, bool)> listed, {required DateTime now, required bool finding}) {
+  /// taller one's. Under them stands [older], where the list has something to say of the checks it leaves out.
+  Widget _checkRows(List<(Order, bool)> listed, {required DateTime now, required bool finding, Widget? older}) {
     final two = expandedOrUp(context);
+    final rows = two ? (listed.length + 1) ~/ 2 : listed.length;
     return ListView.separated(
       key: const ValueKey('orders-list'),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 88),
-      itemCount: two ? (listed.length + 1) ~/ 2 : listed.length,
+      itemCount: rows + (older == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: RowCard.gap),
       itemBuilder: (context, i) {
+        if (i == rows) return older;
         if (!two) return _checkRow(listed[i], now: now, finding: finding);
         final second = 2 * i + 1 < listed.length ? listed[2 * i + 1] : null;
         return IntrinsicHeight(
@@ -285,13 +287,6 @@ Widget _marked(Widget number, Order order, ColorScheme scheme) {
       ),
     ],
   );
-}
-
-/// When a check was opened, for the list a check is looked for in: the time, and the day before it when
-/// that is not today ("19:42", "yesterday 19:42", "14 Nov 19:42").
-String _opened(int ms, DateTime now) {
-  final day = dayLabel(ms, now);
-  return day == 'today' ? clockTime(ms) : '$day ${clockTime(ms)}';
 }
 
 /// Whose table a check is, for its row in the list: the name the check carries (a tab that sat down) and

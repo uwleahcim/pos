@@ -3,21 +3,13 @@ part of '../hub_keys_screen.dart';
 /// What a try or a change of one key came to, for the line under its buttons.
 typedef _Said = ({String words, bool bad});
 
-/// [words] as a sentence: the hub's own words for a refusal start small and end without a stop.
-String _sentence(String words) {
-  final clean = words.trim();
-  if (clean.isEmpty) return clean;
-  final stopped = clean.endsWith('.') || clean.endsWith('?') || clean.endsWith('!');
-  return '${clean[0].toUpperCase()}${clean.substring(1)}${stopped ? '' : '.'}';
-}
-
 /// What the hub's refusal of a change means, in words for whoever typed.
 String _refusal(ApiException err) => switch (err.status) {
   401 => 'The PIN has run out. Go back and open Location again.',
   403 => 'Only a manager or an owner changes the hub\'s keys.',
   404 || 405 => 'This hub is older than keys typed in the app. Update it first.',
-  null => 'The hub did not answer. Look whether it changed before trying again.',
-  _ => _sentence(err.detail?['message'] as String? ?? err.message),
+  null => notDone(err, 'nothing was changed', look: true),
+  _ => sentence(whyNot(err)),
 };
 
 /// Where the page says what came of adding or removing an account: under the button that adds one.
@@ -33,4 +25,5 @@ abstract class _HubKeysCore extends State<HubKeysScreen> {
   late HubKeys _keys = widget.keys;
   String? _busy; // the key being tried or removed
   final _said = <String, _Said>{};
+  final _oneTap = OneTap(); // the hub is asked which screens it knows before one is picked
 }

@@ -42,6 +42,7 @@ The board follows the stages the staff already use on the list of checks (`count
 | With the kitchen (**Cooking**) | **Being made** |
 | Marked **Ready** | **Ready** |
 | **Picked up** | Off it |
+| Opened, and for, an earlier day, and never closed | Not on it |
 
 - It changes by itself, a moment after the staff tap **Ready** or **Picked up** on any screen, or after
   the kitchen's last mark where the kitchen marks to-go orders Ready (`kitchen-screens.md`).
@@ -49,6 +50,10 @@ The board follows the stages the staff already use on the list of checks (`count
   touching anything.
 - A table's check and a bar tab are never on it. Nor is an order that is delivered (`delivery.md`):
   nobody stands at the shelf waiting for it.
+- It holds the orders of the day that is running, which begins at four in the morning. An order nobody
+  tapped Picked up for left the shelf yesterday all the same, and until 28 December 2026 its customer's
+  first name stood on the board for as long as its check was open: a restaurant that hands the website's
+  orders over without tapping had weeks of names there (`left-open.md`).
 - Nothing on the board can be tapped or changed. It only shows.
 
 ## Turning it on
@@ -81,8 +86,10 @@ The device is still a POS screen.
 
 ## Good to know
 
-- **With the hub away** the board keeps its last picture and says at the bottom "This board may be behind:
-  the hub is not answering." It catches up by itself when the hub is back.
+- **With the hub away** the board keeps its last picture and says at the bottom "This board may be behind.
+  The hub is not answering." It catches up by itself when the hub is back. A board that comes on while the hub is
+  away shows the orders as this device last read them; where it has read none it says "The orders could not be
+  read." and why, and never that nothing is ready.
 - **An order sent ahead comes on by the hub's clock**, not the device's own: the hub prints the ticket by
   its clock, and the board shows the order from that moment on a device whose own clock is off too.
 - **The camera signs nobody in while the board shows**, whoever stands in front of it: a server walking
@@ -118,8 +125,9 @@ The device is still a POS screen.
   nobody signed in, when the hub's change feed (`GET /live`) says an order changed, and every few seconds
   while the feed is away.
 - `lib/pickup_board.dart`: `boardOf(orders, now)` (the two lists, from `inChip(ToGoChip.cooking | ready)`
-  of `to_go_stages.dart`, so the board and the chips can never disagree), `firstName`, `boardChanges`
-  (the next moment an order sent ahead starts cooking: the board looks again then, not by the second).
+  of `to_go_stages.dart`, so the board and the chips can never disagree on a stage; of the chips' orders it
+  takes the ones opened, or promised, since `dayBegan(now)`), `firstName`, `boardChanges` (the next moment an
+  order sent ahead starts cooking: the board looks again then, not by the second).
 - `lib/screens/pickup_board_screen.dart`: `PickupBoardScreen` (draws again only when what the board says
   changed; `_came` is the orders new to a list with that draw, each a `Fresh` of `moment.dart`). Three
   tiles and what is around them are as wide as a phone, or as half of a wide screen: a change to a tile's

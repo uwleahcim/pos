@@ -11,6 +11,7 @@ import '../floor.dart';
 import '../floor_edit.dart';
 import 'expressive.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'save_bar.dart';
 import 'say.dart';
 import 'theme.dart';
@@ -40,8 +41,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
   /// The plan being drawn; null until the hub has said how it stands.
   FloorEditor? editor;
   FloorPlanEdit? _saved;
-  String? _unread;
-  bool _older = false; // the hub that answered has no floor editor: asking it again is no use
+  Unread? _unread;
   bool _saving = false;
   List<SaveProblem> _refused = const [];
 
@@ -110,12 +110,13 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       if (mounted) _open(plan);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() {
-        _older = err.status == 404;
-        _unread = _older
-            ? 'This hub is older than the floor editor. Update it first (sudo hubctl update).'
-            : 'The floor plan could not be read: ${err.message}';
-      });
+      setState(
+        () => _unread = unread(
+          err,
+          'The floor plan',
+          older: 'This hub is older than the floor editor. Update it first (sudo hubctl update).',
+        ),
+      );
     }
   }
 
@@ -182,7 +183,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       }
       _say('Floor plan saved');
     } on ApiException catch (err) {
-      if (mounted) setState(() => _refused = [(about: null, text: _said(err))]);
+      if (mounted) setState(() => _refused = [(about: null, text: notDone(err, 'nothing was saved'))]);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -202,17 +203,13 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
     );
   }
 
-  static String _said(ApiException err) => switch (err.detail?['message']) {
-    final String message when message.isNotEmpty => message,
-    _ => err.message,
-  };
-
   /// Back to the plan the hub came with, once the manager said so.
   Future<void> _putBack() async {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Put back the original plan?'),
+        scrollable: true,
         content: const Text(
           'The floor goes back to the plan the hub came with, on every screen. The plan drawn here is lost.',
         ),
@@ -234,7 +231,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       _open(plan);
       _say('The original plan is back');
     } on ApiException catch (err) {
-      if (mounted) _say(_said(err));
+      if (mounted) _say(notDone(err, 'the plan is as it was'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -432,7 +429,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       unsaved: 'The floor plan you drew is not saved.',
       maxWidth: double.infinity,
       appBar: AppBar(
-        title: const Text('Floor plan'),
+        title: const OneLine('Floor plan', shorter: 'Floor'),
         actions: [
           IconButton(
             key: const ValueKey('floor-undo'),
@@ -479,12 +476,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       child: editor == null
           ? (_unread == null
                 ? const Center(child: ExpressiveLoadingIndicator())
-                : NotRead(
-                    words: _unread!,
-                    wordsKey: const ValueKey('floor-editor-unread'),
-                    older: _older,
-                    onAgain: _read,
-                  ))
+                : NotRead.because(_unread!, wordsKey: const ValueKey('floor-editor-unread'), onAgain: _read))
           : LayoutBuilder(
               builder: (context, box) {
                 // Beside the plan where there is the width (a tablet on its side, a Mac); under it otherwise.
@@ -847,6 +839,7 @@ class _PlanPainter extends CustomPainter {
       );
       final name = _words(room.name.toUpperCase(), 10.5, faint, FontWeight.w700, spacing: 1.1, wide: on.width - 16);
       if (on.width > 60) name.paint(canvas, on.topLeft + Offset(10, -name.height - 3));
+      name.dispose();
     }
     final picked = editor.picked;
     // what is picked is drawn last, over its neighbours
@@ -916,13 +909,19 @@ class _PlanPainter extends CustomPainter {
         _words(table.label.isEmpty ? '?' : table.label, size, table.label.isEmpty ? wrong : ink, FontWeight.w800);
     final most = (side * 0.3).clamp(10.0, 18.0);
     var name = named(most);
-    if (name.width > side) name = named((most * side / name.width).clamp(6.5, most));
+    if (name.width > side) {
+      final smaller = (most * side / name.width).clamp(6.5, most);
+      name.dispose();
+      name = named(smaller);
+    }
     final seats = side >= 40
         ? _words('${table.seats} ${table.seats == 1 ? 'seat' : 'seats'}', 10, faint, FontWeight.w600)
         : null;
     final high = name.height + (seats?.height ?? 0);
     name.paint(canvas, middle - Offset(name.width / 2, high / 2));
     seats?.paint(canvas, middle + Offset(-seats.width / 2, high / 2 - seats.height));
+    name.dispose();
+    seats?.dispose();
     if (editor.inUse(table) != null) {
       // a table in use wears a small lock: it can be moved, not renamed or taken off
       final lock = TextPainter(
@@ -934,9 +933,12 @@ class _PlanPainter extends CustomPainter {
       )..layout();
       final (across, down) = table.reach;
       lock.paint(canvas, middle + Offset(across * scale - 9, -down * scale - 3));
+      lock.dispose();
     }
   }
 
+  /// [text] laid out to be drawn, by whoever then disposes it: while a table is dragged the whole plan is drawn anew
+  /// at every frame.
   TextPainter _words(
     String text,
     double size,
@@ -989,6 +991,7 @@ class _PanelBar extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Semantics(
       button: true,
+      expanded: !shut,
       label: shut ? 'Show the list: $says' : 'Hide the list',
       child: InkWell(
         key: const ValueKey('panel-toggle'),

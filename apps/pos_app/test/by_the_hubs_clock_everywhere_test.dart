@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/queue_store.dart';
@@ -16,7 +17,6 @@ import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/today_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
-import 'package:pos_app/takeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'by_the_hubs_clock_test.dart' show fiveMinutes;
@@ -196,13 +196,18 @@ void main() {
         tester,
       ) async {
         final t = await device(tester, ahead: ahead);
-        final soon = hubNow(ahead).add(const Duration(seconds: 4)).millisecondsSinceEpoch;
+        // (by the hub's time as this device has it: an answer says it to the second, so it has it to half a second)
+        final soon = t.api.nowMs() + 4000;
         t.hub.quotes = quotesNow(rush: 20, until: soon);
         await pumpOrdersOn(tester, t);
         expect(find.byKey(const ValueKey('rush-tag')), findsOneWidget);
         // The screen's clock rings once, when the rush is over; the wall clock has to get there too.
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 4200)));
-        await tester.pump(const Duration(seconds: 5));
+        await tester.runAsync(() async {
+          while (t.api.nowMs() < soon) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+        await tester.pump(const Duration(seconds: 6));
         expect(find.byKey(const ValueKey('rush-tag')), findsNothing);
         await stop(tester);
       });
@@ -288,7 +293,7 @@ void main() {
       ) async {
         final at = hubNow(ahead).add(const Duration(minutes: 15)).millisecondsSinceEpoch;
         await pump(tester, ahead, quoted('o1', at: at));
-        expect(find.text('#7 Linda · ${clockTime(at + 10 * 60000)}'), findsOneWidget);
+        expect(titleWords(tester), endsWith(' · ${clockTime(at + 10 * 60000)}'));
         await stop(tester);
       });
 
@@ -297,7 +302,7 @@ void main() {
       ) async {
         final at = hubNow(ahead).add(const Duration(minutes: 18, seconds: 30)).millisecondsSinceEpoch;
         await pump(tester, ahead, quoted('o1', at: at));
-        expect(find.text('#7 Linda · ${clockTime(at)}'), findsOneWidget);
+        expect(titleWords(tester), endsWith(' · ${clockTime(at)}'));
         await stop(tester);
       });
     }
@@ -409,7 +414,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('heard 7 minutes ago'), findsOneWidget);
+        expect(find.textContaining('heard 7 min ago'), findsOneWidget);
         await stop(tester);
       });
     }

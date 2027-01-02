@@ -211,6 +211,12 @@ void main() {
         'Approve a void: Bartenders · Take tables: Servers · Give tables out: managers only · '
         'See the reports: Hosts, Cashiers',
       );
+      // with more than that the row would be as long as the page it opens: the first of them, and how many more
+      expect(
+        table.hand('menu', 'server', on: true).summary,
+        'Approve a void: Bartenders · Take tables: Servers · Give tables out: managers only · and 2 more',
+      );
+      expect(table.hand('menu', 'server', on: true).hand('waste', 'host', on: true).summary, endsWith(' · and 3 more'));
     });
 
     test('a power or a role this app does not know is kept as the hub sent it', () {
@@ -230,7 +236,7 @@ void main() {
       final t = await terminal(tester);
       expect(t.api.powers.value, Powers.standard);
       t.hub.powers!['void'] = ['bartender'];
-      expect((await t.api.readPowers()).holds('bartender', 'void'), isTrue);
+      expect(await t.api.readPowers(), isTrue);
       expect(t.api.powers.value.holds('bartender', 'void'), isTrue);
       t.hub.powers = null; // a hub from before the table
       expect(await t.api.powersTable(), isNull);
@@ -394,7 +400,9 @@ void main() {
       final t = await pumpLocation(tester, holds: everything);
       expect(find.text('Location settings'), findsOneWidget);
       String row() => tester
-          .widget<Text>(find.descendant(of: find.byKey(const ValueKey('powers')), matching: find.byType(Text)).last)
+          .widget<Text>(
+            find.descendant(of: find.byKey(const ValueKey('powers')), matching: find.bySubtype<Text>()).last,
+          )
           .data!;
       expect(row(), 'As it started: managers and owners approve and open the back office');
       await tapKey(tester, 'powers');
@@ -409,7 +417,10 @@ void main() {
 
     testWidgets('an older hub has no table: the row says so and opens nothing', (tester) async {
       await pumpLocation(tester, hub: (hub) => hub.powers = null);
-      expect(find.text('The hub has not answered about who may do what (an older hub: update it)'), findsOneWidget);
+      expect(
+        find.text('This hub is older than the table of who may do what: update it (sudo hubctl update)'),
+        findsOneWidget,
+      );
       await tapKey(tester, 'powers');
       expect(find.byType(PowersScreen), findsNothing);
       // and everything else is where it was: a token there is a manager's

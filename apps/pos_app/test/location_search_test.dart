@@ -344,8 +344,9 @@ void main() {
       expect(listed(tester).first, 'Guests and seats');
       expect(tester.widget<ListTile>(found('seats-enabled')).trailing, isNull, reason: 'it opens nothing');
       await tester.tap(found('seats-enabled'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600)); // the screen has scrolled there
+      await tester.pump(); // the screen is back
+      await tester.pump(const Duration(milliseconds: 16)); // and on its way
+      await tester.pump(const Duration(milliseconds: 600)); // it has scrolled there
       expect(key('location-search-box'), findsNothing);
       expect(onScreen(key('seats-enabled')), isTrue);
       // lit: the ring is on the row
@@ -507,6 +508,44 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
+    testWidgets('a switch the hub has not given is found by its name all the same, at the row that stands in for it', (
+      tester,
+    ) async {
+      await pumpLocation(tester, hub: failsOnSwitches);
+      const instead = {
+        'time-clock': ['time-clock-enabled', 'time-clock-breaks-paid', 'time-clock-week-row'],
+        'shipday': ['shipday-moves', 'shipday-ready', 'shipday-pickup'],
+        'tickets': ['tickets-numbered', 'tickets-also-at', 'tickets-paid', 'tickets-moved', 'tickets-pack'],
+        'texts': ['text-links', 'text-maps'],
+      };
+      final missed = <String>[];
+      for (final MapEntry(key: row, value: switches) in instead.entries) {
+        for (final one in switches) {
+          final name = locationSettings.firstWhere((entry) => entry.row == one).title;
+          await search(tester, name);
+          if (found(row).evaluate().isEmpty) missed.add('"$name" does not find $row');
+        }
+        await pick(tester, row);
+        if (!onScreen(key(row))) missed.add('$row is not shown');
+      }
+      expect(missed, isEmpty);
+    });
+
+    testWidgets('and so is the time clock, whose card has no switch then', (tester) async {
+      await pumpLocation(
+        tester,
+        hub: (hub) {
+          everything(hub);
+          hub.timeClock = null; // a hub from before the clock
+        },
+      );
+      await search(tester, 'time clock');
+      expect(listed(tester), contains('Time clock'));
+      await pick(tester, 'time-clock');
+      expect(key('location-search-box'), findsNothing);
+      expect(onScreen(key('time-clock')), isTrue);
+    });
+
     testWidgets('what waits to be saved waits through a search, and Save is in reach all along', (tester) async {
       final t = await pumpLocation(tester);
       await search(tester, 'seat');
@@ -559,28 +598,34 @@ void main() {
     // rows the screen names by something of their own: a person, a course, a desk phone
     bool ownName(String key) => RegExp(r'^(staff|course|desk-phone|person):').hasMatch(key);
 
-    testWidgets('every row of the screen is in the list, so the search finds it', (tester) async {
-      await pumpLocation(tester, size: wholeLocation);
-      final rows = {
-        for (final tile in find.byType(ListTile).evaluate())
-          if (tile.widget.key case ValueKey<String>(:final value)) value,
-        for (final tile in find.byType(SwitchListTile).evaluate())
-          if (tile.widget.key case ValueKey<String>(:final value)) value,
-      }.where((key) => !ownName(key)).toSet();
-      expect(rows, isNotEmpty);
-      final inList = {
-        for (final entry in locationSettings)
-          if (entry.spot == null) entry.row,
-      };
-      expect(rows.difference(inList), isEmpty, reason: 'rows of Location settings the search does not know');
-    });
+    for (final (which, hub) in <(String, void Function(Hub))>[
+      ('the screen', everything),
+      ('a hub from before most of them', (_) {}),
+      ('a hub that could not give what stands on switches of its own', failsOnSwitches),
+    ]) {
+      testWidgets('every row of $which is in the list, so the search finds it', (tester) async {
+        await pumpLocation(tester, size: wholeLocation, hub: hub);
+        final rows = {
+          for (final tile in find.byType(ListTile).evaluate())
+            if (tile.widget.key case ValueKey<String>(:final value)) value,
+          for (final tile in find.byType(SwitchListTile).evaluate())
+            if (tile.widget.key case ValueKey<String>(:final value)) value,
+        }.where((key) => !ownName(key)).toSet();
+        expect(rows, isNotEmpty);
+        final inList = {
+          for (final entry in locationSettings)
+            if (entry.spot == null) entry.row,
+        };
+        expect(rows.difference(inList), isEmpty, reason: 'rows of Location settings the search does not know');
+      });
+    }
 
     testWidgets('every line of the list leads where it says, on a phone', (tester) async {
       await pumpLocation(tester);
       final missed = <String>[];
       for (final entry in locationSettings) {
         final id = SettingResults.idOf(entry);
-        if (entry.row == 'time-clock-none') continue; // the row of a hub without a time clock
+        if (entry.standsIn) continue; // (it is not on this page: everything it stands in for is)
         await search(tester, entry.title);
         if (found(id).evaluate().isEmpty) {
           missed.add('$id: not found by "${entry.title}"');
@@ -609,8 +654,16 @@ void main() {
   });
 }
 
-/// A hub where every part of Location settings has something to show: every setting answered, two
-/// printers (one for two stations), the time clock on, a delivery fee that is charged and looked up, a to-go question that is asked.
+/// [everything], and a fault in the hub at each of the settings that Location shows as switches and not as one row:
+/// a row says why they are not there.
+void failsOnSwitches(Hub hub) {
+  everything(hub);
+  hub.failsOn.addAll(['/settings/shipday', '/settings/tickets', '/settings/text_previews', '/settings/time_clock']);
+}
+
+/// A hub where every part of Location settings has something to show: every setting answered, two printers (one for
+/// two stations), the time clock on, a delivery fee that is charged and looked up, a to-go question that is asked,
+/// sign-in screens that look for faces.
 void everything(Hub hub) {
   Map<String, dynamic> station(String code, String name, {String? printer, bool takeout = false}) => {
     'code': code,
@@ -694,5 +747,6 @@ void everything(Hub hub) {
       'by': 'Mike',
       'at_ms': hub.keysAtMs,
     }
-    ..texts = Hub.textsStand(sender: '+17815550100');
+    ..texts = Hub.textsStand(sender: '+17815550100')
+    ..faceStatus = {'enabled': true, 'ready': true, 'active': true, 'enrolled': 4, 'model': 'r50', 'error': null};
 }

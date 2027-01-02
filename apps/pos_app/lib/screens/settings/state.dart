@@ -35,6 +35,17 @@ abstract class _SettingsCore extends State<SettingsScreen> {
   late bool _relay = widget.settings.printRelay;
   late String _billPrinter = widget.settings.billPrinter;
   BillSettings? _billSettings;
+  bool _billWaits = false; // the page was drawn before the hub had said
+
+  /// Whether the bills printed from this terminal have their row: where the hub names printers for them, and where it
+  /// had not said. One that stood there while the hub was asked stays, so that nothing moves as the answer comes.
+  bool get _billRow => (_billSettings?.printers.isNotEmpty ?? false) || _billWaits;
+
+  /// What a row says until the hub has answered for [what]: that it is [asked]; and where no hub is in reach, at once
+  /// what comes of that, so that no row grows under a finger when the call has failed.
+  String _until(String what, {required String asked}) =>
+      widget.api?.connection.value.isOnline ?? true ? asked : notRead(ApiException(hubAway), what);
+
   late int _lockMinutes = widget.settings.lockMinutes;
   late bool _signOutAfterSend = widget.settings.signOutAfterSend;
   late bool _keepScreenOn = widget.settings.keepScreenOn;

@@ -43,7 +43,9 @@ phone, which has no button for the online orders, a few words under your name ("
 The same goes for the bottom of the screen: while the kitchen is busy, **To go** carries a tag over its
 corner that says by how much the quotes are longer (a flame and "+15 min"). And the row is the same from
 the moment somebody signs in: its buttons stand as the last person at this screen had them while the hub
-is asked again, so none pops in beside the one a finger is on its way to.
+is asked again, so none pops in beside the one a finger is on its way to. The first person after the app was
+started had nobody before them: the screen comes up for them with the hub's answers, within 0.4 seconds
+(`nothing-shifts.md`, "How a screen opens").
 
 The row never runs off the screen: what does not fit is in the menu.
 
@@ -61,7 +63,7 @@ there only where the thing is in use and the person signed in may open it, as th
 | --- | --- |
 | **Guests & orders** | Waitlist, Reservations, Orders ahead, Deliveries, Online orders, Texts, Kitchen rush |
 | **Shift** | Time clock, Notes, Contests, Waste |
-| **Manager** | Today, Guests, Location, Menu editor |
+| **Manager** | Today, Older checks (while there are any: `left-open.md`), Guests, Location, Menu editor |
 | **This device** | Closed checks, Display, Settings |
 
 **Guests** (since 3 December 2026) opens the guest list after a manager's PIN, for whoever may see it
@@ -73,7 +75,7 @@ Some tiles say what is going on behind them:
   when a party or a table is near its time and red when one is past it.
 - **Kitchen rush** is filled while a rush runs, and says how many minutes it adds and until when.
 - **Online orders** carries the number there is to look at ("3 to look at"), or says "Not arriving since
-  18:40" while no online order is reaching the POS.
+  6:40 PM" while no online order is reaching the POS.
 - **Deliveries** is there where somebody on the staff takes deliveries out, or once the hub has a key for
   Shipday. With the key it says how Shipday's deliveries stand ("2 need a driver", "3 out") and carries the
   number that need a driver on its icon: `shipday.md`. (Shipday had a tile of its own at first; it is on
@@ -87,7 +89,9 @@ Some tiles say what is going on behind them:
 
 The tiles stand two across on a phone and three across on a tablet. Larger type (Display) gives each tile
 more width and fewer to a row, so the names are never cut short; the smallest phones (320 points wide)
-have one to a row for the same reason, and the menu scrolls.
+have one to a row for the same reason, and the menu scrolls. What stands under a name is not cut short
+either: where a tile is too narrow for all of it, it is said in fewer words ("+20 until 10:45 PM" for "+20
+min until 10:45 PM", "Not arriving" for "Not arriving since 6:40 PM").
 
 ## What moved
 
@@ -123,9 +127,11 @@ presses nothing here either (`reader_keys.dart`).
 - `apps/pos_app/lib/screens/home_menu.dart`: `showHomeMenu`, `HomeMenu`, `HomeTile`.
 - `orders/view.dart` (the `build` of `orders_screen.dart`, which is in parts under `orders/`) builds the
   list of `HomeEntry`. **A new feature adds one line there** and nothing else but the method its tap calls,
-  in `orders/ways_out.dart`: its id, name, icon, what a tap does, and its group (`HomeSection`). `note`, `count` with
-  `level`, `on` and `attention` are what its tile says; `quick: true` also puts it in a wide row, after
-  the ones already there, so think twice: the row is for what a service needs in one tap.
+  in `orders/ways_out.dart`: its id, name, icon, what a tap does, and its group (`HomeSection`). `note`,
+  `count` with `level`, `on` and `attention` are what its tile says; a `note` that can be longer than about
+  fifteen letters has the same in fewer words in `briefer` (`test/home_menu_words_test.dart` holds every
+  word of the menu whole). `quick: true` also puts it in a wide row, after the ones already there, so think
+  twice: the row is for what a service needs in one tap.
 - Tests reach an entry with `openHome(tester, 'location')` (`test/hub.dart`), which taps its button in the
   row where it stands there and its tile in the menu otherwise. The keys are `home-more`,
   `home-quick:<id>`, `home-tile:<id>`, `home-view:floor`, `home-view:checks`, `home-sign-out` and

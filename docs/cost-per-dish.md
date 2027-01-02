@@ -88,7 +88,9 @@ a cost.
   the $3.00 it adds", "Costs $0.30 more than the $0.50 it adds", or, for an option nobody is charged for,
   "No charge for it: its dish leaves this much less". An option off sale is struck through.
 - **Search** finds a dish by its name or its code and shows it with its category open. It finds an option
-  by its name too, and a group by its own, which shows all its options.
+  by its name too, and a group by its own, which shows all its options. What was found stands first, without
+  the words of the page over it (since 28 December 2026). With the search empty again, the page is back where
+  it was.
 - **No cost yet** lists only the sizes that have none, and leaves out a category that is done. A size
   **stays on the list after you type its cost**, so nothing moves under your hands; turn the filter off and
   on and it reads anew. It lists no option: an option with no cost is not missing one.
@@ -102,6 +104,8 @@ Nothing on the page moves by itself while you type: the line that says what a si
 its room before there is anything to say, and enough of it for its longest sentence, so that a small phone
 cuts none short. The line at the top has the room of the longest thing it can come to say for your menu,
 so it can grow by "and 1 option" on a phone and push nothing down.
+That room is under the name of the size, and the box stands beside the name, where the eye looks for it (on a
+phone it stood in the middle of the room, between two sizes, until 28 December 2026).
 
 It fits a phone: there the bar at the top keeps only icons, and how many changes wait is a red number on
 Save. The rest of the menu editor is still made for a desk or a tablet.
@@ -159,8 +163,8 @@ Reports › **Dishes sold** › tap the dish › **Cost to make**, the button af
   again and keeps what you typed in its boxes. Look, then press Save once more.
 - **If the manager's hour is over** when you press Save, the PIN is asked for and the box comes again
   holding what you typed.
-- With no hub answering, the box says so and stays; **Read it again** asks once more where the menu could
-  not be read at all.
+- With no hub answering, the box says so and stays. Where the menu could not be read at all it is read by itself once
+  a hub answers again; **Try again** asks at once.
 - **Nothing in the box moves while you type**: the line beside a box and the line under the boxes have
   their room from the start. While the menu is read the box keeps the room of a line for each size the dish
   sold in, so it stands as it stood once the lines are there.

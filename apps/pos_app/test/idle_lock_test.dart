@@ -107,7 +107,7 @@ void main() {
       session.lock(); // nobody is signed in: nothing to lock
       expect((session.locked, session.signedIn), (false, false));
 
-      session.applySignIn(amy);
+      session.applySignIn(SignedIn.fromJson(amy));
       var told = 0;
       session.addListener(() => told += 1);
       session.lock();
@@ -115,7 +115,7 @@ void main() {
       session.lock(); // locked already
       expect((session.lockedFrom?.name, told), ('Amy', 1));
 
-      session.applySignIn(ben);
+      session.applySignIn(SignedIn.fromJson(ben));
       expect((session.locked, session.staff?.name), (false, 'Ben'));
       session.lock();
       session.signOut();
@@ -150,7 +150,7 @@ void main() {
       final desk = Desk();
       desk.lock.start();
       addTearDown(desk.lock.dispose);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       expect(desk.lock.watching, isFalse);
       await desk.wait(tester, const Duration(hours: 12));
       expect(desk.session.locked, isFalse);
@@ -162,7 +162,7 @@ void main() {
       addTearDown(desk.lock.dispose);
       expect(desk.lock.watching, isFalse); // nobody is signed in: nothing to lock
       await desk.wait(tester, const Duration(minutes: 30));
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       expect(desk.lock.watching, isTrue);
       await desk.wait(tester, const Duration(minutes: 4));
       desk.lock.touched();
@@ -173,7 +173,7 @@ void main() {
       expect(desk.lock.watching, isFalse); // locked: nothing more to watch
 
       // whoever signs in next has the full minutes
-      desk.session.applySignIn(ben);
+      desk.session.applySignIn(SignedIn.fromJson(ben));
       await desk.wait(tester, const Duration(minutes: 4, seconds: 55));
       expect(desk.session.locked, isFalse);
       await desk.wait(tester, const Duration(seconds: 5));
@@ -184,7 +184,7 @@ void main() {
       final desk = Desk(minutes: 1);
       desk.lock.start();
       addTearDown(desk.lock.dispose);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await desk.wait(tester, const Duration(seconds: 50));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await desk.wait(tester, const Duration(seconds: 50));
@@ -197,7 +197,7 @@ void main() {
       final desk = Desk(minutes: 10);
       desk.lock.start();
       addTearDown(desk.lock.dispose);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await desk.wait(tester, const Duration(minutes: 8));
       await desk.settings.saveLockMinutes(2);
       await desk.wait(tester, const Duration(minutes: 1, seconds: 55));
@@ -212,7 +212,7 @@ void main() {
       final desk = Desk(minutes: 5);
       desk.lock.start();
       addTearDown(desk.lock.dispose);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       desk.now += 20 * minute; // asleep: no timer ran
       desk.lock.check(); // the app is in front again
       expect(desk.session.locked, isTrue);
@@ -232,7 +232,7 @@ void main() {
           ),
         ),
       );
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await desk.wait(tester, const Duration(seconds: 50));
       await tester.tap(find.text('ring it in'));
       expect(taps, 1);
@@ -259,7 +259,7 @@ void main() {
           ),
         ),
       );
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await tester.pump();
       await tester.enterText(find.byKey(const ValueKey('note')), 'no onions');
       final field = tester.state<EditableTextState>(find.byType(EditableText));
@@ -279,7 +279,7 @@ void main() {
       expect(find.text('the caller\'s order').hitTestable(), findsNothing);
 
       // the same person back: everything as it was
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await tester.pumpAndSettle();
       expect(find.text('the pad'), findsNothing);
       expect(find.text('the caller\'s order'), findsOneWidget);
@@ -295,7 +295,7 @@ void main() {
     testWidgets('the person who was there finds the order and what was open over it', (tester) async {
       final desk = Desk(minutes: 5);
       final navigator = await pumpApp(tester, desk);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       push(navigator, 'an order', order: true);
       await tester.pumpAndSettle();
       push(navigator, 'a sheet');
@@ -305,7 +305,7 @@ void main() {
       expect(find.text('the pad'), findsOneWidget);
       expect(navigator.currentState!.canPop(), isTrue); // nothing was closed
 
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await tester.pumpAndSettle();
       expect(find.text('the pad'), findsNothing);
       expect(find.text('a sheet'), findsOneWidget);
@@ -319,7 +319,7 @@ void main() {
     testWidgets('somebody else carries on with the open order: what was over it closes, by PIN too', (tester) async {
       final desk = Desk(minutes: 5);
       final navigator = await pumpApp(tester, desk);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       push(navigator, 'an order', order: true);
       await tester.pumpAndSettle();
       push(navigator, 'a sheet');
@@ -327,7 +327,7 @@ void main() {
       desk.session.lock();
       await tester.pump();
 
-      desk.session.applySignIn(ben); // by PIN
+      desk.session.applySignIn(SignedIn.fromJson(ben)); // by PIN
       await tester.pumpAndSettle();
       expect(find.text('the pad'), findsNothing);
       expect(find.text('a sheet'), findsNothing);
@@ -341,12 +341,12 @@ void main() {
     testWidgets('with no order open, a manager\'s screen does not pass to the next person', (tester) async {
       final desk = Desk(minutes: 5);
       final navigator = await pumpApp(tester, desk);
-      desk.session.applySignIn(person('s3', 'Mike', 'pin', role: 'manager'));
+      desk.session.applySignIn(SignedIn.fromJson(person('s3', 'Mike', 'pin', role: 'manager')));
       push(navigator, 'location settings');
       await tester.pumpAndSettle();
       desk.session.lock();
       await tester.pump();
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await tester.pumpAndSettle();
       expect(find.text('location settings'), findsNothing);
       expect(find.text('home'), findsOneWidget);
@@ -359,7 +359,7 @@ void main() {
     testWidgets('a sign-out still closes everything, locked or not', (tester) async {
       final desk = Desk(minutes: 5);
       final navigator = await pumpApp(tester, desk);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       push(navigator, 'an order', order: true);
       await tester.pumpAndSettle();
       desk.session.lock();
@@ -380,7 +380,7 @@ void main() {
       addTearDown(tester.view.reset);
       final desk = Desk(minutes: 5);
       final navigator = await pumpApp(tester, desk, realPad: true);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       push(navigator, 'an order', order: true);
       await tester.pumpAndSettle();
       await desk.wait(tester, const Duration(minutes: 5));
@@ -417,7 +417,7 @@ void main() {
       desk.hub.tags['04AABB'] = {'staff_id': 's2', 'name': 'Ben', 'role': 'bartender'};
       final faces = FaceSignIn(desk.session.api, desk.settings, NoCamera(), desk.session);
       addTearDown(faces.dispose);
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       push(navigator, 'an order', order: true);
       await tester.pumpAndSettle();
       desk.session.lock();

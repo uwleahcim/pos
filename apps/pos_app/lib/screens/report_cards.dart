@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../sales_report.dart' show Change;
 import 'grow_in.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
+import 'words_room.dart';
 
 /// What every report is built of (docs/reports-look.md): a page of cards that uses the width it has, the
 /// figures a report opens with on tiles of their own, and how far a figure is from the one before as a tag.
@@ -34,7 +36,9 @@ class ReportCard extends StatelessWidget {
   );
 }
 
-/// The name of a report's part with what it came to at its right, at the top of its [ReportCard].
+/// The name of a report's part with what it came to at its right, at the top of its [ReportCard]. Where that leaves
+/// the name less than two lines need (a long sum in large type on a small phone), what it came to stands under it: a
+/// name never breaks in the middle of a word.
 class ReportHeading extends StatelessWidget {
   const ReportHeading(this.title, {super.key, this.total = '', this.note = ''});
 
@@ -48,37 +52,60 @@ class ReportHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final style = theme.textTheme.titleLarge;
+    final sum = style?.copyWith(fontFeatures: PosTheme.tabular);
+    final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      // (a total of many figures on a small phone is written smaller rather than cut: it never takes more
-      // than three quarters of the line from its name)
       child: LayoutBuilder(
-        builder: (context, box) => Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(child: Text(title, style: style)),
-            if (note.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 8, right: 10, bottom: 3),
-                child: Text(
-                  note,
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ),
-            if (total.isNotEmpty)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.75),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Text(total, maxLines: 1, style: style?.copyWith(fontFeatures: PosTheme.tabular)),
-                ),
-              ),
-          ],
-        ),
+        builder: (context, box) {
+          final name = Text(title, style: style);
+          if (note.isEmpty && total.isEmpty) return Row(children: [Expanded(child: name)]);
+          final beside = _besides.horizontal;
+          final figures = [
+            if (note.isNotEmpty) beside + wordsWide(context, note, quiet),
+            if (total.isNotEmpty) wordsWide(context, total, sum),
+          ];
+          final wide = figures.reduce((a, b) => a + b);
+          // (a total of many figures is written smaller rather than cut, with the note before it)
+          final cameTo = FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerEnd,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (note.isNotEmpty)
+                  Padding(
+                    padding: _besides,
+                    child: Text(note, style: quiet),
+                  ),
+                if (total.isNotEmpty) Text(total, maxLines: 1, style: sum),
+              ],
+            ),
+          );
+          return wordsStand(context, title, style, room: box.maxWidth - wide, lines: 2)
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: name),
+                    cameTo,
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    name,
+                    Align(alignment: AlignmentDirectional.centerEnd, child: cameTo),
+                  ],
+                );
+        },
       ),
     );
   }
+
+  /// The room round the note, between the name and the total.
+  static const _besides = EdgeInsets.only(left: 8, right: 10, bottom: 3);
 }
 
 /// A report's page: what heads it ([lead]) across the top, then its cards, in one column on a phone and in
@@ -95,6 +122,7 @@ class ReportPage extends StatelessWidget {
     this.lead = const [],
     required this.first,
     this.second = const [],
+    this.columns = false,
     this.single,
     this.foot = const [],
   });
@@ -104,6 +132,10 @@ class ReportPage extends StatelessWidget {
   final List<Widget> lead;
   final List<Widget> first;
   final List<Widget> second;
+
+  /// Whether the page keeps two columns' width while [second] has nothing: a report whose days can leave it empty
+  /// stays under the buttons that pick them ([ReportTop]), and none of it moves as another day is picked.
+  final bool columns;
 
   /// The cards of both columns in the order one column has them, where that is not [first] then [second].
   final List<Widget>? single;
@@ -134,7 +166,7 @@ class ReportPage extends StatelessWidget {
         final wide = isWide(box.maxWidth) && second.isNotEmpty;
         return Center(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: widthIn(box.maxWidth, columns: second.isNotEmpty)),
+            constraints: BoxConstraints(maxWidth: widthIn(box.maxWidth, columns: columns || second.isNotEmpty)),
             child: ListView(
               key: listKey,
               controller: controller,
@@ -300,7 +332,7 @@ class FigureTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          UnbrokenText(
             label,
             style: theme.textTheme.labelLarge?.copyWith(color: quiet, fontWeight: FontWeight.w600),
           ),
@@ -323,7 +355,7 @@ class FigureTile extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (moved != null) ChangeTag(moved, judged: judged, lessIsBetter: lessIsBetter),
-                if (before.isNotEmpty) Text(before, style: theme.textTheme.bodySmall?.copyWith(color: quiet)),
+                if (before.isNotEmpty) UnbrokenText(before, style: theme.textTheme.bodySmall?.copyWith(color: quiet)),
               ],
             ),
           ],

@@ -116,7 +116,7 @@ List<(String, Map<String, dynamic>)> sent(Hub hub, [String id = 'o1']) => [
 ];
 
 String stripPoints(WidgetTester tester) =>
-    tester.widget<Text>(find.descendant(of: key('check-guest-points'), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key('check-guest-points'), matching: find.bySubtype<Text>())).data!;
 
 /// The box alone, opened from a button, on a screen of [size]: what it pops is kept in the list.
 Future<List<int?>> pumpBox(
@@ -660,9 +660,10 @@ void main() {
       await enterPin(tester, '9999');
       expect(sent(t.hub).single.$2['points'], 50);
       expect(stripPoints(tester), '190 pts');
-      await tester.tap(find.textContaining('Check \$'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
-      expect(find.text('Points · 50 points · Mike approved'), findsOneWidget);
+      // (a test's letters are twice as wide as a device's: who approved it has no room there)
+      expect(find.text('Points · 50 points'), findsOneWidget);
       expect(find.text('(5.00)'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await stop(tester);

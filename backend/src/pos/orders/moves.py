@@ -57,6 +57,7 @@ from ..sync.oplog import LINE_FIELDS, Line, Op, OpStore, OrderState, apply, tabl
 from .changes import Dish, NeverCame, rung_in
 from .check import POINTS
 from .history import dish_name
+from .left_open import lately
 from .voids import counts_as_sent
 
 if TYPE_CHECKING:
@@ -504,7 +505,7 @@ def _holders(store: OpStore | PgOpStore, came: tuple[str, str], line: Line) -> s
     it (a day is allowed for a screen whose clock runs slow), so the search stays the size of a shift."""
     since = (line.added_at.wall_ms if line.added_at is not None else 0) - DAY_MS
     holders: set[tuple[str, str]] = set()
-    for state in store.views(store.index(active_since=max(since, 0))):
+    for state in store.views(lately(store, max(since, 0))):
         if state.status == "void":
             continue
         for other in state.lines.values():

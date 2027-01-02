@@ -5,29 +5,40 @@ part of '../order_screen.dart';
 mixin _OrderCustomer on _OrderCore, _OrderSending {
   String _customerNote = ''; // the line kept about the customer at this order's number
   List<String> _customerTags = const []; // and the tags a manager put on them in the guest list
-  String? _noteFor; // the number's digits it was read for
+  String? _noteFor; // the number's digits it was read for; null: not asked, or not given
+  String _noteOf = ''; // and the digits of whom what stands here is said
   int? _customerPoints; // and the points they have, where the owner set a rate (docs/points.md)
   int _customerBackDue = 0; // and the bonus for coming back a check of today would earn them; 0 for none
   int _customerFirstDue = 0; // or, for a number that is new, the bonus for a first visit; 0 for none
   String _customerName = ''; // and the name the hub knows them by: who a bar tab's number is of
   OrderCalls _calls = OrderCalls.none; // the recorded calls with this order's number (docs/call-recordings.md)
   String? _callsFor; // the number's digits they were read for
+  bool _callsLost = false; // they were asked for, and nobody could say them
   final _callsAccess = CallsAccess(); // the session somebody opened here to listen to them
   TextThread? _texting; // the conversation by text with a to-go order's customer; null shows no Text button
   ReadyText? _readyText; // what became of an old DOS POS order's ready text; null for any other order
   String? _textsFor; // who was signed in and the number it was read for
   TableGuests _table = TableGuests.none; // the parties the host seated on this check, and their tags
-  bool _tableAsked = false; // they were asked for, once it was known that this is a table's check
+  bool _tableAsked = false; // they were asked for and given, once it was known that this is a table's check
+
+  // What hangs on a check is four reads of their own, beside the check's. Each says whether it was given: false is
+  // a call that was lost on its way, or an outage, and the screen asks again soon (`_readLines`). It was asked for
+  // once, and a note that was lost ("no MSG") never came up for as long as the check was open.
 
   /// The line kept about the customer at this order's number ("no MSG, side door") and the tags a manager
   /// put on them ("VIP"), read once for the number: whoever rings the dishes in sees them, on a new order
-  /// and on the one a caller comes back to.
-  Future<void> _readCustomer(Order order) async {
+  /// and on the one a caller comes back to. One that is not given leaves what stands here of the same customer,
+  /// and takes down what was said of another.
+  Future<bool> _readCustomer(Order order) async {
     final digits = phoneDigits(order.fields['phone']?.toString());
-    if (digits == _noteFor) return;
+    if (digits == _noteFor) return true;
     _noteFor = digits;
     final customer = await widget.api.customer(digits);
-    if (!mounted || _noteFor != digits) return;
+    if (!mounted || _noteFor != digits) return true;
+    final lost = widget.api.customerLost;
+    if (lost) _noteFor = null;
+    if (lost && digits == _noteOf) return false;
+    _noteOf = digits;
     final note = customer?.note ?? '';
     final tags = customer?.tags ?? const <String>[];
     final points = customer?.points;
@@ -40,7 +51,7 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
         backDue == _customerBackDue &&
         firstDue == _customerFirstDue &&
         name == _customerName) {
-      return;
+      return !lost;
     }
     setState(() {
       _customerNote = note;
@@ -50,23 +61,51 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
       _customerFirstDue = firstDue;
       _customerName = name;
     });
+    return !lost;
   }
 
   /// The recorded calls with this order's number (docs/call-recordings.md), read once for the number and
   /// [again] when the hub says the phone server has a new recording. An order without a number has none,
   /// and nobody is asked.
-  Future<void> _readCalls(Order order, {bool again = false}) async {
+  Future<bool> _readCalls(Order order, {bool again = false}) async {
     final digits = phoneDigits(order.fields['phone']?.toString());
-    if (digits == _callsFor && !again) return;
+    if (digits == _callsFor && !again) return true;
     if (digits.length < customerDigits) {
       _callsFor = digits;
       if (!_calls.isEmpty) setState(() => _calls = OrderCalls.none);
-      return;
+      return true;
     }
-    final calls = await widget.api.orderCalls(widget.orderId);
-    if (!mounted || calls == null) return; // no hub has the order yet: asked again when it is read next
-    _callsFor = digits;
-    if (calls != _calls) setState(() => _calls = calls);
+    final OrderCalls? calls;
+    try {
+      calls = await widget.api.orderCalls(widget.orderId);
+    } on ApiException catch (err) {
+      // what was read of this number before stands; of another number it says nothing
+      if (mounted && digits != _callsFor) {
+        setState(() {
+          _calls = OrderCalls.none;
+          _callsLost = true;
+        });
+      }
+      return !err.away; // (an answer that cannot be read is the same two seconds later)
+    }
+    if (!mounted) return true;
+    if (calls == null) return false; // no hub has the order yet
+    if (calls == _calls && digits == _callsFor) return true; // nothing new, and nothing to draw again
+    setState(() {
+      _callsFor = digits;
+      _calls = calls!;
+      _callsLost = false;
+    });
+    return true;
+  }
+
+  /// What the line of the calls says while it has none to show. That there is none is for the hub to say: it is
+  /// empty while the hub is asked, and says so where nobody could tell. Of the number an order was opened with
+  /// here it goes on saying so while the hub that just got the order is asked.
+  String _noCalls(Order order) {
+    if (_callsLost) return 'The recorded calls could not be read';
+    final digits = phoneDigits(order.fields['phone']?.toString());
+    return _opening != null || digits == _openedFor || digits == _callsFor ? 'No recorded calls yet' : '';
   }
 
   /// The conversation by text with a to-go order's customer (docs/text-inbox.md), for the Text button under
@@ -76,11 +115,11 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
   ///
   /// On an order from the old DOS POS the line says what became of its ready text instead ([ReadyText]), and
   /// why there is none where it has no number to go to.
-  Future<void> _readTexts(Order order, {bool again = false}) async {
+  Future<bool> _readTexts(Order order, {bool again = false}) async {
     final staff = widget.session?.staff;
     final phone = order.isTakeout ? textNumber(order.phone) : null;
     final key = '${staff?.staffId}/${phone ?? order.phone}/${order.status}';
-    if (key == _textsFor && !again) return;
+    if (key == _textsFor && !again) return true;
     if (staff == null || phone == null || !widget.api.powers.value.holds(staff.role, 'texts')) {
       _textsFor = key;
       final dos = order.isTakeout && phone == null && fromOldPos(order.fields);
@@ -93,12 +132,12 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
           _readyText = none;
         });
       }
-      return;
+      return true;
     }
     try {
       final dos = oldPosOrigin(order.fields);
       final page = await widget.api.textsWith(staff.staffId, phone, limit: dos == null ? 1 : null);
-      if (!mounted) return;
+      if (!mounted) return true;
       _textsFor = key;
       setState(() {
         _texting = page.on ? page.thread : null;
@@ -106,9 +145,11 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
             ? readyTextOf(page, number: dos.number, day: dos.day, orderId: order.orderId, open: order.status == 'open')
             : null;
       });
+      return true;
     } on ApiException catch (err) {
-      // a hub older than the texts says so once; one that does not answer is asked again with the order
+      // a hub older than the texts says so once; one that does not answer is asked again
       if (err.status != null) _textsFor = key;
+      return err.status != null;
     }
   }
 
@@ -183,12 +224,14 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
   /// "At the table"). Asked when the check is opened or first read, when the hub says the book or the
   /// waitlist changed (a party sat down or joined the table, a tag was put on or taken off), and now and
   /// then. A to-go order and a bar tab have nobody seated: they do not ask.
-  Future<void> _readTable({Order? of}) async {
-    if (!((of ?? _order)?.hasTable ?? false)) return;
+  Future<bool> _readTable({Order? of}) async {
+    if (!((of ?? _order)?.hasTable ?? false)) return true;
     _tableAsked = true;
     final table = await widget.api.tableGuests(widget.orderId);
-    if (!mounted || table == null || table == _table) return;
-    setState(() => _table = table);
+    if (table == null) _tableAsked = false;
+    if (!mounted) return true;
+    if (table != null && table != _table) setState(() => _table = table);
+    return table != null;
   }
 
   /// Whether who pays this check can be said here: the hub takes the word, two or more of the check's
@@ -208,11 +251,7 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
       setState(() => _table = table);
     } on ApiException catch (err) {
       if (!mounted) return;
-      _say(
-        err.status == null
-            ? 'The hub is not answering: who pays stays as it is.'
-            : err.detail?['message'] as String? ?? err.message,
-      );
+      _say(notDone(err, 'who pays stays as it is'));
     }
   }
 

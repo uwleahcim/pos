@@ -1,5 +1,6 @@
 import 'day_report.dart' show dollars;
 import 'sales_report.dart' show Change, FoodCost, calendarDays;
+import 'words.dart' show together;
 
 /// Dishes sold over a span of days as the hub reckons them (`GET /reports/dishes`, docs/dishes-sold.md):
 /// every dish with how many and for how much, the same for as many days whole weeks earlier, the sizes it
@@ -362,9 +363,6 @@ Change? percentBeside(String? said, String? before) {
   return (words: together('${a > b ? 'up' : 'down'} from $before%'), up: a > b);
 }
 
-/// [words] with no place to break a line in: they are written on one line, or all on the next.
-String together(String words) => words.replaceAll(' ', '\u00A0');
-
 /// How many categories were, as a whole, over the number they are held to, for the line of all the dishes
 /// in a week (docs/food-cost-aim.md, "Week after week"): "2 categories over their number", "1 category over
 /// its number"; nothing where none is.
@@ -484,7 +482,7 @@ class FoodCostWeeks {
   const FoodCostWeeks({this.weeks = const [], this.dish, this.sizes = const []});
 
   factory FoodCostWeeks.fromJson(Map<String, dynamic> json) => FoodCostWeeks(
-    weeks: [for (final week in _rows(json['weeks'])) DishesReport.fromJson(week)],
+    weeks: [for (final week in _rows(json['weeks'] as List)) DishesReport.fromJson(week, week: true)],
     dish: json['dish'] is String ? json['dish'] as String : null,
     sizes: [
       for (final size in _rows(json['sizes']))
@@ -555,10 +553,11 @@ class DishesReport {
     this.aimPercent,
   });
 
-  factory DishesReport.fromJson(Map<String, dynamic> json) => DishesReport(
-    span: DishesSpan.fromJson((json['span'] as Map?)?.cast<String, dynamic>() ?? const {}),
+  /// [week]: one of the food cost's weeks, which lists its dishes only where one dish's weeks were asked for.
+  factory DishesReport.fromJson(Map<String, dynamic> json, {bool week = false}) => DishesReport(
+    span: DishesSpan.fromJson((json['span'] as Map).cast<String, dynamic>()),
     before: DishesSpan.fromJson((json['before'] as Map?)?.cast<String, dynamic>() ?? const {}),
-    dishes: [for (final row in _rows(json['dishes'])) DishSold.fromJson(row)],
+    dishes: [for (final row in _rows(week ? json['dishes'] : json['dishes'] as List)) DishSold.fromJson(row)],
     categories: [for (final row in _rows(json['categories'])) DishCategory.fromJson(row)],
     maxDays: json['max_days'] is num ? (json['max_days'] as num).toInt() : 92,
     nowMs: _i(json['now_ms']),

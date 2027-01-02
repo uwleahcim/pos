@@ -3,7 +3,7 @@ part of '../location_settings_screen.dart';
 /// The printers' card: the kitchen printers (on a screen of their own), what the restaurant says of itself
 /// on its papers, the guest's bill, the stations a screen prints no ticket at, and the switches for what the
 /// tickets of one send say about each other, which wait for the screen's Save.
-mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
+mixin _LocationPrinters on _LocationSettingsCore, _LocationAsking, _LocationSearch {
   PrinterSettings? _printers; // the kitchen printers as the hub has them; null until it answers (an older hub)
   StationList? _stations; // the stations the menu prints at, with the ones missing a printer
   BillSettings? _bill; // the guest's bill as the hub has it; null from an older hub, which prints none
@@ -11,28 +11,11 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
   PrintLayoutsSettings? _printLayouts; // customizable ticket and bill profiles; null from an older hub
   TicketSkips? _ticketSkips; // the stations each screen prints no ticket at; null from an older hub
 
-  /// What the card shows, each asked of the hub by itself. The printers say so when there is no answer; the
-  /// rest is not there then.
-  List<Future<void> Function()> get _printerReads {
-    final api = widget.api;
-    return [
-      // in one step: the row says which stations have no printer
-      () => _ask('printers', () async => (await api.printerSettings(), await api.printStations()), (read) {
-        _printers = read.$1;
-        _stations = read.$2;
-      }),
-      () => _ask('what the tickets say', api.ticketWords, (words) => _ticketWords = words),
-      () => _ask('the bill', api.billSettings, (bill) => _bill = bill),
-      () => _ask("the restaurant's details", api.restaurantDetails, (restaurant) => _restaurant = restaurant),
-      () => _ask('the print layouts', api.printLayouts, (layouts) => _printLayouts = layouts),
-      () => _ask('the stations a screen skips', api.ticketSkips, (skips) => _ticketSkips = skips),
-    ];
-  }
+  /// Everything on the card, asked for again once a page that changes some of it was left.
+  Future<void> _readPrinters() =>
+      _askAll(const [_Ask.printers, _Ask.restaurant, _Ask.layouts, _Ask.bill, _Ask.skips, _Ask.tickets]);
 
-  Future<void> _loadPrinters() => sideBySide(_printerReads);
-
-  String get _printLayoutsLine {
-    final layouts = _printLayouts!;
+  String _printLayoutsLine(PrintLayoutsSettings layouts) {
     final total = layouts.profiles.length;
     final edited = layouts.customizedCount;
     final base = '$total ${total == 1 ? 'profile' : 'profiles'} for tickets, bills, receipts and labels';
@@ -46,7 +29,7 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
         builder: (_) => lit(PrintLayoutsScreen(api: widget.api, token: widget.token)),
       ),
     );
-    if (mounted) await _loadPrinters();
+    if (mounted) await _readPrinters();
   }
 
   /// The restaurant's own details, on a page of their own: what heads a bill, and what a layout can print
@@ -62,16 +45,16 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     setState(() => _restaurant = saved);
     ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Restaurant details saved')));
     // (the layouts' samples speak of the restaurant: they are read again with what was saved)
-    await _loadPrinters();
+    await _readPrinters();
   }
 
-  /// One line on the bill: where it prints and what heads it. What heads it is the restaurant's details,
-  /// which have a row of their own; a hub older than them heads it with the lines typed under The bill.
-  String get _billLine {
-    final bill = _bill!;
+  /// One line on the bill: where it prints and what heads it. What heads it is the restaurant's details, which have a
+  /// row of their own, whether they could be read or not; a hub older than them heads it with the lines typed under
+  /// The bill.
+  String _billLine(BillSettings bill) {
     final at = bill.nameOf(bill.printsAt);
     final printsAt = at == null ? 'No printer to print it at' : 'Prints at $at';
-    if (_restaurant != null) {
+    if (!_lacks(_Ask.restaurant)) {
       final foot = bill.footer.where((line) => line.isNotEmpty).firstOrNull;
       return [printsAt, foot == null ? 'nothing at its foot' : 'closes with "$foot"'].join(' · ');
     }
@@ -83,7 +66,8 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     final lit = _lit;
     final saved = await showDialog<BillSettings>(
       context: context,
-      builder: (_) => lit(BillDialog(api: widget.api, token: widget.token, bill: _bill!, ownTop: _restaurant == null)),
+      builder: (_) =>
+          lit(BillDialog(api: widget.api, token: widget.token, bill: _bill!, ownTop: _lacks(_Ask.restaurant))),
     );
     if (saved == null || !mounted) return;
     setState(() => _bill = saved);
@@ -117,13 +101,11 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
         builder: (_) => lit(PrintersScreen(api: widget.api, token: widget.token)),
       ),
     );
-    if (mounted) await _loadPrinters();
+    if (mounted) await _readPrinters();
   }
 
   /// One line on the printers: how many, and the stations the menu prints at that have none.
-  String get _printersLine {
-    final printers = _printers;
-    if (printers == null) return _noWord('printers');
+  String _printersLine(PrinterSettings printers) {
     final count = printers.printers.length;
     final head = count == 0
         ? 'No printer yet'
@@ -137,9 +119,11 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
 
   /// The printers (on their own screen) and, under them, what the tickets say beyond their dishes: two switches
   /// for what the tickets of one send say about each other, and one for PAID or NOT PAID on a to-go order's
-  /// takeout ticket. Each waits for Save. A hub older than a switch does not show it.
+  /// takeout ticket. Each waits for Save. A hub older than a switch, or than a row, does not show it; one that did
+  /// not give it for another reason has a row that says why.
   Widget _printersCard(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final printers = _printers;
     final missing = _stations?.missing.isNotEmpty ?? false;
     final words = _ticketWordsDraft ?? _ticketWords;
     void set(TicketWords next) => setState(() => _ticketWordsDraft = next);
@@ -152,46 +136,52 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
             color: missing ? scheme.error : null,
           ),
           title: const Text('Printers'),
-          subtitle: Text(_printersLine),
+          subtitle: Text(printers == null ? _notHere(_Ask.printers) : _printersLine(printers)),
           trailing: const Icon(Icons.chevron_right),
           onTap: _openPrinters,
         ),
-        if (_restaurant case final restaurant?)
-          ListTile(
-            key: const ValueKey('restaurant-details'),
-            leading: const Icon(Icons.storefront_outlined),
-            title: const Text('Restaurant details'),
-            subtitle: Text(restaurant.line),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openRestaurant,
+        if (!_lacks(_Ask.restaurant))
+          _row(
+            _Ask.restaurant,
+            _restaurant,
+            key: 'restaurant-details',
+            icon: Icons.storefront_outlined,
+            title: 'Restaurant details',
+            says: (restaurant) => restaurant.line,
+            open: _openRestaurant,
           ),
-        if (_printLayouts != null)
-          ListTile(
-            key: const ValueKey('print-layouts'),
-            leading: const Icon(Icons.dashboard_customize_outlined),
-            title: const Text('Ticket and bill layouts'),
-            subtitle: Text(_printLayoutsLine),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openPrintLayouts,
+        if (!_lacks(_Ask.layouts))
+          _row(
+            _Ask.layouts,
+            _printLayouts,
+            key: 'print-layouts',
+            icon: Icons.dashboard_customize_outlined,
+            title: 'Ticket and bill layouts',
+            says: _printLayoutsLine,
+            open: _openPrintLayouts,
           ),
-        if (_bill != null)
-          ListTile(
-            key: const ValueKey('bill'),
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('The bill'),
-            subtitle: Text(_billLine),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openBill,
+        if (!_lacks(_Ask.bill))
+          _row(
+            _Ask.bill,
+            _bill,
+            key: 'bill',
+            icon: Icons.receipt_long_outlined,
+            title: 'The bill',
+            says: _billLine,
+            open: _openBill,
           ),
-        if (_ticketSkips case final skips?)
-          ListTile(
-            key: const ValueKey('ticket-skips'),
-            leading: const Icon(Icons.speaker_notes_off_outlined),
-            title: const Text('Screens that skip a station'),
-            subtitle: Text(ticketSkipsLine(skips, _stations)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openTicketSkips,
+        if (!_lacks(_Ask.skips))
+          _row(
+            _Ask.skips,
+            _ticketSkips,
+            key: 'ticket-skips',
+            icon: Icons.speaker_notes_off_outlined,
+            title: 'Screens that skip a station',
+            says: (skips) => ticketSkipsLine(skips, _stations),
+            open: _openTicketSkips,
           ),
+        if (words == null && !_lacks(_Ask.tickets))
+          _without(_Ask.tickets, key: 'tickets', icon: Icons.receipt_outlined, title: 'What tickets say'),
         if (words != null) ...[
           SwitchListTile(
             key: const ValueKey('tickets-numbered'),

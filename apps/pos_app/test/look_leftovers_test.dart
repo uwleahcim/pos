@@ -25,14 +25,12 @@ import 'pin_no_hub_test.dart' show deviceLetters;
 /// The words are measured in the letters a device draws them in: a test's own letters are squares, wider
 /// than a device's, and whether a line of help is whole on a phone depends on how wide its letters are.
 
-/// An ordinary phone with large type, and the smallest phone with type of the usual size: the two sizes
-/// either side of where the board's button goes under a dish's name.
+/// An ordinary phone with large type, and the smallest phone with type of the usual size: the board's button
+/// stands beside a dish's name on both, and under it on the smallest phone with large type ([smallPhone]).
 const phoneLarge = (name: 'phone with large type', size: Size(390, 844), type: 1.3);
 const smallUsual = (name: 'small phone', size: Size(320, 568), type: 1.0);
-
-/// A phone of 360 across, between the two: wide enough in type of the usual size, too narrow in large type.
-const mid = (name: 'phone of 360', size: Size(360, 640), type: 1.0);
-const midLarge = (name: 'phone of 360 with large type', size: Size(360, 640), type: 1.3);
+const phoneSide = (name: 'phone on its side', size: Size(844, 390), type: 1.0);
+const smallSide = (name: 'small phone on its side with large type', size: Size(568, 320), type: 1.3);
 
 Finder key(String name) => find.byKey(ValueKey(name));
 
@@ -52,13 +50,23 @@ void device(WidgetTester tester, Look look) {
 RenderParagraph words(WidgetTester tester, String part) =>
     tester.renderObject<RenderParagraph>(find.textContaining(part).first);
 
-/// How tall [paragraph]'s words are at the width they have with nothing to cut them short.
+/// How tall [paragraph]'s words are at the width they have with nothing to cut them short. What stands among them and
+/// is no word (the arrow between a sum and the cent made of it) has the room that it has there.
 double tallWhole(RenderParagraph paragraph) {
-  final painter = TextPainter(
-    text: paragraph.text,
-    textDirection: paragraph.textDirection,
-    textScaler: paragraph.textScaler,
-  )..layout(maxWidth: paragraph.size.width);
+  final among = <PlaceholderSpan>[];
+  paragraph.text.visitChildren((span) {
+    if (span is PlaceholderSpan) among.add(span);
+    return true;
+  });
+  final rooms = <Size>[];
+  paragraph.visitChildren((child) => rooms.add((child as RenderBox).size));
+  final painter =
+      TextPainter(text: paragraph.text, textDirection: paragraph.textDirection, textScaler: paragraph.textScaler)
+        ..setPlaceholderDimensions([
+          for (final (n, span) in among.indexed)
+            PlaceholderDimensions(size: rooms[n], alignment: span.alignment, baseline: span.baseline),
+        ])
+        ..layout(maxWidth: paragraph.size.width);
   final tall = painter.height;
   painter.dispose();
   return tall;
@@ -180,30 +188,30 @@ void main() {
     ) async {
       for (final look in [smallPhone, smallUsual]) {
         final long = (await boardAt(tester, look))['long']!;
-        expect(long.widest, lessThanOrEqualTo(long.name.width), reason: look.name);
         // (it was 70 across for a word of 101, and "Aromatic" went on as "Aromati / c")
-        expect(long.button.top, greaterThanOrEqualTo(long.said.bottom), reason: look.name);
+        expect(long.widest, lessThanOrEqualTo(long.name.width), reason: look.name);
       }
     });
 
     testWidgets('how much room the button needs beside a name goes by the size of the type', (tester) async {
-      // 360 across: beside in type of the usual size, under in large type, where the same row is too
+      // 320 across: beside in type of the usual size, under in large type, where the same row is too
       // narrow for a name of large letters beside a button of large letters
-      final usual = (await boardAt(tester, mid))['long']!;
+      final usual = (await boardAt(tester, smallUsual))['long']!;
       expect(usual.button.left, greaterThanOrEqualTo(usual.name.right));
       expect(usual.widest, lessThanOrEqualTo(usual.name.width));
-      final large = (await boardAt(tester, midLarge))['long']!;
+      final large = (await boardAt(tester, smallPhone))['long']!;
       expect(large.button.top, greaterThanOrEqualTo(large.said.bottom));
       expect(large.name.width, closeTo(large.row.width, 0.5));
     });
 
-    testWidgets('on a phone the button stands beside the name, where it was', (tester) async {
-      for (final (look, tall, wide) in [(phone, 132.0, 150.8), (phoneLarge, 219.0, 140.3)]) {
+    testWidgets('on a phone the button stands beside the name', (tester) async {
+      // (the name had 151 of the row and 140 in large type, and a line more, until every box of a phone stood 16
+      // from each side of it: box_shape_test.dart)
+      for (final (look, tall, wide) in [(phone, 112.0, 198.8), (phoneLarge, 167.0, 188.3)]) {
         final long = (await boardAt(tester, look))['long']!;
         expect(long.button.left, greaterThanOrEqualTo(long.name.right), reason: look.name);
         expect(long.button.center.dy, closeTo(long.row.center.dy, 0.5), reason: look.name);
         expect(long.button.right, closeTo(long.row.right, 0.5), reason: look.name);
-        // as it was measured before this part: nothing on an ordinary phone moved
         expect(long.row.height, tall, reason: look.name);
         expect(long.name.width, closeTo(wide, 0.1), reason: look.name);
         expect(long.widest, lessThanOrEqualTo(long.name.width), reason: look.name);
@@ -243,11 +251,50 @@ void main() {
     });
   });
 
+  group('What a screen shows while nobody is signed in, four buttons in its Settings', () {
+    // (they read "PO…", "Pi…", "Gu…" and "Ki…" on an iPhone: each word had 24 beside its icon)
+    const four = ['POS pad', 'Pickup', 'Guest', 'Kitchen'];
+    final buttons = key('standby-role-selector');
+    Finder said(String word) => find.descendant(of: buttons, matching: find.text(word));
+
+    for (final (look, rows, icons) in [
+      (phone, 1, false),
+      (phoneLarge, 2, true),
+      (smallUsual, 2, true),
+      (smallPhone, 2, false),
+      (tabletUp, 1, true),
+      (macWide, 1, true),
+    ]) {
+      testWidgets('every word is whole, whichever is picked, and none goes to another row: ${look.name}', (
+        tester,
+      ) async {
+        await settingsAt(tester, look);
+        await tester.ensureVisible(buttons);
+        await tester.pumpAndSettle();
+        List<double> tops() => [for (final word in four) tester.getCenter(said(word)).dy];
+        final before = tops(), room = tester.getRect(buttons);
+        expect(before.toSet(), hasLength(rows));
+        expect(find.descendant(of: buttons, matching: find.byType(Icon)), icons ? findsNWidgets(4) : findsNothing);
+        for (final picked in four) {
+          await tester.tap(said(picked));
+          await tester.pumpAndSettle();
+          for (final word in four) {
+            final paragraph = tester.renderObject<RenderParagraph>(said(word));
+            expect(whole(paragraph), isTrue, reason: '"$word" with $picked picked');
+            expect(paragraph.size.height, lessThan(30), reason: 'on one line');
+          }
+          expect(tops(), before, reason: '$picked picked');
+          expect(tester.getRect(buttons), room, reason: '$picked picked');
+        }
+      });
+    }
+  });
+
   group('A terminal\'s Settings on a phone', () {
     for (final look in [phone, smallPhone, macNarrow]) {
       testWidgets('the help under both boxes and the name of the second are whole: ${look.name}', (tester) async {
         await settingsAt(tester, look);
-        for (final part in [nameHelp, addressHelp, 'Backend addresses']) {
+        for (final part in [nameHelp, addressHelp, 'Hub addresses']) {
           expect(whole(words(tester, part)), isTrue, reason: '"$part…" is cut short');
         }
         // what the name of the box said after its first two words is said under the box
@@ -335,10 +382,11 @@ void main() {
         tabletSide,
         settings: Settings(device: 't1', endpoints: const ['http://hub:8000']),
       );
-      // as it was measured before this part: nothing on a wide screen moved
-      expect(tester.getSize(find.byKey(nameBox)), const Size(824, 68));
-      expect(tester.getSize(find.byKey(addressBox)), const Size(824, 116));
-      expect(tester.getRect(key('terminal:print-relay')).top, 492);
+      // as it was measured before this part: nothing on a wide screen moved (but by the 2 that the inside of this card
+      // came nearer to its sides, to stand under the others')
+      expect(tester.getSize(find.byKey(nameBox)), const Size(828, 68));
+      expect(tester.getSize(find.byKey(addressBox)), const Size(828, 116));
+      expect(tester.getRect(key('terminal:print-relay')).top, 488);
       for (final part in [nameHelp, addressHelp]) {
         final help = words(tester, part);
         expect(help.size.height, tallWhole(words(tester, nameHelp)), reason: 'one line');
@@ -395,10 +443,158 @@ void main() {
     }
   });
 
+  group('What stands in the cards of Settings and of Location', () {
+    setUpAll(deviceLetters);
+
+    /// The name of every card and every row of a card that begins with a sign, on [scene] drawn as tall as it is: what it
+    /// says, where it begins and in what letters, and where its sign begins and in what color.
+    Future<List<({String says, double left, double sign, Color? color, String letters})>> heads(
+      WidgetTester tester,
+      String scene,
+    ) async {
+      final found = <({String says, double left, double sign, Color? color, String letters})>[];
+      final trouble = await draw(
+        tester,
+        named(scene),
+        PosTheme.light(),
+        (name: 'as tall as the page', size: const Size(390, 14000), type: 1.0),
+        drawn: () async {
+          final all = tester.renderObjectList<RenderParagraph>(find.byType(RichText)).toList();
+          double left(RenderParagraph it) => it.localToGlobal(Offset.zero).dx;
+          for (final (n, sign) in all.indexed) {
+            final code = sign.text.toPlainText().runes.first;
+            // (a chip's sign, a bin and an arrow stand further in, the page's own arrow back higher up; a handle is held)
+            final row = code >= 0xE000 && sign.size.height == 24 && left(sign) < 45;
+            final held = code == Icons.drag_handle.codePoint;
+            if (!row || held || sign.localToGlobal(Offset.zero).dy < 130) continue;
+            final name = all[n + 1]; // (the name of a row or of a card comes right after its sign)
+            found.add((
+              says: name.text.toPlainText(),
+              left: left(name),
+              sign: left(sign),
+              color: sign.text.style?.color,
+              letters: '${name.text.style?.fontSize} ${name.text.style?.fontWeight?.value}',
+            ));
+          }
+        },
+      );
+      expect(trouble, isEmpty);
+      return found;
+    }
+
+    // (three cards of Settings kept 16, 18 and 20 from their side, and the signs of five rows were grey)
+    for (final (name, side) in [('Settings, everything on', 38.0), ('Location, everything set up', 34.0)]) {
+      testWidgets('$name: the signs stand under each other, and so do the names beside them', (tester) async {
+        final all = await heads(tester, name);
+        expect(all.length, greaterThan(14));
+        expect([
+          for (final it in all)
+            if (it.sign != side || it.left != side + 40) '${it.says}: ${it.sign}, ${it.left}',
+        ], isEmpty);
+      });
+
+      // (the name over buttons to pick from was written fatter than that of the switch beside it)
+      testWidgets('$name: every sign has the one color, and every name is written the same way', (tester) async {
+        final accent = PosTheme.light().colorScheme.primary;
+        expect([
+          for (final it in await heads(tester, name))
+            if (it.color != accent || it.letters != '16.0 400')
+              '${it.says}: ${it.color == accent ? '' : 'grey, '}${it.letters}',
+        ], isEmpty);
+      });
+    }
+
+    testWidgets('the two cards of Performance are one group, as the cards of every other part are', (tester) async {
+      final found = <double>[];
+      expect(
+        await draw(
+          tester,
+          named('Settings, everything on'),
+          PosTheme.light(),
+          (name: 'as tall as the page', size: const Size(390, 14000), type: 1.0),
+          drawn: () async {
+            Rect card(String name) =>
+                tester.getRect(find.ancestor(of: key(name), matching: find.byType(AnimatedContainer)).first);
+            found.add(card('terminal:mishaps').top - card('terminal:smoothness').bottom);
+          },
+        ),
+        isEmpty,
+      );
+      expect(found, [3]);
+    });
+  });
+
+  group('The card of a printer', () {
+    for (final look in const [
+      (name: 'phone', size: Size(390, 6000), type: 1.0),
+      (name: 'small phone with large type', size: Size(320, 6000), type: 1.3),
+    ]) {
+      testWidgets('has the same room at both its sides, and what stands in a row of it stands apart: ${look.name}', (
+        tester,
+      ) async {
+        final wrong = <String>[];
+        final reported = await draw(
+          tester,
+          named('Printers'),
+          PosTheme.light(),
+          look,
+          drawn: () async {
+            for (final id in ['line', 'sushi', 'bar', 'door']) {
+              final card = tester.getRect(key('printer:$id'));
+              final title = tester.getRect(key('printer-title:$id'));
+              final side = title.left - card.left;
+              for (final said in find.descendant(of: key('printer:$id'), matching: find.byType(RichText)).evaluate()) {
+                final words = (said.widget as RichText).text.toPlainText();
+                if (words.runes.length == 1) continue; // a sign
+                final over = side - (card.right - tester.getRect(find.byWidget(said.widget)).right);
+                if (over > 0.5) wrong.add('$id: "$words" ends ${over.round()} further out than the title begins');
+              }
+              final add = tester.getRect(key('printer-station-add:$id'));
+              if (add.height < 44) wrong.add('$id: a finger has ${add.height.round()} to pick a station by');
+              if (id == 'line') {
+                final gap = tester.getRect(find.text('first')).left - title.right;
+                if (gap < 8) wrong.add('"first" stands ${gap.round()} from the title');
+              }
+            }
+            // The printers that step in, one under the other: a name of three lines does not run into the next.
+            final one = tester.getRect(find.textContaining('10.27.1.23').hitTestable().first);
+            final next = tester.getRect(find.textContaining('10.27.1.44').hitTestable().first);
+            if (next.top - one.bottom < 8) wrong.add('two that step in stand ${(next.top - one.bottom).round()} apart');
+          },
+        );
+        expect(reported, isEmpty);
+        expect(wrong, isEmpty, reason: wrong.join('\n'));
+      });
+    }
+  });
+
+  testWidgets('what was struck out in the log ends where the lines between the entries end', (tester) async {
+    late Rect card, said;
+    final reported = await draw(
+      tester,
+      named("the manager's log"),
+      PosTheme.light(),
+      phone,
+      drawn: () async {
+        card = tester.getRect(key('log-card:2026-11-16'));
+        said = tester.getRect(find.textContaining('left her umbrella'));
+      },
+    );
+    expect(reported, isEmpty);
+    expect(card.right - said.right, greaterThanOrEqualTo(said.left - card.left));
+  });
+
   group('Points by hand', () {
-    Future<Terminal> pump(WidgetTester tester, Look look, {List<Map<String, dynamic>>? changes}) async {
+    Future<Terminal> pump(
+      WidgetTester tester,
+      Look look, {
+      List<Map<String, dynamic>>? changes,
+      bool away = false,
+    }) async {
       final t = await terminal(tester);
-      t.hub.handChanges = changes;
+      t.hub
+        ..handChanges = changes
+        ..down = away;
       device(tester, look);
       await tester.pumpWidget(
         MaterialApp(
@@ -429,10 +625,8 @@ void main() {
     });
 
     testWidgets('a hub that is away or refuses still has the cloud and Try again', (tester) async {
-      final t = await pump(tester, phone, changes: []);
-      t.hub.down = true;
-      await tester.tap(key('hand-list-refresh'));
-      await tester.pumpAndSettle();
+      final t = await pump(tester, phone, changes: [], away: true);
+      await tester.pump(const Duration(seconds: 3));
       expect(tester.widget<NotRead>(find.byType(NotRead)).older, isFalse);
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);

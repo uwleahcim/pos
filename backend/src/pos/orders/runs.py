@@ -13,7 +13,8 @@ the day of service it left in. The times are when somebody tapped the screen: "d
 marked delivered, which may be at the door or when the driver walked back in.
 
 A check closed while its bag was still out counts as delivered when it was closed: nobody closes a check
-for food that is still on the road.
+for food that is still on the road. But for one a manager closed days later, with the others that were left
+open (`pos.orders.left_open`): nobody ever said what became of that bag, and its evening says so as before.
 
 It is about who carried what and when. No money is in it: what a delivery came to, and what was paid on it,
 is the check's and the reports' (`pos.orders.sales`).
@@ -28,6 +29,7 @@ from typing import Any
 
 from .. import localtime
 from ..sync.oplog import Op, OrderState, apply, in_words, is_delivery
+from .closed import seen_closed
 
 DAY_MS = 24 * 60 * 60 * 1000
 RUN_GAP_MS = 5 * 60 * 1000
@@ -113,12 +115,12 @@ def legs_of(ops: Iterable[Op], order_id: str) -> tuple[OrderState, list[Leg], in
             alone = None  # not delivered, or no longer
         elif was_stage not in ("out", "picked_up"):
             alone = at
-    closed = state.closed_at.wall_ms if state.status == "closed" and state.closed_at is not None else None
+    closed = seen_closed(state)
     if closed is not None and is_delivery(state.fields):
         if out is not None:
-            out.end, out.end_ms = DELIVERED, max(closed, out.left_ms)
+            out.end, out.end_ms = DELIVERED, max(closed.wall_ms, out.left_ms)
         elif state.fields.get("stage") not in ("out", "picked_up"):
-            alone = closed  # closed from the counter, with no driver named and nobody marking it delivered
+            alone = closed.wall_ms  # closed from the counter, with no driver named and nobody marking it delivered
     return state, legs, alone
 
 

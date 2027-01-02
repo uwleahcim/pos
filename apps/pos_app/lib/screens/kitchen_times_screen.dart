@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart' show dayName, hourLabel;
 import '../kitchen_times.dart';
 import '../sales_report.dart';
 import 'grow_in.dart';
+import 'not_read.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'span_report.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// How long the kitchen takes over any days, for a manager (docs/kitchen-times.md): one day, the seven or the
 /// twenty-eight just gone, or any days picked on the calendar, beside the same days whole weeks earlier. The
@@ -41,7 +45,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
   SalesChoice _choice = SalesChoice.week;
   DateTimeRange? _other;
   KitchenTimes? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
 
   /// How many times other days were picked: each time the list is a new one, laid out from its top.
@@ -135,7 +139,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
       if (lateMin > 0)
         FigureTile(
           key: const ValueKey('$_prefix-made-late'),
-          label: 'Took ${minutesWords(lateMin)} or more',
+          label: 'Took ${lengthWords(lateMin)} or more',
           figure: '${now.late}',
           before: [
             if (now.tickets > 0) '${share(now)} of them',
@@ -177,7 +181,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
       if (lateMin > 0)
         ReportLine(
           key: ValueKey('$_prefix-$key-late'),
-          'Took ${minutesWords(lateMin)} or more',
+          'Took ${lengthWords(lateMin)} or more',
           '${now.late}',
           under: [
             if (now.tickets > 0) '${share(now)} of them',
@@ -219,40 +223,33 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
       final avg = row.took.avgMs ?? 0;
       if (avg > most) most = avg;
     }
+    final names = barNamesWide(context, [for (final row in rows) row.label], least: labelWidth);
     return [
       for (final row in rows)
-        Padding(
+        BarRow(
           key: ValueKey(row.key),
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
+          name: row.label,
+          names: names,
+          bar: MeterBar(
+            share: most <= 0 ? 0 : ((row.took.avgMs ?? 0) / most).clamp(0.0, 1.0).toDouble(),
+            color: lateMin > 0 && (row.took.avgMs ?? 0) >= lateMin * 60000 ? late : scheme.primary,
+          ),
+          figures: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              SizedBox(width: labelWidth, child: Text(row.label)),
-              Expanded(
-                child: MeterBar(
-                  share: most <= 0 ? 0 : ((row.took.avgMs ?? 0) / most).clamp(0.0, 1.0).toDouble(),
-                  color: lateMin > 0 && (row.took.avgMs ?? 0) >= lateMin * 60000 ? late : scheme.primary,
-                ),
+              Text(
+                tookWords(row.took.avgMs),
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontFeatures: PosTheme.tabular),
               ),
-              SizedBox(
-                width: 100,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      tookWords(row.took.avgMs),
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(fontFeatures: PosTheme.tabular),
-                    ),
-                    Text(
-                      row.took.tickets == 0 ? 'none timed' : _count(row.took.tickets, 'ticket', 'tickets'),
-                      textAlign: TextAlign.end,
-                      style: small,
-                    ),
-                  ],
-                ),
+              Text(
+                row.took.tickets == 0 ? 'none timed' : _count(row.took.tickets, 'ticket', 'tickets'),
+                textAlign: TextAlign.end,
+                style: small,
               ),
             ],
           ),
+          wide: 100,
         ),
     ];
   }
@@ -275,8 +272,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
     final dishes = _everyDish ? span.dishes : span.dishes.take(_dishesShown).toList();
     String sent(int ms) {
       final at = DateTime.fromMillisecondsSinceEpoch(ms);
-      final time = TimeOfDay.fromDateTime(at).format(context);
-      return many ? '${local.formatMediumDate(at)}, $time' : time;
+      return many ? onDay(weekdayDay(at), timeWords(at)) : timeWords(at);
     }
 
     final lead = <Widget>[
@@ -366,7 +362,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
             under: [
               'half within ${tookWords(row.took.medianMs)}',
               'longest ${tookWords(row.took.longestMs)}',
-              if (late > 0 && row.took.late > 0) '${row.took.late} took ${minutesWords(late)} or more',
+              if (late > 0 && row.took.late > 0) '${row.took.late} took ${lengthWords(late)} or more',
               if (row.took.open > 0) '${row.took.open} not marked',
             ].join(' · '),
             underWide: true,
@@ -386,10 +382,10 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
     final hours = [
       if (span.hours.isNotEmpty) ...[
         const ReportHeading('By hour', key: ValueKey('$_prefix-by-hour')),
-        Text(
+        UnbrokenText(
           'The average ticket by the hour it was sent in'
           '${many ? ': every day of the span together' : ''}.'
-          '${late > 0 ? ' A red bar is an average of ${minutesWords(late)} or more.' : ''}',
+          '${late > 0 ? ' A red bar is an average of ${lengthWords(late)} or more.' : ''}',
           style: small,
         ),
         const SizedBox(height: 4),
@@ -465,7 +461,7 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
     final foot = [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-        child: Text(
+        child: UnbrokenText(
           "A ticket is one station's dishes of one send of an order, as on that station's screen. It is timed "
           'from when it was sent (an order sent ahead: from when its time came) until the station marked the '
           'last of its dishes made. Only what was marked is timed. A dish voided or taken off is left out, and '
@@ -496,8 +492,8 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = SpanError(prefix: _prefix, message: _error!, onRetry: _load);
+    if (report == null && _error != null) {
+      body = SpanError(prefix: _prefix, why: _error!, onRetry: _load);
     } else if (report == null) {
       body = SpanReading(prefix: _prefix, many: _choice == SalesChoice.fourWeeks || _choice == SalesChoice.other);
     } else {
@@ -510,22 +506,13 @@ class _KitchenTimesScreenState extends State<KitchenTimesScreen> {
           lead: page.lead,
           first: page.first,
           second: page.second,
+          columns: true, // (a kitchen that marked nothing has no second column)
           foot: page.foot,
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kitchen times'),
-        actions: [
-          IconButton(
-            key: const ValueKey('$_prefix-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: readBar(context, 'Kitchen times', prefix: _prefix, failed: report == null ? null : _error, onRead: _load),
       body: Column(
         children: [
           ReportTop(

@@ -50,7 +50,7 @@ def pay(hub: Hub, at: int, amount: str) -> dict:
 def test_a_check_with_money_owed_stays_open_and_the_screen_is_told_what_is_owed(hub: Hub):
     a4(hub)
     due = hub.check()["due"]
-    said = f"${due} is still owed on this check. Take the payment, or close it with a manager's PIN."
+    said = f"${Decimal(due):,} is still owed on this check. Take the payment, or close it with a manager's PIN."
     answer = hub.send(11, close())
     assert answer["accepted"] == []
     assert answer["refused"] == [

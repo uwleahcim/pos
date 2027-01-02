@@ -10,6 +10,7 @@ import 'package:pos_app/screens/paper_view.dart';
 import 'package:pos_app/screens/print_layouts_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 
+import 'all_set.dart' show boxedHead, rowsOfTheTicket;
 import 'hub.dart';
 
 /// How the print layout editor looks and moves (docs/print-layouts-look.md): the paper in its tray under a
@@ -38,8 +39,10 @@ Future<Terminal> showLayouts(
   bool still = false,
   bool settle = true,
   String? family,
+  void Function(Hub hub)? fill,
 }) async {
   final t = await terminal(tester);
+  fill?.call(t.hub);
   tester.view
     ..devicePixelRatio = 1
     ..physicalSize = size;
@@ -230,6 +233,167 @@ void main() {
   });
 
   group('a row of the editor', () {
+    // There is nothing above the first row to move it over, so its arrow up is gray, and the tap went on to the row
+    // behind it: its settings unfolded under the finger (until 2026-12-29).
+    // The first row of a layout cannot go further up.
+    const columns = 'grid:ticket_meta';
+    bool isColumns(Map<String, dynamic> row) => row['id'] == columns;
+    for (final (what, id, fill) in <(String, String, void Function(Hub hub))>[
+      ('a field', 'field:station_header', (_) {}),
+      (
+        'things side by side',
+        columns,
+        (hub) => rowsOfTheTicket(
+          hub,
+          (rows) => [
+            ...rows.where(isColumns),
+            for (final row in rows)
+              if (!isColumns(row)) row,
+          ],
+        ),
+      ),
+      ('a box', 'box:head', boxedHead),
+    ]) {
+      testWidgets('does not open by a tap on an arrow of it that is gray: $what', (tester) async {
+        await showLayouts(tester, fill: fill);
+        final up = key('up:$id');
+        expect(tester.widget<IconButton>(up).onPressed, isNull);
+        final shut = tester.getSize(key('element:$id')).height;
+        // (on the arrow, and at its edge, where nothing of it is drawn)
+        for (final at in [tester.getCenter(up), tester.getTopLeft(up) + const Offset(1, 1)]) {
+          await tester.tapAt(at);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(key('element:$id')).height, shut, reason: '$at');
+        }
+
+        await tester.tap(head(id));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(key('element:$id')).height, greaterThan(shut), reason: 'the rest of the row opens it');
+      });
+    }
+
+    // Beside its name stood three buttons more: on a phone a row of columns in a box read "3-…", and a tap in its
+    // middle gave it another column.
+    const box = 'box:head';
+    Finder rowOf(String id) => key('element:$id');
+    for (final (button, says, row, gone, stays) in <(String, String, String, Finder, Finder)>[
+      ('grid-add-col:$columns', 'Add column', columns, key('grid-add-col:$columns'), find.textContaining('Col 4 · ')),
+      ('grid-unsplit:$columns', 'Unsplit to full-width rows', columns, rowOf(columns), rowOf('field:ticket_number')),
+      ('extract:$columns', 'Move out of box', columns, key('extract:$columns'), rowOf(columns)),
+      ('box-unbox:$box', 'Unbox (keep elements)', box, rowOf(box), rowOf(columns)),
+      ('delete:$box', 'Remove', box, rowOf(box), rowOf('field:ticket_number')),
+    ]) {
+      testWidgets('on a phone what changes its shape stands in its settings, and not beside its name: $says', (
+        tester,
+      ) async {
+        await showLayouts(tester, size: phone, fill: boxedHead);
+        await reach(tester, rowOf(row));
+        expect(key(button), findsNothing);
+        await tester.tap(head(row));
+        await tester.pumpAndSettle();
+        await reach(tester, key(button));
+        expect(find.descendant(of: key(button), matching: find.text(says)), findsOneWidget);
+
+        await tester.tap(key(button));
+        await tester.pumpAndSettle();
+        await reach(tester, stays);
+        expect(gone, findsNothing);
+      });
+    }
+
+    testWidgets('and beside its name where there is room', (tester) async {
+      await showLayouts(tester, fill: boxedHead);
+      for (final button in const ['grid-add-col:$columns', 'grid-unsplit:$columns', 'extract:$columns']) {
+        expect(tester.widget(key(button)), isA<IconButton>());
+      }
+      for (final button in const ['box-unbox:box:head', 'delete:box:head']) {
+        expect(tester.widget(key(button)), isA<IconButton>());
+      }
+    });
+
+    // The row whose settings fold as a field leaves it stands one further down from then on, and was asked where it
+    // stands before it had its place there: the page broke (until 2027-01-01). What was moved stands over what it was
+    // in, whose head may be far over the top of the screen: the list goes there with it.
+    for (final (what, field, from) in const [
+      ('a field out of its box', 'field:course', box),
+      ('a field out of its row of columns', 'field:ticket_number', columns),
+      ('a row of columns out of its box', columns, box),
+    ]) {
+      for (final size in const [tablet, phone]) {
+        testWidgets('$what: it stands before that one, in view, its settings out (${size.width.round()} wide)', (
+          tester,
+        ) async {
+          await showLayouts(tester, size: size, fill: from == box ? boxedHead : null);
+          await reach(tester, rowOf(from));
+          final inside = find.descendant(of: rowOf(from), matching: rowOf(field));
+          await tester.tap(find.descendant(of: inside, matching: find.byType(InkWell)).first);
+          await tester.pumpAndSettle();
+          await Scrollable.ensureVisible(tester.element(key('extract:$field'))); // (its button at the top of the list)
+          await tester.pump();
+
+          await tester.tap(key('extract:$field'));
+          for (var n = 0; n < 20; n++) {
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(tester.takeException(), isNull);
+          }
+          await tester.pumpAndSettle();
+          expect(inside, findsNothing);
+          expect(missing(head(field).hitTestable()), isFalse, reason: 'where it went is seen');
+          final set = field == columns ? key('grid-unsplit:$columns') : key('size-slider:$field');
+          expect(find.descendant(of: rowOf(field), matching: set), findsOneWidget);
+          await reach(tester, rowOf(from));
+          final ids = [
+            for (final row in find.byType(Card, skipOffstage: false).evaluate())
+              if (row.widget.key case ValueKey<String>(:final value)
+                  when {'element:$field', 'element:$from'}.contains(value))
+                value,
+          ];
+          expect(ids, ['element:$field', 'element:$from']);
+        });
+      }
+    }
+
+    testWidgets('in a box stands as far from the next as any other does', (tester) async {
+      await showLayouts(tester, fill: boxedHead);
+      Rect drawn(String id) =>
+          tester.getRect(find.descendant(of: rowOf(id), matching: find.byType(Material, skipOffstage: false)).first);
+      final rows = [
+        for (final id in const ['field:station_header', columns, 'field:server', 'field:course']) drawn(id),
+      ];
+      expect([for (var n = 1; n < rows.length; n++) rows[n].top - rows[n - 1].bottom], [4, 4, 4]);
+    });
+
+    testWidgets('a row added above the one that is open folds that one', (tester) async {
+      await showLayouts(tester);
+      await reach(tester, rowOf(dishes));
+      await tester.tap(head(dishes));
+      await tester.pumpAndSettle();
+      await reach(tester, key('down:$columns')); // (the row worked on last is the one a new row comes under)
+      await tester.tap(key('down:$columns'));
+      await tester.pumpAndSettle();
+      await reach(tester, key('layout-element-add'));
+      await tester.tap(key('layout-element-add'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('add-kind:divider'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await reach(tester, rowOf(dishes));
+      expect(key('size-slider:$dishes'), findsNothing);
+    });
+
+    testWidgets('hidden, it says so in the place of how it is set', (tester) async {
+      await showLayouts(tester, fill: boxedHead);
+      for (final row in const [columns, box]) {
+        Finder hidden() => find.descendant(of: head(row), matching: find.text('Hidden'));
+        await reach(tester, rowOf(row));
+        expect(hidden(), findsNothing, reason: row);
+        await tester.tap(key('toggle:$row'));
+        await tester.pumpAndSettle();
+        expect(hidden(), findsOneWidget, reason: row);
+      }
+    });
+
     testWidgets('unfolds its settings under its line, and folds them back', (tester) async {
       await showLayouts(tester);
       await reach(tester, key('element:$dishes'));
@@ -445,7 +609,7 @@ void main() {
       await tester.tap(key('toggle-match-rules'));
       await tester.pumpAndSettle();
       expect(sign().icon, Icons.tune_outlined);
-      expect(find.text('Hide matching rules'), findsOneWidget);
+      expect(find.text('Hide when used'), findsOneWidget);
     });
   });
 

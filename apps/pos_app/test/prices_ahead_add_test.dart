@@ -115,7 +115,7 @@ Future<void> bringWords(WidgetTester tester, String words) async {
 /// What the box of the new prices says and holds: how many, the day, and whether Keep can be pressed.
 (String, String, bool) boxSays(WidgetTester tester) => (
   said(tester, 'prices-ahead-fresh'),
-  tester.widget<Text>(find.descendant(of: key('prices-ahead-day'), matching: find.byType(Text))).data!,
+  tester.widget<Text>(find.descendant(of: key('prices-ahead-day'), matching: find.bySubtype<Text>())).data!,
   enabled(tester, 'prices-ahead-keep'),
 );
 
@@ -299,11 +299,12 @@ void main() {
       expect(says(answered(404, detail: 'Not Found')), pricesAddOldHub);
       expect(says(answered(404)), pricesAddOldHub);
       expect(says(answered(405, detail: 'Method Not Allowed')), pricesAddOldHub);
-      expect(says(answered(404, detail: {'error': 'no_such_set'})), 'The prices could not be added: failed');
+      expect(says(answered(404, detail: {'error': 'no_such_set'})), 'The hub refused (no_such_set).');
       expect(says(answered(null, unsure: true)), pricesAddUnsure);
+      expect(says(answered(200, unsure: true)), pricesAddUnsure); // it said yes, in words this app cannot read
       expect(says(answered(null)), 'The hub is not answering: nothing was added.');
-      expect(says(answered(500)), 'The prices could not be added: failed');
-      expect(says(answered(422, detail: {'error': 'bad_price'})), 'The prices could not be added: failed');
+      expect(says(answered(500)), 'The hub refused.');
+      expect(says(answered(422, detail: {'error': 'bad_price'})), 'The hub refused (bad_price).');
     });
 
     test('has the list read again where the hub\'s list says something else, or nobody knows', () {
@@ -333,7 +334,7 @@ void main() {
       // the three answers, in the order the app's boxes have them: the other way, Cancel, and the press
       final buttons = [
         for (final name in ['prices-add-apart', 'prices-add-no', 'prices-add-yes'])
-          tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data,
+          tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data,
       ];
       expect(buttons, ['Keep apart', 'Cancel', 'Add']);
       expect(tester.widget(key('prices-add-yes')), isA<FilledButton>());
@@ -540,7 +541,7 @@ void main() {
       expect(
         [
           for (final id in [7, 9])
-            tester.widget<Text>(find.descendant(of: key('prices-add-to:$id'), matching: find.byType(Text))).data,
+            tester.widget<Text>(find.descendant(of: key('prices-add-to:$id'), matching: find.bySubtype<Text>())).data,
         ],
         ["New Year's Eve · 3 prices · last day Fri, Jan 1, 2027", '1 price · no last day · kept yesterday by Holly'],
       );

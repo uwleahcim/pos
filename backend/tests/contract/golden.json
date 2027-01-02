@@ -2396,6 +2396,2451 @@
    "cents": 0
   }
  ],
+ "picks": [
+  {
+   "free_count": 0,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    200,
+    150
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0,
+    150
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0,
+    200
+   ]
+  },
+  {
+   "free_count": 2,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0,
+    0
+   ]
+  },
+  {
+   "free_count": 2,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 3
+    }
+   ],
+   "cents": [
+    200
+   ]
+  },
+  {
+   "free_count": 2,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 3
+    }
+   ],
+   "cents": [
+    0,
+    300
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": "extra",
+     "qty": 2
+    }
+   ],
+   "cents": [
+    400
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": "extra",
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": "no",
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:c",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:c",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0,
+    200
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "free"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    0,
+    0
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "absolute"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    200,
+    0
+   ]
+  },
+  {
+   "free_count": 1,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta",
+     "linked_item": "EGGROLL"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": null,
+     "qty": 1
+    },
+    {
+     "option_id": "golden:b",
+     "word": null,
+     "qty": 1
+    }
+   ],
+   "cents": [
+    200,
+    0
+   ]
+  },
+  {
+   "free_count": 0,
+   "words": {
+    "extra": "2",
+    "side": "1",
+    "light": "1"
+   },
+   "options": [
+    {
+     "option_id": "golden:a",
+     "price": "2.00",
+     "price_mode": "delta",
+     "linked_item": "EGGROLL"
+    },
+    {
+     "option_id": "golden:b",
+     "price": "1.50",
+     "price_mode": "delta"
+    },
+    {
+     "option_id": "golden:c",
+     "price": "0.00",
+     "price_mode": "delta"
+    }
+   ],
+   "picks": [
+    {
+     "option_id": "golden:a",
+     "word": "extra",
+     "qty": 2
+    }
+   ],
+   "cents": [
+    400
+   ]
+  }
+ ],
+ "dishes": {
+  "dish": {
+   "item": "GTC",
+   "name": "General Tso's Chicken",
+   "kind": "standard",
+   "variants": [
+    {
+     "variant_id": "GTC:pint",
+     "name": "Pint",
+     "price": "13.95",
+     "price_source": "variant_base",
+     "status": "available",
+     "left": null
+    },
+    {
+     "variant_id": "GTC:quart",
+     "name": "Quart",
+     "price": "24.95",
+     "price_source": "variant_base",
+     "status": "available",
+     "left": null
+    }
+   ],
+   "groups": [
+    {
+     "group_id": "side",
+     "name": "Pick a side",
+     "min_select": 1,
+     "max_select": 1,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "side:rolls",
+       "name": "Spring roll",
+       "price": "1.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": "SPRINGROLL:regular",
+       "status": "available",
+       "kitchen_label": "春卷",
+       "linked_item": "SPRINGROLL",
+       "groups": [
+        {
+         "group_id": "sauce",
+         "name": "Sauce",
+         "min_select": 1,
+         "max_select": 1,
+         "free_count": 0,
+         "allow_quantity": false,
+         "options": [
+          {
+           "option_id": "sauce:duck",
+           "name": "Duck sauce",
+           "price": "0.50",
+           "price_mode": "delta",
+           "is_default": true,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "鸭",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "sauce:soy",
+           "name": "Soy sauce",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "酱",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          }
+         ],
+         "words": {
+          "extra": "2",
+          "side": "1",
+          "light": "1"
+         }
+        }
+       ],
+       "max_qty": null
+      },
+      {
+       "option_id": "side:wings",
+       "name": "Chicken wings",
+       "price": "2.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": "WINGS:6pc",
+       "status": "available",
+       "kitchen_label": "鸡翅",
+       "linked_item": "WINGS",
+       "groups": [
+        {
+         "group_id": "spice",
+         "name": "Spice level",
+         "min_select": 1,
+         "max_select": 1,
+         "free_count": 0,
+         "allow_quantity": false,
+         "options": [
+          {
+           "option_id": "spice:mild",
+           "name": "Mild",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "少辣",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "spice:medium",
+           "name": "Medium",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": null,
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "spice:extra",
+           "name": "Extra spicy",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "加辣",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          }
+         ],
+         "words": {
+          "extra": "2",
+          "side": "1",
+          "light": "1"
+         }
+        },
+        {
+         "group_id": "dips",
+         "name": "Dips",
+         "min_select": 0,
+         "max_select": null,
+         "free_count": 0,
+         "allow_quantity": true,
+         "options": [
+          {
+           "option_id": "dips:hot",
+           "name": "Hot sauce",
+           "price": "0.75",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "辣",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          }
+         ],
+         "words": {
+          "extra": "2",
+          "side": "1",
+          "light": "1"
+         }
+        }
+       ],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "rice",
+     "name": "Choice of rice",
+     "min_select": 1,
+     "max_select": 1,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "rice:white",
+       "name": "White rice",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": null,
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "rice:brown",
+       "name": "Brown rice",
+       "price": "1.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "糙米",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "rice:none",
+       "name": "No rice",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "不要饭",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    }
+   ],
+   "tax_class": "prepared_food",
+   "station": "wok",
+   "second_name": "左宗棠鸡"
+  },
+  "cases": [
+   {
+    "name": "nothing is chosen",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": []
+    },
+    "unit_price": "24.95",
+    "problems": [
+     "Pick a side",
+     "Choose rice"
+    ],
+    "rows": [],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "24.95",
+     "tax_class": "prepared_food",
+     "modifiers": []
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "24.95",
+     "total": "49.90",
+     "tax_class": "prepared_food",
+     "modifiers": []
+    }
+   },
+   {
+    "name": "a side whose own question is open, and the rice above it too",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "side",
+       "option_id": "side:wings"
+      }
+     ]
+    },
+    "unit_price": "26.95",
+    "problems": [
+     "Choose rice",
+     "Choose spice level for Chicken wings"
+    ],
+    "rows": [
+     [
+      "2.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "26.95",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "qty": 1,
+       "label": "Chicken wings",
+       "kitchen_label": "鸡翅",
+       "prefix": null,
+       "price": "2.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "26.95",
+     "total": "53.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Chicken wings",
+       "price": "2.00",
+       "amount": "4.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "everything",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:brown"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:extra"
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [],
+    "rows": [
+     [
+      "2.00",
+      0
+     ],
+     [
+      "0.00",
+      1
+     ],
+     [
+      "1.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "27.95",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "qty": 1,
+       "label": "Chicken wings",
+       "kitchen_label": "鸡翅",
+       "prefix": null,
+       "price": "2.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "spice",
+       "option_id": "spice:extra",
+       "qty": 1,
+       "label": "Extra spicy",
+       "kitchen_label": "加辣",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 1
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:brown",
+       "qty": 1,
+       "label": "Brown rice",
+       "kitchen_label": "糙米",
+       "prefix": null,
+       "price": "1.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "27.95",
+     "total": "55.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Chicken wings",
+       "price": "2.00",
+       "amount": "4.00",
+       "depth": 0
+      },
+      {
+       "label": "Extra spicy",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 1
+      },
+      {
+       "label": "Brown rice",
+       "price": "1.00",
+       "amount": "2.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "extras on the side",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        },
+        {
+         "group_id": "dips",
+         "option_id": "dips:hot",
+         "qty": 2
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "28.45",
+    "problems": [],
+    "rows": [
+     [
+      "2.00",
+      0
+     ],
+     [
+      "0.00",
+      1
+     ],
+     [
+      "1.50",
+      1
+     ],
+     [
+      "0.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "28.45",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "qty": 1,
+       "label": "Chicken wings",
+       "kitchen_label": "鸡翅",
+       "prefix": null,
+       "price": "2.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "spice",
+       "option_id": "spice:mild",
+       "qty": 1,
+       "label": "Mild",
+       "kitchen_label": "少辣",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 1
+      },
+      {
+       "group_id": "dips",
+       "option_id": "dips:hot",
+       "qty": 2,
+       "label": "2x Hot sauce",
+       "kitchen_label": "2x 辣",
+       "prefix": null,
+       "price": "1.50",
+       "defaulted": false,
+       "depth": 1
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white",
+       "qty": 1,
+       "label": "White rice",
+       "kitchen_label": "",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "28.45",
+     "total": "56.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Chicken wings",
+       "price": "2.00",
+       "amount": "4.00",
+       "depth": 0
+      },
+      {
+       "label": "Mild",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 1
+      },
+      {
+       "label": "2x Hot sauce",
+       "price": "1.50",
+       "amount": "3.00",
+       "depth": 1
+      },
+      {
+       "label": "White rice",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "no side",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "prefix": "no",
+       "children": [
+        {
+         "group_id": "dips",
+         "option_id": "dips:hot"
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "24.95",
+    "problems": [],
+    "rows": [
+     [
+      "0.00",
+      0
+     ],
+     [
+      "0.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "24.95",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "qty": 1,
+       "label": "NO Chicken wings",
+       "kitchen_label": "NO 鸡翅",
+       "prefix": "no",
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white",
+       "qty": 1,
+       "label": "White rice",
+       "kitchen_label": "",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "24.95",
+     "total": "49.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "NO Chicken wings",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      },
+      {
+       "label": "White rice",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "the side with a word",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "prefix": "light",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "26.95",
+    "problems": [],
+    "rows": [
+     [
+      "2.00",
+      0
+     ],
+     [
+      "0.00",
+      1
+     ],
+     [
+      "0.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "26.95",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:wings",
+       "qty": 1,
+       "label": "Chicken wings",
+       "kitchen_label": "LIGHT 鸡翅",
+       "prefix": null,
+       "price": "2.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "spice",
+       "option_id": "spice:mild",
+       "qty": 1,
+       "label": "Mild",
+       "kitchen_label": "少辣",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 1
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white",
+       "qty": 1,
+       "label": "White rice",
+       "kitchen_label": "",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "26.95",
+     "total": "53.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Chicken wings",
+       "price": "2.00",
+       "amount": "4.00",
+       "depth": 0
+      },
+      {
+       "label": "Mild",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 1
+      },
+      {
+       "label": "White rice",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "a side as it comes",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:rolls"
+      }
+     ]
+    },
+    "unit_price": "26.45",
+    "problems": [],
+    "rows": [
+     [
+      "1.00",
+      0
+     ],
+     [
+      "0.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "26.45",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "qty": 1,
+       "label": "Spring roll",
+       "kitchen_label": "春卷",
+       "prefix": null,
+       "price": "1.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "sauce",
+       "option_id": "sauce:duck",
+       "qty": 1,
+       "label": "Duck sauce",
+       "kitchen_label": "鸭",
+       "prefix": null,
+       "price": "0.50",
+       "defaulted": true,
+       "depth": 1
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white",
+       "qty": 1,
+       "label": "White rice",
+       "kitchen_label": "",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "26.45",
+     "total": "52.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Spring roll",
+       "price": "1.00",
+       "amount": "2.00",
+       "depth": 0
+      },
+      {
+       "label": "White rice",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "a side as it comes, said",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:duck"
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "26.45",
+    "problems": [],
+    "rows": [
+     [
+      "1.00",
+      0
+     ],
+     [
+      "0.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "26.45",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "qty": 1,
+       "label": "Spring roll",
+       "kitchen_label": "春卷",
+       "prefix": null,
+       "price": "1.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "sauce",
+       "option_id": "sauce:duck",
+       "qty": 1,
+       "label": "Duck sauce",
+       "kitchen_label": "鸭",
+       "prefix": null,
+       "price": "0.50",
+       "defaulted": true,
+       "depth": 1
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white",
+       "qty": 1,
+       "label": "White rice",
+       "kitchen_label": "",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "26.45",
+     "total": "52.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Spring roll",
+       "price": "1.00",
+       "amount": "2.00",
+       "depth": 0
+      },
+      {
+       "label": "White rice",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      }
+     ]
+    }
+   },
+   {
+    "name": "a side with another sauce",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      },
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "25.95",
+    "problems": [],
+    "rows": [
+     [
+      "1.00",
+      0
+     ],
+     [
+      "0.00",
+      1
+     ],
+     [
+      "0.00",
+      0
+     ]
+    ],
+    "sold": {
+     "name": "General Tso's Chicken (Quart)",
+     "unit_price": "25.95",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "qty": 1,
+       "label": "Spring roll",
+       "kitchen_label": "春卷",
+       "prefix": null,
+       "price": "1.00",
+       "defaulted": false,
+       "depth": 0
+      },
+      {
+       "group_id": "sauce",
+       "option_id": "sauce:soy",
+       "qty": 1,
+       "label": "Soy sauce",
+       "kitchen_label": "酱",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 1
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white",
+       "qty": 1,
+       "label": "White rice",
+       "kitchen_label": "",
+       "prefix": null,
+       "price": "0.00",
+       "defaulted": false,
+       "depth": 0
+      }
+     ]
+    },
+    "on_the_check": {
+     "qty": 2,
+     "unit_price": "25.95",
+     "total": "51.90",
+     "tax_class": "prepared_food",
+     "modifiers": [
+      {
+       "label": "Spring roll",
+       "price": "1.00",
+       "amount": "2.00",
+       "depth": 0
+      },
+      {
+       "label": "Soy sauce",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 1
+      },
+      {
+       "label": "White rice",
+       "price": "0.00",
+       "amount": "0.00",
+       "depth": 0
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "unsaid": {
+  "dish": {
+   "item": "GTC",
+   "name": "General Tso's Chicken",
+   "kind": "standard",
+   "variants": [
+    {
+     "variant_id": "GTC:pint",
+     "name": "Pint",
+     "price": "13.95",
+     "price_source": "variant_base",
+     "status": "available",
+     "left": null
+    },
+    {
+     "variant_id": "GTC:quart",
+     "name": "Quart",
+     "price": "24.95",
+     "price_source": "variant_base",
+     "status": "available",
+     "left": null
+    }
+   ],
+   "groups": [
+    {
+     "group_id": "spice",
+     "name": "Spice level",
+     "min_select": 0,
+     "max_select": 1,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "spice:mild",
+       "name": "Mild",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "少辣",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "spice:medium",
+       "name": "Medium",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": true,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": null,
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "spice:extra",
+       "name": "Extra spicy",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "加辣",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "rice",
+     "name": "Choice of rice",
+     "min_select": 1,
+     "max_select": 1,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "rice:white",
+       "name": "White rice",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": true,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": null,
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "rice:brown",
+       "name": "Brown rice",
+       "price": "1.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "糙米",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "rice:none",
+       "name": "No rice",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "不要饭",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "addons",
+     "name": "Add-ons",
+     "min_select": 0,
+     "max_select": null,
+     "free_count": 0,
+     "allow_quantity": true,
+     "options": [
+      {
+       "option_id": "addons:shrimp",
+       "name": "Add shrimp",
+       "price": "4.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "加虾",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": 3
+      },
+      {
+       "option_id": "addons:sauce",
+       "name": "Extra sauce",
+       "price": "0.50",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "多汁",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "addons:nomsg",
+       "name": "No MSG",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "不要味精",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "addons:sauceside",
+       "name": "Sauce on side",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "汁另放",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "side",
+     "name": "Comes with",
+     "min_select": 0,
+     "max_select": 1,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "side:rolls",
+       "name": "Spring roll",
+       "price": "1.00",
+       "price_mode": "delta",
+       "is_default": true,
+       "linked_variant": "SPRINGROLL:regular",
+       "status": "available",
+       "kitchen_label": "春卷",
+       "linked_item": "SPRINGROLL",
+       "groups": [
+        {
+         "group_id": "sauce",
+         "name": "Sauce",
+         "min_select": 1,
+         "max_select": 1,
+         "free_count": 0,
+         "allow_quantity": false,
+         "options": [
+          {
+           "option_id": "sauce:duck",
+           "name": "Duck sauce",
+           "price": "0.50",
+           "price_mode": "delta",
+           "is_default": true,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "鸭",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "sauce:soy",
+           "name": "Soy sauce",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "酱",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          }
+         ],
+         "words": {
+          "extra": "2",
+          "side": "1",
+          "light": "1"
+         }
+        }
+       ],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "with",
+     "name": "And with",
+     "min_select": 0,
+     "max_select": null,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "with:cookie",
+       "name": "Fortune cookie",
+       "price": "0.25",
+       "price_mode": "delta",
+       "is_default": true,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "饼",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "with:tea",
+       "name": "Tea",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": true,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "茶",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    }
+   ],
+   "tax_class": "prepared_food",
+   "station": "wok",
+   "second_name": "左宗棠鸡"
+  },
+  "cases": [
+   {
+    "name": "nothing but the dish",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": []
+    },
+    "made": [
+     {
+      "group_id": "spice",
+      "option_id": "spice:medium"
+     },
+     {
+      "group_id": "rice",
+      "option_id": "rice:white"
+     },
+     {
+      "group_id": "side",
+      "option_id": "side:rolls",
+      "children": [
+       {
+        "group_id": "sauce",
+        "option_id": "sauce:duck"
+       }
+      ]
+     },
+     {
+      "group_id": "with",
+      "option_id": "with:cookie"
+     },
+     {
+      "group_id": "with",
+      "option_id": "with:tea"
+     }
+    ],
+    "unit_price": "26.70"
+   },
+   {
+    "name": "the rice alone",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "rice",
+       "option_id": "rice:brown"
+      }
+     ]
+    },
+    "made": [
+     {
+      "group_id": "spice",
+      "option_id": "spice:medium"
+     },
+     {
+      "group_id": "rice",
+      "option_id": "rice:brown"
+     },
+     {
+      "group_id": "side",
+      "option_id": "side:rolls",
+      "children": [
+       {
+        "group_id": "sauce",
+        "option_id": "sauce:duck"
+       }
+      ]
+     },
+     {
+      "group_id": "with",
+      "option_id": "with:cookie"
+     },
+     {
+      "group_id": "with",
+      "option_id": "with:tea"
+     }
+    ],
+    "unit_price": "27.70"
+   },
+   {
+    "name": "the spring roll with another sauce, and the tea without the cookie",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "with",
+       "option_id": "with:tea"
+      }
+     ]
+    },
+    "made": [
+     {
+      "group_id": "spice",
+      "option_id": "spice:medium"
+     },
+     {
+      "group_id": "rice",
+      "option_id": "rice:white"
+     },
+     {
+      "group_id": "side",
+      "option_id": "side:rolls",
+      "children": [
+       {
+        "group_id": "sauce",
+        "option_id": "sauce:soy"
+       }
+      ]
+     },
+     {
+      "group_id": "with",
+      "option_id": "with:tea"
+     }
+    ],
+    "unit_price": "25.95"
+   },
+   {
+    "name": "no spring roll, and neither cookie nor tea",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "side",
+       "option_id": "side:rolls",
+       "prefix": "no"
+      },
+      {
+       "group_id": "with",
+       "option_id": "with:cookie",
+       "prefix": "no"
+      }
+     ]
+    },
+    "made": [
+     {
+      "group_id": "spice",
+      "option_id": "spice:medium"
+     },
+     {
+      "group_id": "rice",
+      "option_id": "rice:white"
+     },
+     {
+      "group_id": "side",
+      "option_id": "side:rolls",
+      "prefix": "no"
+     },
+     {
+      "group_id": "with",
+      "option_id": "with:cookie",
+      "prefix": "no"
+     }
+    ],
+    "unit_price": "24.95"
+   }
+  ]
+ },
+ "asked": [
+  {
+   "group": "Rice",
+   "on": null,
+   "words": "Choose rice"
+  },
+  {
+   "group": "Rice",
+   "on": "General Tso's Chicken",
+   "words": "Choose rice for General Tso's Chicken"
+  },
+  {
+   "group": "Lunch Rice",
+   "on": null,
+   "words": "Choose lunch rice"
+  },
+  {
+   "group": "Lunch Rice",
+   "on": "General Tso's Chicken",
+   "words": "Choose lunch rice for General Tso's Chicken"
+  },
+  {
+   "group": "Choice of rice",
+   "on": null,
+   "words": "Choose rice"
+  },
+  {
+   "group": "Choice of rice",
+   "on": "General Tso's Chicken",
+   "words": "Choose rice for General Tso's Chicken"
+  },
+  {
+   "group": "Your Choice of Sauce",
+   "on": null,
+   "words": "Choose sauce"
+  },
+  {
+   "group": "Your Choice of Sauce",
+   "on": "General Tso's Chicken",
+   "words": "Choose sauce for General Tso's Chicken"
+  },
+  {
+   "group": "Choose your sauce",
+   "on": null,
+   "words": "Choose your sauce"
+  },
+  {
+   "group": "Choose your sauce",
+   "on": "General Tso's Chicken",
+   "words": "Choose your sauce for General Tso's Chicken"
+  },
+  {
+   "group": "Pick a side",
+   "on": null,
+   "words": "Pick a side"
+  },
+  {
+   "group": "Pick a side",
+   "on": "General Tso's Chicken",
+   "words": "Pick a side for General Tso's Chicken"
+  },
+  {
+   "group": "BBQ Sauce",
+   "on": null,
+   "words": "Choose BBQ sauce"
+  },
+  {
+   "group": "BBQ Sauce",
+   "on": "General Tso's Chicken",
+   "words": "Choose BBQ sauce for General Tso's Chicken"
+  },
+  {
+   "group": "Select one",
+   "on": null,
+   "words": "Select one"
+  },
+  {
+   "group": "Select one",
+   "on": "General Tso's Chicken",
+   "words": "Select one for General Tso's Chicken"
+  },
+  {
+   "group": "米饭",
+   "on": null,
+   "words": "Choose 米饭"
+  },
+  {
+   "group": "米饭",
+   "on": "General Tso's Chicken",
+   "words": "Choose 米饭 for General Tso's Chicken"
+  },
+  {
+   "group": "",
+   "on": null,
+   "words": "Choose an option"
+  },
+  {
+   "group": "",
+   "on": "General Tso's Chicken",
+   "words": "Choose an option for General Tso's Chicken"
+  }
+ ],
+ "listed": [
+  {
+   "name": "nothing but what it comes with",
+   "sold": {
+    "name": "A dish",
+    "unit_price": "12.345",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "White rice",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     },
+     {
+      "label": "Medium",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     }
+    ]
+   },
+   "on_the_check": {
+    "qty": 2,
+    "unit_price": "12.345",
+    "total": "24.69",
+    "tax_class": "alcohol",
+    "modifiers": []
+   }
+  },
+  {
+   "name": "a choice of its own",
+   "sold": {
+    "name": "A dish",
+    "unit_price": "12.345",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "White rice",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     },
+     {
+      "label": "Add shrimp",
+      "price": "3.35",
+      "defaulted": false,
+      "depth": 0
+     }
+    ]
+   },
+   "on_the_check": {
+    "qty": 2,
+    "unit_price": "12.345",
+    "total": "24.69",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Add shrimp",
+      "price": "3.35",
+      "amount": "6.70",
+      "depth": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "another sauce on a dish it comes with",
+   "sold": {
+    "name": "A dish",
+    "unit_price": "12.345",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Tuna roll",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     },
+     {
+      "label": "Soy sauce",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 1
+     },
+     {
+      "label": "Hot sauce",
+      "price": "0.75",
+      "defaulted": false,
+      "depth": 1
+     }
+    ]
+   },
+   "on_the_check": {
+    "qty": 2,
+    "unit_price": "12.345",
+    "total": "24.69",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Tuna roll",
+      "price": "0.00",
+      "amount": "0.00",
+      "depth": 0
+     },
+     {
+      "label": "Hot sauce",
+      "price": "0.75",
+      "amount": "1.50",
+      "depth": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "the dish before a changed one, which nobody changed",
+   "sold": {
+    "name": "A dish",
+    "unit_price": "12.345",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Tuna roll",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     },
+     {
+      "label": "Soy sauce",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 1
+     },
+     {
+      "label": "Eel roll",
+      "price": "1.00",
+      "defaulted": false,
+      "depth": 0
+     }
+    ]
+   },
+   "on_the_check": {
+    "qty": 2,
+    "unit_price": "12.345",
+    "total": "24.69",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Eel roll",
+      "price": "1.00",
+      "amount": "2.00",
+      "depth": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "two dishes down",
+   "sold": {
+    "name": "A dish",
+    "unit_price": "12.345",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Plate",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     },
+     {
+      "label": "Roll",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 1
+     },
+     {
+      "label": "Brown rice",
+      "price": "0.50",
+      "defaulted": false,
+      "depth": 2
+     },
+     {
+      "label": "Tea",
+      "price": "0.00",
+      "defaulted": true,
+      "depth": 0
+     }
+    ]
+   },
+   "on_the_check": {
+    "qty": 2,
+    "unit_price": "12.345",
+    "total": "24.69",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "Plate",
+      "price": "0.00",
+      "amount": "0.00",
+      "depth": 0
+     },
+     {
+      "label": "Roll",
+      "price": "0.00",
+      "amount": "0.00",
+      "depth": 1
+     },
+     {
+      "label": "Brown rice",
+      "price": "0.50",
+      "amount": "1.00",
+      "depth": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "less than nothing",
+   "sold": {
+    "name": "A dish",
+    "unit_price": "12.345",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "No shrimp",
+      "price": "-2.005",
+      "defaulted": false,
+      "depth": 0
+     }
+    ]
+   },
+   "on_the_check": {
+    "qty": 2,
+    "unit_price": "12.345",
+    "total": "24.69",
+    "tax_class": "alcohol",
+    "modifiers": [
+     {
+      "label": "No shrimp",
+      "price": "-2.005",
+      "amount": "-4.01",
+      "depth": 0
+     }
+    ]
+   }
+  }
+ ],
  "split": {
   "parts": [
    {
@@ -4389,6 +6834,219 @@
       "component": "liquor",
       "rate_pct": "2.5",
       "amount": "0.39"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a glass of wine and a soup only the order has yet, and a tea of this screen",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "1.50",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "1.50",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "8.50",
+      "amount": "0.58"
+     }
+    ],
+    "tax": "0.58",
+    "tax_rate_pct": "6.875",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "9.08",
+    "payments": [],
+    "paid": "0.00",
+    "due": "9.08",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "wine",
+      "item": "wine",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null,
+      "priced": {
+       "unit_price": "9.50",
+       "tax_class": "alcohol",
+       "name": "wine"
+      }
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null,
+      "priced": {
+       "unit_price": "4.90",
+       "tax_class": "prepared_food",
+       "name": "soup"
+      }
+     },
+     {
+      "line_id": "tea2",
+      "item": "tea2",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {}
+   },
+   "local": {
+    "tea2": {
+     "unit_price": "3.00",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "36.90",
+    "discount_total": "5.54",
+    "charge_total": "0.00",
+    "tax": "2.56",
+    "total": "33.92",
+    "paid": "0.00",
+    "due": "33.92",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "wine",
+      "qty": 2,
+      "total": "19.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "tea2",
+      "qty": 1,
+      "total": "3.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "5.54"
+     }
+    ],
+    "charges": [],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "2.16"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.40"
      }
     ],
     "exempt_tax": null

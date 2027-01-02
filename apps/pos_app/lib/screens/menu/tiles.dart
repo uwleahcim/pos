@@ -190,12 +190,7 @@ class _SectionButton extends StatelessWidget {
     final radius = selected
         ? const BorderRadius.vertical(top: Radius.circular(24), bottom: Radius.circular(8))
         : BorderRadius.circular(20);
-    Widget title(int lines) => Text(
-      name,
-      maxLines: lines,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w700),
-    );
+    final called = theme.textTheme.titleSmall?.copyWith(color: fg, fontWeight: FontWeight.w700);
     final dishes = Text(
       count == 1 ? '1 dish' : '$count dishes',
       maxLines: 1,
@@ -209,14 +204,18 @@ class _SectionButton extends StatelessWidget {
         color: fg.withValues(alpha: selected ? 0.18 : 0.12),
         shape: MorphPolygonBorder(selected ? ExpressiveShape.cookie8 : ExpressiveShape.circle),
       ),
-      child: Icon(selected ? Icons.expand_less : Icons.chevron_right, size: 15, color: fg),
+      child: Semantics(
+        expanded: selected, // (which also keeps a double tap from shutting it again: [SecondTouch])
+        child: Icon(selected ? Icons.expand_less : Icons.chevron_right, size: 15, color: fg),
+      ),
     );
     return PressableScale(
       child: AnimatedContainer(
         duration: PosMotion.fastDuration,
         curve: PosMotion.fastSpatial,
-        decoration: BoxDecoration(
-          color: bg,
+        decoration: BoxDecoration(color: bg, borderRadius: radius),
+        // (drawn over the tile, so that the wider one of an open category takes nothing of its words' room)
+        foregroundDecoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(color: border, width: selected ? 2 : 1),
         ),
@@ -228,7 +227,7 @@ class _SectionButton extends StatelessWidget {
             onTap: onTap,
             child: short
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
+                    padding: const EdgeInsets.fromLTRB(13, 7, 11, 7),
                     child: Row(
                       children: [
                         Expanded(
@@ -236,7 +235,7 @@ class _SectionButton extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(child: title(2)),
+                              Flexible(child: FewLines(name, lines: 3, style: called)),
                               dishes,
                             ],
                           ),
@@ -247,11 +246,11 @@ class _SectionButton extends StatelessWidget {
                     ),
                   )
                 : Padding(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(11),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: title(3)),
+                        Expanded(child: FewLines(name, lines: 3, style: called)),
                         Row(
                           children: [
                             Expanded(child: dishes),
@@ -298,6 +297,7 @@ class _EntryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final colors = PosColors.of(context);
     final available = entry.available;
     // The name the person at the screen reads is the big one; the other goes small under it.
     final (name, second) = namesShown(entry.name, entry.secondName, chineseFirst: DishLanguage.chineseOf(context));
@@ -311,6 +311,8 @@ class _EntryButton extends StatelessWidget {
         : (selected ? scheme.primary : (qty > 0 ? scheme.primary.withValues(alpha: 0.65) : scheme.outlineVariant));
     // M3 Expressive shape morph: soft 18dp rounded card at rest -> crisp 10dp-12dp squircle when selected or rung!
     final radius = BorderRadius.circular(selected ? 10 : (qty > 0 ? 12 : 18));
+    // what stands over the names: the number, how many of it are on the check, the price
+    final signs = theme.textTheme.labelMedium!.copyWith(fontWeight: FontWeight.w700, fontFeatures: PosTheme.tabular);
     return PressableScale(
       enabled: available,
       child: Material(
@@ -319,116 +321,181 @@ class _EntryButton extends StatelessWidget {
           borderRadius: radius,
           side: BorderSide(color: borderColor, width: selected ? 2 : (qty > 0 ? 1.5 : 1)),
         ),
-        child: InkWell(
-          borderRadius: radius,
-          focusNode: focusNode,
-          onTap: available ? onTap : null,
-          onLongPress: onLongPress,
-          child: Padding(
-            padding: const EdgeInsets.all(9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        entry.number ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.clip,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: PosTheme.tabular,
-                        ),
-                      ),
-                    ),
-                    if (qty > 0) ...[
-                      Landed(
-                        landing: landing,
-                        id: 'tile:$grid:${entry.entryId}:${entry.item}',
-                        child: Container(
-                          key: ValueKey('entry-qty:${entry.entryId}:${entry.item}'),
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: ShapeDecoration(
-                            color: scheme.primary,
-                            shape: const MorphPolygonBorder(ExpressiveShape.cookie8),
-                          ),
-                          child: Text(
-                            '$qty×',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: scheme.onPrimary,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: PosTheme.tabular,
+        // (lit while its size or its choices are asked in the tray: the next tap puts them away)
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: InkWell(
+            borderRadius: radius,
+            focusNode: focusNode,
+            onTap: available ? onTap : null,
+            onLongPress: onLongPress,
+            child: Padding(
+              padding: const EdgeInsets.all(9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _EndToEnd(
+                    // (the price in its pill is the tallest of them)
+                    tall: 3 + wordsSize(context, entry.priceLabel, signs).height,
+                    first: Text(entry.number ?? '', style: signs.copyWith(color: scheme.primary)),
+                    rest: [
+                      if (qty > 0) ...[
+                        Landed(
+                          landing: landing,
+                          id: 'tile:$grid:${entry.entryId}:${entry.item}',
+                          child: Container(
+                            key: ValueKey('entry-qty:${entry.entryId}:${entry.item}'),
+                            // (as tall as the price beside it: the names stay where they are as it comes)
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                            decoration: ShapeDecoration(
+                              color: scheme.primary,
+                              shape: const MorphPolygonBorder(ExpressiveShape.cookie8),
+                            ),
+                            child: Text(
+                              '$qty×',
+                              style: signs.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w800),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Container(
-                      key: left == null ? null : ValueKey('entry-left:${entry.entryId}:${entry.item}'),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: !available
-                            ? scheme.errorContainer
-                            : (left != null ? scheme.tertiaryContainer : scheme.secondaryContainer),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        !available ? '86' : (left != null ? '$left left' : entry.priceLabel),
-                        style: theme.textTheme.labelMedium?.copyWith(
+                        const SizedBox(width: 4),
+                      ],
+                      Container(
+                        key: left == null ? null : ValueKey('entry-left:${entry.entryId}:${entry.item}'),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          // (running out is in amber, beside the red of what did)
                           color: !available
-                              ? scheme.onErrorContainer
-                              : (left != null ? scheme.onTertiaryContainer : scheme.onSecondaryContainer),
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: PosTheme.tabular,
+                              ? scheme.errorContainer
+                              : (left != null ? colors.waiting : scheme.secondaryContainer),
+                          borderRadius: BorderRadius.circular(999),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Flexible(
                         child: Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            decoration: available ? null : TextDecoration.lineThrough,
-                            color: available ? scheme.onSurface : scheme.onSurfaceVariant,
-                            height: 1.15,
+                          !available ? '86' : (left != null ? '$left left' : entry.priceLabel),
+                          style: signs.copyWith(
+                            color: !available
+                                ? scheme.onErrorContainer
+                                : (left != null ? colors.waitingText : scheme.onSecondaryContainer),
                           ),
                         ),
                       ),
-                      if (second != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Text(
-                            second,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontSize: 11.5),
-                          ),
-                        ),
                     ],
                   ),
-                ),
-                // only where a tap will ask something; on every dish with a rice group it would say nothing
-                if (entry.needsChoice)
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: Icon(Icons.tune, size: 13, color: scheme.onSurfaceVariant),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: _DishNames(name, second, available: available, beforeASign: entry.needsChoice),
+                        ),
+                        // only where a tap will ask something; on every dish with a rice group it would say nothing
+                        if (entry.needsChoice)
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Icon(Icons.tune, size: 13, color: scheme.onSurfaceVariant),
+                          ),
+                      ],
+                    ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// [first] at the left and [rest] at the right of a line that is [tall]. Where the line is too short for them they are
+/// drawn smaller, all alike, and none is cut; what stands under the line stays where it is.
+class _EndToEnd extends StatelessWidget {
+  const _EndToEnd({required this.tall, required this.first, required this.rest});
+
+  final double tall;
+  final Widget first;
+  final List<Widget> rest;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: tall,
+    child: LayoutBuilder(
+      builder: (context, box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: box.maxWidth),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Padding(padding: const EdgeInsets.only(right: 4), child: first),
+              Row(children: rest),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Both names of a dish on its tile, whole: the one the person at the screen reads, and the other one small under it.
+/// Each takes up to three lines where the tile has room for them, and is drawn smaller before it is cut
+/// ([drawnWithin]).
+class _DishNames extends StatelessWidget {
+  const _DishNames(this.name, this.second, {required this.available, required this.beforeASign});
+
+  final String name;
+  final String? second;
+  final bool available;
+
+  /// The sign of a dish that asks for something stands in the corner under them: the other name ends before it.
+  final bool beforeASign;
+
+  static const _lines = 3;
+  static const _sign = 16.0;
+
+  /// How small the other name is drawn, of its own size, in type of the usual size: its letters are as small then as the
+  /// large one's may be. In larger type it may be drawn smaller than this before they are.
+  static const _leastOfTheOther = 0.85;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final large = theme.textTheme.titleSmall!.copyWith(
+      decoration: available ? null : TextDecoration.lineThrough,
+      color: available ? scheme.onSurface : scheme.onSurfaceVariant,
+      height: 1.15,
+    );
+    final small = theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant, fontSize: 11.5);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // (the other one has a line at the least)
+        final second = this.second, under = second == null ? 0 : 1 + wordsSize(context, second, small).height;
+        final it = drawnWithin(context, name, large, room: box.maxWidth, lines: _lines, tall: box.maxHeight - under);
+        final called = Text(name, style: it.style, maxLines: it.lines, overflow: TextOverflow.ellipsis);
+        if (second == null) return called;
+        final right = beforeASign ? _sign : 0.0;
+        final other = drawnWithin(
+          context,
+          second,
+          small,
+          room: box.maxWidth - right,
+          lines: _lines,
+          tall: box.maxHeight - 1 - tallestOf(context, [name], it.style, box.maxWidth, lines: it.lines),
+          least: math.max(OneLine.least, _leastOfTheOther / _typeOf(context)),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            called,
+            Padding(
+              padding: EdgeInsets.only(top: 1, right: right),
+              child: Text(second, style: other.style, maxLines: other.lines, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        );
+      },
     );
   }
 }

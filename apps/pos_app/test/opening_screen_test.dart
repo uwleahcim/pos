@@ -10,6 +10,7 @@ import 'package:pos_app/screens/home_bar.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
+import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -171,7 +172,7 @@ void main() {
       expectFloor();
       // what the hub, the session and the device tell of other things moves nothing
       await t.settings.saveLockMinutes(5);
-      t.session.applySignIn(person('s3', 'Mike'));
+      t.session.applySignIn(SignedIn.fromJson(person('s3', 'Mike')));
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expectFloor();
@@ -198,7 +199,7 @@ void main() {
       await tester.tap(find.byTooltip('Floor map')); // Mike looks at the tables
       await tester.pumpAndSettle();
       expectFloor();
-      t.session.applySignIn(person('s1', 'Amy')); // a hands-free switch: Amy is at the screen now
+      t.session.applySignIn(SignedIn.fromJson(person('s1', 'Amy'))); // a hands-free switch: Amy is at the screen now
       await tester.pumpAndSettle();
       expectList();
       await stop(tester);
@@ -211,13 +212,13 @@ void main() {
       t.session.lock();
       await tester.pumpAndSettle();
       expectFloor(); // a lock by itself moves nothing under the pad
-      t.session.applySignIn(person('s3', 'Mike'));
+      t.session.applySignIn(SignedIn.fromJson(person('s3', 'Mike')));
       await tester.pumpAndSettle();
       expectFloor();
 
       t.session.lock();
       await tester.pumpAndSettle();
-      t.session.applySignIn(person('s2', 'Ben')); // somebody else unlocks it
+      t.session.applySignIn(SignedIn.fromJson(person('s2', 'Ben'))); // somebody else unlocks it
       await tester.pumpAndSettle();
       expectList();
       await stop(tester);

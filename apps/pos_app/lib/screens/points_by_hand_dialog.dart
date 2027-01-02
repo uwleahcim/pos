@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../guests_report.dart';
 import '../phone.dart' show formatPhoneNumber;
 import '../points.dart';
@@ -12,7 +13,9 @@ import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'pin_prompt.dart';
+import 'read_bar.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// Points given or taken by hand (docs/points.md, "By hand"): a manager gives a guest points, or takes some
 /// away, with a reason. The box says how many the guest has, takes how many to give or take and why, and
@@ -128,8 +131,8 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
             }
             // not about the PIN: said in the box behind this one, where it can be put right
             final words = err.status == null
-                ? 'The hub is not answering. Try again: sent again as it stands, the change is made once.'
-                : (err.detail?['message'] as String?) ?? err.message;
+                ? '${whyNot(err)}. Try again: sent again as it stands, the change is made once.'
+                : whyNot(err);
             if (box.mounted) Navigator.of(box).pop(words);
             return null;
           }
@@ -152,7 +155,6 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
     final refused = _refused;
     return AlertDialog(
       title: const Text('Give or take points'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       content: SizedBox(
@@ -195,13 +197,11 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
                   labelText: _give ? 'Points to give' : 'Points to take away',
                   border: const OutlineInputBorder(),
                   errorText: _points.text.trim().isEmpty ? null : problem,
-                  errorMaxLines: 3,
                   // (an empty line while the box is empty: the first digit brings words into it, and what
                   // stands under the box stays where it is; docs/nothing-shifts.md, "Under a box")
                   helperText: problem == null
                       ? (after > 0 ? 'They will have ${pointsWords(after)}' : 'They will have no points')
                       : ' ',
-                  helperMaxLines: 2,
                 ),
                 onChanged: (_) => _edited(),
               ),
@@ -224,15 +224,18 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
                 runSpacing: 4,
                 children: [
                   for (final words in _give ? PointsByHandDialog.giving : PointsByHandDialog.taking)
-                    // a button, not a chip: on a narrow phone with large type a reason runs onto a second
-                    // line and stays whole, where a chip would cut it
+                    // a button that looks like a chip and is none: on a narrow phone with large type a reason
+                    // runs onto a second line and stays whole, where a chip would cut it
                     OutlinedButton(
                       key: ValueKey('hand-why:$words'),
                       style: OutlinedButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         foregroundColor: scheme.onSurface,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        backgroundColor: theme.chipTheme.backgroundColor,
+                        textStyle: theme.chipTheme.labelStyle,
+                        side: theme.chipTheme.side,
+                        shape: theme.chipTheme.shape,
                       ),
                       onPressed: () {
                         _reason.text = words;
@@ -306,11 +309,7 @@ class PointsByHandScreen extends StatefulWidget {
 
 class _PointsByHandScreenState extends State<PointsByHandScreen> {
   HandChanges? _changes;
-  String? _error;
-
-  /// The hub answered, and is older than this list: said with the sign of an update, not with the sign of
-  /// a hub that is away (docs/one-look.md, "A place the hub could not fill").
-  bool _older = false;
+  Unread? _error;
 
   @override
   void initState() {
@@ -324,30 +323,19 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
       final changes = await widget.api.pointsByHand(widget.token);
       if (!mounted) return;
       setState(() {
-        _changes = changes ?? const HandChanges();
-        _older = changes == null;
-        _error = _older ? 'This hub is older than points by hand. Update the hub to see them here.' : null;
+        _changes = changes;
+        _error = changes == null
+            ? const Unread('This hub is older than points by hand. Update the hub to see them here.', older: true)
+            : null;
       });
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() {
-        _older = false;
-        _error = switch (err.status) {
-          401 || 403 => "The manager's hour here is over: go back and open Location again.",
-          null => 'The hub is not answering',
-          _ => (err.detail?['message'] as String?) ?? err.message,
-        };
-      });
+      setState(() => _error = unread(err, 'The points given by hand', hour: 'Location'));
     }
   }
 
-  String _when(BuildContext context, int atMs) {
-    final at = DateTime.fromMillisecondsSinceEpoch(atMs);
-    final local = MaterialLocalizations.of(context);
-    final thisYear = at.year == (widget.last ?? DateTime.now()).year;
-    final day = thisYear ? local.formatShortMonthDay(at) : local.formatShortDate(at);
-    return '$day, ${local.formatTimeOfDay(TimeOfDay.fromDateTime(at))}';
-  }
+  String _when(int atMs) =>
+      onDay(monthDay(DateTime.fromMillisecondsSinceEpoch(atMs), now: widget.last ?? DateTime.now()), clockTime(atMs));
 
   @override
   Widget build(BuildContext context) {
@@ -357,15 +345,10 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
     final changes = _changes;
     final error = _error;
     final Widget body;
-    if (error != null) {
+    if (changes == null && error != null) {
       // asking a hub that is too old again changes nothing, so it has no Try again (the bar's button still
       // reads again, for the day the hub has been updated)
-      body = NotRead(
-        words: error,
-        wordsKey: const ValueKey('hand-list-error'),
-        older: _older,
-        onAgain: _older ? null : _load,
-      );
+      body = NotRead.because(error, wordsKey: const ValueKey('hand-list-error'), onAgain: _load);
     } else if (changes == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else if (changes.changes.isEmpty) {
@@ -413,11 +396,11 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
                     children: [
                       Text(name.isEmpty ? number : name, style: theme.textTheme.bodyLarge),
                       Text(change.reason, style: theme.textTheme.bodyMedium),
-                      Text(
+                      UnbrokenText(
                         [
                           if (name.isNotEmpty) number,
                           if (change.by.isNotEmpty) change.by,
-                          _when(context, change.atMs),
+                          _when(change.atMs),
                         ].join(' · '),
                         style: small,
                       ),
@@ -437,16 +420,12 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Points by hand'),
-        actions: [
-          IconButton(
-            key: const ValueKey('hand-list-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
+      appBar: readBar(
+        context,
+        'Points by hand',
+        prefix: 'hand-list',
+        failed: changes == null ? null : error,
+        onRead: _load,
       ),
       body: Align(
         alignment: Alignment.topCenter,

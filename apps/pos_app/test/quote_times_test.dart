@@ -1,13 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
+import 'package:pos_app/clock.dart' show clockTime;
+import 'package:pos_app/screens/home_menu.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/rush.dart';
 import 'package:pos_app/takeout.dart';
 
 import 'counter_test.dart';
 import 'details.dart';
-import 'hub.dart' show homeIds, homeTile, openHome, openMore;
+import 'hub.dart' show homeIds, homeTile, openHome, openMore, readOrder, titleWords;
 import 'location_rows.dart';
 
 /// Quote times that follow the kitchen (the Toast comparison, 2026-11-15): a manager's rush adds minutes to
@@ -89,9 +90,9 @@ void main() {
   });
 
   test('an order says how many dishes it has, what it was quoted and whether its time was named', () {
-    final order = Order.fromJson(quoted('o1', quote: 20, forLater: true));
+    final order = readOrder(quoted('o1', quote: 20, forLater: true));
     expect((order.dishes, order.quotedMinutes, order.forLater), (2, 20, true));
-    final plain = Order.fromJson(takeout('o2'));
+    final plain = readOrder(takeout('o2'));
     expect((plain.quotedMinutes, plain.forLater), (0, false));
   });
 
@@ -169,8 +170,8 @@ void main() {
     // quote is back.
     await openMore(tester);
     expect(
-      find.descendant(of: homeTile('rush'), matching: find.text('+20 min until ${clockTime(t.hub.rushUntil)}')),
-      findsOneWidget,
+      tester.widget<HomeTile>(homeTile('rush')).entry.note,
+      '+20 min until ${clockTime(t.hub.rushUntil)}', // (on a narrow tile in fewer words: home_menu_words_test.dart)
     );
     await tester.tap(homeTile('rush'));
     await tester.pumpAndSettle();
@@ -257,7 +258,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     // tomorrow is not tonight
-    expect(find.text('For tomorrow 18:30: the ticket prints 15 min before'), findsOneWidget);
+    expect(find.text('For tomorrow 6:30 PM: the ticket prints 15 min before'), findsOneWidget);
 
     await leaveOrder(tester);
     await tester.pumpAndSettle();
@@ -276,10 +277,10 @@ void main() {
       if (op['kind'] != 'add_line') return;
       order['lines'] = <String, dynamic>{
         ...order['lines'] as Map<String, dynamic>,
-        'L2': {'item': 'Spring roll', 'qty': 1, 'seat': 1, 'course': '2', 'status': 'active', 'fired': false},
+        (op['data'] as Map)['line_id'] as String: {'item': 'Spring roll', 'qty': 1, 'status': 'active', 'fired': false},
       };
     };
-    expect(find.text('#7 Linda · ${clockTime(promised)}'), findsOneWidget);
+    expect(titleWords(tester), endsWith(' · ${clockTime(promised)}'));
     expect(find.byKey(const ValueKey('big-order-said')), findsNothing); // two dishes: not a big order
 
     await tester.tap(find.text('Appetizers').last); // the category's tile
@@ -288,7 +289,7 @@ void main() {
     await tester.pumpAndSettle();
     final later = promised + 10 * 60000;
     expect(find.text('Big order: ready at ${clockTime(later)}, 10 minutes later.'), findsOneWidget);
-    expect(find.text('#7 Linda · ${clockTime(later)}'), findsOneWidget);
+    expect(titleWords(tester), endsWith(' · ${clockTime(later)}'));
 
     await tester.tap(find.widgetWithText(TextButton, 'Pay & send'));
     await tester.pumpAndSettle();
@@ -305,7 +306,11 @@ void main() {
     final t = await pumpOrder(
       tester,
       quoted('o2', channel: 'phone', quote: 20, at: at, forLater: true),
-      before: (hub) => hub.quotes = quotesNow(dishes: 2, minutes: 10),
+      before: (hub) {
+        hub.quotes = quotesNow(dishes: 2, minutes: 10);
+        // (the room for all of the title: a test's letters are squares, twice as wide as real ones)
+        tester.view.physicalSize = const Size(1800, 800);
+      },
     );
     // Big as it opens (the same again as last time): said once, and the title keeps the time.
     expect(
@@ -313,7 +318,7 @@ void main() {
       findsOneWidget,
     );
     // (an order for later says its day too once that is tomorrow: three hours on, late in the evening)
-    expect(find.text('#7 Linda · ${whenFor(at, DateTime.now())}'), findsOneWidget);
+    expect(titleWords(tester), '#7 Linda · ${whenFor(at, DateTime.now())}');
 
     await tester.tap(find.widgetWithText(TextButton, 'Pay & send'));
     await tester.pumpAndSettle();
@@ -335,7 +340,7 @@ void main() {
       before: (hub) => hub.quotes = quotesNow(dishes: 2, minutes: 10),
     );
     final later = promised + 10 * 60000;
-    expect(find.text('#7 Linda · ${clockTime(later)}'), findsOneWidget);
+    expect(titleWords(tester), endsWith(' · ${clockTime(later)}'));
     await tester.tap(find.widgetWithText(TextButton, 'Send'));
     await tester.pumpAndSettle();
     final ops = t.hub.opsFor('o3');
@@ -350,7 +355,7 @@ void main() {
       paid: true,
       before: (hub) => hub.quotes = quotesNow(dishes: 2, minutes: 10),
     );
-    expect(find.text('#7 Linda · ${clockTime(promised)}'), findsOneWidget);
+    expect(titleWords(tester), endsWith(' · ${clockTime(promised)}'));
     expect(find.byKey(const ValueKey('big-order-said')), findsNothing);
     await stop(tester);
   });
@@ -479,7 +484,8 @@ void main() {
       quoted('o6', no: 6, quote: 20, at: past, forLater: true, fired: true), // the kitchen has it
     ]);
     Finder mark(String id) => find.byKey(ValueKey('later-$id'));
-    String said(String id) => tester.widget<Text>(find.descendant(of: mark(id), matching: find.byType(Text))).data!;
+    String said(String id) =>
+        tester.widget<Text>(find.descendant(of: mark(id), matching: find.bySubtype<Text>())).data!;
     expect(said('o1'), 'Send by ${clockTime(soon - 20 * 60000)}');
     expect(said('o2'), 'Starts ${clockTime(soon - 20 * 60000)}');
     expect(said('o3'), 'Not sent, due to start ${clockTime(past - 20 * 60000)}');
@@ -501,9 +507,14 @@ void main() {
   });
 
   testWidgets('the mark comes by itself when the time does, with nothing redrawn in between', (tester) async {
+    final t = await pumpOrders(tester, const []);
+    // (the order comes once the screen stands: a busy machine needs longer than what follows to draw it)
     // Quoted 20, for 35 minutes and a second and a half from now: "soon" begins in a second and a half.
     final at = DateTime.now().add(const Duration(minutes: 35, milliseconds: 1500)).millisecondsSinceEpoch;
-    await pumpOrders(tester, [quoted('o1', quote: 20, at: at, forLater: true)]);
+    t.hub.orders.add(quoted('o1', quote: 20, at: at, forLater: true));
+    await tester.pump(const Duration(seconds: 2)); // the list is read again
+    await tester.pump();
+    expect(find.byKey(const ValueKey('order-row:o1')), findsOneWidget);
     expect(find.byKey(const ValueKey('later-o1')), findsNothing);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
     await tester.pump(const Duration(seconds: 4));

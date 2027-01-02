@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'second_touch.dart' show SecondTouch;
+
 /// A touch or a click takes the keyboard's focus with it (Mike, 2026-11-15): whatever was touched on the
 /// screen, or clicked with the mouse, is where the keyboard goes on from. Flutter's buttons do not do this by
 /// themselves (only text boxes take the focus when tapped), so this sits once around the whole app (see
@@ -22,8 +24,7 @@ class TapTakesFocus extends StatefulWidget {
   /// The element at [position] that can hold the keyboard's focus, if there is one: the first of what is
   /// drawn there, front to back, that is a place the arrows stop at. Not a text box (see the class).
   static FocusNode? elementAt(Offset position, int viewId) {
-    final hit = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(hit, position, viewId);
+    final hit = SecondTouch.standsAt(position, viewId);
     if (hit.path.isEmpty) return null;
     // Each place the arrows stop at, by what draws it. `descendants` lists the innermost first, so of two
     // focus nodes around the same drawing the inner one is kept.

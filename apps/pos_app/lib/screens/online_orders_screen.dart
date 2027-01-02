@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../live.dart';
 import '../online_orders.dart';
-import '../shift_notes.dart' show dayWords, whenWords;
-import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'not_read.dart';
 import 'reading_column.dart';
 import 'span_report.dart';
+import 'theme.dart' show PosColors;
+import 'unbroken_text.dart';
 
 /// How the online orders are doing (docs/online-orders.md, "Under Location"): what is wrong right now, how
 /// the orders arrive and when the last one did, today's by what became of them, and the ones a person should
@@ -43,8 +44,7 @@ class OnlineOrdersScreen extends StatefulWidget {
 class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
   late OnlineStatus? _status = widget.status;
   final _fresh = <String>{}; // the ones that were new while this screen was open, by the website's number
-  String? _error; // nothing to show, and why
-  bool _away = false; // no hub answers: what shows is as last read
+  Unread? _failed; // why the last read failed: what shows is what was read before it, if anything was
   bool _older = false; // the hub that answers has no online orders
   bool _asking = false; // somebody pressed "Ask now" and the hub has not said what came of it
   OnlineAsked? _asked; // what came of the last asking from this screen
@@ -89,16 +89,12 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
       _mark(status);
       setState(() {
         _status = status;
-        _error = null;
-        _away = false;
+        _failed = null;
+        _older = false;
       });
       if (status.news > 0) await _looked();
     } on ApiException catch (err) {
-      if (!mounted) return;
-      setState(() {
-        _away = err.status == null;
-        if (_status == null) _error = err.status == null ? 'The hub is not answering' : err.message;
-      });
+      if (mounted) setState(() => _failed = unread(err, 'The online orders'));
     }
   }
 
@@ -119,14 +115,14 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
         _asking = false;
         _asked = asked;
         if (asked.status != null) _status = asked.status;
-        _away = false;
+        _failed = null;
       });
       if ((asked.status?.news ?? 0) > 0) await _looked();
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
         _asking = false;
-        _askError = err.status == null ? 'The hub is not answering, so GloriaFood was not asked.' : err.message;
+        _askError = notDone(err, 'GloriaFood was not asked');
       });
     }
   }
@@ -141,26 +137,22 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
     }
   }
 
-  /// "18:05" for today, "yesterday 22:10" before that.
-  static String _at(int ms, DateTime now) =>
-      dayWords(DateTime.fromMillisecondsSinceEpoch(ms), now) == 'today' ? clockTime(ms) : whenWords(ms, now);
-
   @override
   Widget build(BuildContext context) {
     final status = _status;
     final Widget body;
     if (_older) {
-      body = const NotRead(
-        older: true,
-        words: 'This hub is older than this screen. Update the hub to see the online orders here.',
-        wordsKey: ValueKey('online-older'),
+      body = NotRead.because(
+        const Unread('This hub is older than this screen. Update the hub to see the online orders here.', older: true),
+        wordsKey: const ValueKey('online-older'),
+        onAgain: () => unawaited(_reader.now()),
       );
-    } else if (status == null && _error != null) {
+    } else if (status == null && _failed != null) {
       body = SpanError(
         prefix: 'online',
-        message: _error!,
+        why: _failed!,
         onRetry: () {
-          setState(() => _error = null); // reading again, and it shows (docs/one-look.md)
+          setState(() => _failed = null); // reading again, and it shows (docs/one-look.md)
           unawaited(_reader.now());
         },
       );
@@ -169,16 +161,16 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
     } else {
       body = _list(context, status);
     }
+    final behind = status == null || _older ? null : _failed;
     return Scaffold(
-      // While the hub is not answering the bar says so, in its colour and under its title: the list under
+      // While the orders cannot be read again the bar says so, in its colour and under its title: the list under
       // it stays where it is (bar_note.dart).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: _away && status != null),
-        title: BarTitle(
-          title: const Text('Online orders'),
-          note: _away && status != null ? awayWords : null,
-          briefer: awayBriefer,
-          noteKey: const ValueKey('online-away'),
+        backgroundColor: awayBarColor(context, away: behind != null),
+        title: AsksAgain(
+          onAgain: behind == null ? null : () => unawaited(_reader.now()),
+          lost: behind?.lost ?? false,
+          child: failedTitle('Online orders', behind?.why, noteKey: const ValueKey('online-away')),
         ),
         actions: [
           IconButton(
@@ -229,14 +221,14 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
                   key: const ValueKey('online-pushes'),
                   leading: const Icon(Icons.bolt_outlined),
                   title: const Text('Sent by GloriaFood'),
-                  subtitle: Text(_pushWords(status, now)),
+                  subtitle: UnbrokenText(_pushWords(status, now)),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   key: const ValueKey('online-asking'),
                   leading: const Icon(Icons.sync_outlined),
                   title: const Text('Asked for every minute'),
-                  subtitle: Text(_askWords(status, now)),
+                  subtitle: UnbrokenText(_askWords(status, now)),
                 ),
                 // A restaurant with several accounts reads how the asking goes for each: one that has no
                 // key, or whose key GloriaFood refuses, is not hidden behind the others' answers.
@@ -377,7 +369,7 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
   static String _pushWords(OnlineStatus status, DateTime now) {
     if (!status.takesPushes) return 'Off: the hub has no key for it. Orders come by the asking alone.';
     final last = status.pushedMs;
-    return last == null ? 'On · none has come yet' : 'On · the last one came ${_at(last, now)}';
+    return last == null ? 'On · none has come yet' : 'On · the last one came ${whenGone(last, now)}';
   }
 
   static String _askWords(OnlineStatus status, DateTime now) {
@@ -388,18 +380,20 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
     }
     if (!status.running) return 'NOT RUNNING. On the hub: sudo hubctl restart';
     final last = status.answeredMs;
-    return last == null ? 'On · GloriaFood has not answered yet' : 'On · GloriaFood last answered ${_at(last, now)}';
+    return last == null
+        ? 'On · GloriaFood has not answered yet'
+        : 'On · GloriaFood last answered ${whenGone(last, now)}';
   }
 
   /// One of the restaurant's accounts under "Asked for every minute": its name, how its asking stands and
-  /// how many orders it brought today ("Sushi site · answered 18:06 · 3 today").
+  /// how many orders it brought today ("Sushi site · answered 6:06 PM · 3 today").
   Widget _account(BuildContext context, OnlineAccountAsked account) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final bad = account.asks && account.reason.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: Text(
+      child: UnbrokenText(
         [
           account.test ? '${account.called} (for testing)' : account.called,
           account.words,
@@ -430,13 +424,14 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
     );
   }
 
-  /// What is wrong right now, in a box of its own: red when no order is reaching the POS.
+  /// What is wrong right now, in a box of its own: red when no order is reaching the POS, amber while they still
+  /// arrive.
   Widget _trouble(BuildContext context, OnlineTrouble trouble) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final (back, front) = trouble.urgent
         ? (scheme.errorContainer, scheme.onErrorContainer)
-        : (scheme.tertiaryContainer, scheme.onTertiaryContainer);
+        : (PosColors.of(context).waiting, PosColors.of(context).waitingText);
     return Card(
       key: ValueKey(
         trouble.account.isEmpty
@@ -490,11 +485,8 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
       title: Row(
         children: [
           Flexible(
-            child: Text(
-              row.atMs > 0 ? '${row.name} · ${_at(row.atMs, now)}' : row.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            // (when it came goes on in the next line on a narrow phone, and is never cut: a day of last year says so)
+            child: UnbrokenText(row.atMs > 0 ? '${row.name} · ${whenGone(row.atMs, now)}' : row.name),
           ),
           if (_fresh.contains(row.id)) ...[
             const SizedBox(width: 8),

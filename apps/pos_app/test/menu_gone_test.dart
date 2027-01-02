@@ -58,6 +58,14 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a voided check says that it was voided, and not that it can be opened again', (tester) async {
+    final order = table('o1', {'L1': line('Egg Roll', course: '1', fired: true)})..['status'] = 'void';
+    await pumpOrder(tester, order);
+    expect(find.text('This check was voided. Nothing more goes on it.'), findsOneWidget);
+    expect(find.textContaining('Reopen'), findsNothing);
+    await stop(tester);
+  });
+
   testWidgets('Cancel leaves the check closed, with nothing sent', (tester) async {
     final t = await closedUnderTheBox(tester);
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));

@@ -47,6 +47,69 @@ final stations = {
   'takeout_station': 'takeout',
 };
 
+/// The printers of a whole restaurant, for whoever looks at the page as a restaurant has it: the hot line's, with
+/// a ticket for each of its stations but one for the two woks, the sushi bar's, the bar's and the one at the door.
+/// Two stations the menu prints at have none yet.
+void restaurant(Hub hub) {
+  Map<String, dynamic> one(
+    String id,
+    List<String> stations,
+    String address, {
+    String dialect = 'auto',
+    String? detected,
+    List<String> fallbacks = const [],
+    String tickets = 'one',
+    List<List<String>> groups = const [],
+  }) => {
+    'id': id,
+    'station': stations.first,
+    'stations': stations,
+    'address': address,
+    'dialect': dialect,
+    'detected': detected,
+    'fallbacks': fallbacks,
+    'tickets': tickets,
+    'groups': groups,
+  };
+  hub
+    ..printers = {
+      'printers': [
+        one(
+          'line',
+          ['wok1', 'wok2', 'fryer', 'soup'],
+          '10.27.1.14',
+          detected: 'escpos',
+          fallbacks: ['sushi', 'door'],
+          tickets: 'each',
+          groups: [
+            ['wok1', 'wok2'],
+          ],
+        ),
+        one('sushi', ['sushi'], '10.27.1.23', detected: 'star', fallbacks: ['door']),
+        one('bar', ['bar'], '10.27.1.166', dialect: 'star'),
+        one('door', ['takeout'], '10.27.1.44'),
+      ],
+      'takeout_station': 'takeout',
+      'bag_stations': ['sushi'],
+      'source': 'settings',
+    }
+    ..stations = {
+      'stations': [
+        station('wok1', 'Wok 1', dishes: 120, printer: 'line'),
+        station('wok2', 'Wok 2', dishes: 80, printer: 'line'),
+        station('fryer', 'Fryer', dishes: 42, choices: 6, printer: 'line'),
+        station('soup', 'Noodles and soup', dishes: 31, printer: 'line'),
+        station('sushi', 'Sushi bar and cold appetizers', dishes: 64, printer: 'sushi'),
+        station('bar', 'Bar', dishes: 30, printer: 'bar'),
+        station('takeout', 'Takeout', takeout: true, printer: 'door'),
+        station('broiler', 'Broiler', dishes: 12, choices: 1),
+        station('dessert', 'Dessert', dishes: 6),
+      ],
+      'missing': ['broiler', 'dessert'],
+      'takeout_station': 'takeout',
+    };
+}
+
 Future<Terminal> pumpPrinters(
   WidgetTester tester,
   Map<String, dynamic> saved, {

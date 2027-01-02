@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../voids.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// The most reasons a location lists, as the hub holds it: a screenful of buttons on a phone.
@@ -109,7 +110,7 @@ class _VoidRulesDialogState extends State<VoidRulesDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -175,10 +176,8 @@ class _VoidRulesDialogState extends State<VoidRulesDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('Voids'),
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -26,16 +26,22 @@ export 'money.dart';
 class LocalLine {
   const LocalLine({this.unitPrice, this.modifiers = const [], this.itemId, this.entryId, this.zhName, this.taxClass});
 
-  /// What [toJson] wrote, read back. What is not as it writes it is not known.
+  /// What [toJson] wrote, read back. What is not as it writes it is not known, and a price that is no number is no
+  /// price: the check then says that it does not know one ([Check.summed]).
   factory LocalLine.of(Map<String, dynamic> json) {
     String? word(String key) => switch (json[key]) {
       final String said => said,
       _ => null,
     };
+    final price = word('unit_price');
     return LocalLine(
-      unitPrice: word('unit_price'),
+      unitPrice: Dec.tryParse(price) == null ? null : price,
       taxClass: word('tax_class'),
-      modifiers: [if (json['modifiers'] case final List<dynamic> said) ...said.map(CheckModifier.fromJson)],
+      modifiers: [
+        if (json['modifiers'] case final List<dynamic> said)
+          for (final one in said)
+            if (one case {'label': String _, 'depth': int _}) CheckModifier.fromJson(one),
+      ],
       itemId: word('item_id'),
       entryId: word('entry_id'),
       zhName: word('zh_name'),
@@ -68,15 +74,20 @@ class LocalLine {
 }
 
 /// What a screen knows of [line], to price a copy of it before the hub does (more of a dish the kitchen
-/// already has is a new line of the extra). Where the hub has priced the line ([priced]) its word comes
-/// first: the price of one as it wrote it, its choices and the class it taxes the dish as. That is not
-/// always what this screen reckoned when it added the dish ([mine]: it knows nothing of a group's free
-/// picks, and an older hub's menu named no class). What a check line does not carry (which dish of the menu
-/// it is, its Chinese name) is still this screen's to say.
+/// already has is a new line of the extra), or to say its price where the check does not. Where the hub has
+/// priced the line, on the check ([priced]) or on the order itself, its word comes first: the price of one as
+/// it wrote it, its choices and the class it taxes the dish as. That is not always what this screen reckoned
+/// when it added the dish ([mine]: it knows nothing of a group's free picks, and an older hub's menu named no
+/// class). What the hub's word does not carry (which dish of the menu it is, its Chinese name) is still this
+/// screen's to say. A price nobody said is null.
 LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
-  if (priced == null) return mine ?? LocalLine(itemId: line.itemId, entryId: line.entryId, zhName: line.zhName);
+  if (priced == null && Dec.tryParse(line.unitPrice) == null) {
+    return mine ?? LocalLine(itemId: line.itemId, entryId: line.entryId, zhName: line.zhName);
+  }
   final String? one;
-  if (Dec.tryParse(priced.unitPrice) != null) {
+  if (priced == null) {
+    one = line.unitPrice;
+  } else if (Dec.tryParse(priced.unitPrice) != null) {
     one = priced.unitPrice;
   } else {
     // a hub that does not say the price of one: what it charged for those it counted, shared out
@@ -84,13 +95,28 @@ LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
   }
   return LocalLine(
     unitPrice: one,
-    modifiers: priced.modifiers,
+    modifiers: priced?.modifiers ?? line.modifiers,
     itemId: line.itemId ?? mine?.itemId,
     entryId: line.entryId ?? mine?.entryId,
     zhName: line.zhName ?? mine?.zhName,
-    taxClass: priced.taxClass ?? mine?.taxClass,
+    taxClass: (priced == null ? line.taxClass : priced.taxClass) ?? mine?.taxClass,
   );
 }
+
+/// What is known of the dishes that [ops] put on one check out of another, by the line each is there, for the
+/// queue to keep beside them ([Outbox.known]): the check that takes them says what they cost at once, and not
+/// only when a hub has moved them. [lines] are the dishes on the check they leave, [known] what this device knows
+/// of one of those: what the order itself says, unless a screen knows more.
+Map<String, Map<String, dynamic>> knownAlong(
+  List<(String, Map<String, dynamic>)> ops,
+  Iterable<Line> lines, [
+  LocalLine Function(Line line) known = knownOf,
+]) => {
+  for (final (_, data) in ops)
+    if (data case {'line_id': final String id, 'from': {'line_id': final String was}})
+      for (final line in lines)
+        if (line.lineId == was) id: known(line).toJson(),
+};
 
 /// [order] with [ops] laid over it: this device's own operations that a read may not show yet.
 ///
@@ -385,7 +411,13 @@ CheckCharge? _deliveryFee(Order order, CheckCharge? had, TaxTable? table) {
 ///
 /// Both sides are held to the same worked examples (backend/tests/contract/golden.json). From a hub older
 /// than the table every rate falls on every dish, as this estimate had it before there was one.
-Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
+///
+/// [whole] is false for a check that a hub has and gave nobody here the prices of ([check] is then no more than the
+/// rates of the last one read): what came off it, was charged on it or was paid is the hub's to say. Its dishes
+/// stand at their prices, and it has no sums; nor has one with a dish that nobody here has a price for. With no
+/// [check] at all no hub ever told this device a tax rate: its dishes are added up, and what they come to with the
+/// tax is not known ([Check.summed]). [does] is what the hub does for it where no hub gave it yet ([Check.does]).
+Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local, {bool whole = true, CheckDoes? does}) {
   final active = order.activeLines;
   final known = {for (final l in check?.lines ?? const <CheckLine>[]) l.lineId: l};
   // the charges the location puts on by itself go by the party as this screen has it: somebody has counted
@@ -401,10 +433,11 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       (own ?? const []).indexed.any((c) => c.$2.stands != check!.own![c.$1].stands) ||
       !identical(fee, hadFee);
   final paid = order.payments.fold(0, (sum, p) => sum + cents(p.amount));
-  if (check != null && !changed) {
+  if (check != null && !changed && whole) {
     if (order.payments.length == check.payments.length) return check;
     // money taken here and nothing else: what the check comes to stands, and so do a split table's checks
-    return check.withPaid(paid: money(paid), due: money(math.max(0, cents(check.total) - paid)));
+    final due = check.summed ? money(math.max(0, cents(check.total) - paid)) : notKnown;
+    return check.withPaid(paid: money(paid), due: due);
   }
 
   final rule = check?.centRule ?? CentRule.standard;
@@ -419,18 +452,20 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
             : priced.withQty(
                 line.qty,
                 money(_forMany(priced, line.qty, rule)),
-                modifiers: _forQty(priced.modifiers, line.qty),
+                modifiers: _forQty(priced.modifiers, line.qty, rule),
               ),
       );
       continue;
     }
-    // more of a dish the kitchen has costs what that dish does, where no screen put it on by itself ([_asMany])
-    final dish = line.moreOf == null ? null : order.lines.where((l) => l.lineId == line.moreOf).firstOrNull;
-    final mine =
-        local[line.lineId] ??
-        (dish == null ? null : knownOf(dish, mine: local[dish.lineId], priced: known[dish.lineId]));
-    final price = mine?.unitPrice;
-    if (mine == null || price == null) continue; // added on another device: its price comes with the next read
+    // what the hub says of it on the order, read a moment before or after its check, or what this screen knew. More
+    // of a dish the kitchen has costs what that dish does, where no screen put it on by itself ([_asMany])
+    var said = knownOf(line, mine: local[line.lineId]);
+    final dish = said.unitPrice != null || line.moreOf == null
+        ? null
+        : order.lines.where((l) => l.lineId == line.moreOf).firstOrNull;
+    if (dish != null) said = knownOf(dish, mine: local[dish.lineId], priced: known[dish.lineId]);
+    final price = said.unitPrice;
+    if (price == null) continue; // its price comes with the next read, and until then the check has no sums
     lines.add(
       CheckLine(
         lineId: line.lineId,
@@ -439,12 +474,15 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
         // the price of one times so many, then to the cent: the hub's `cents(unit * qty, rule)`
         total: money((Dec.tryParse(price) ?? Dec.zero).times(line.qty).centsBy(rule)),
         seat: line.seat,
-        modifiers: _forQty(mine.modifiers, line.qty),
+        modifiers: _forQty(said.modifiers, line.qty, rule),
         unitPrice: price,
-        taxClass: mine.taxClass,
+        taxClass: said.taxClass,
       ),
     );
   }
+  final summed = whole && lines.length == active.length, rated = check != null || lines.isEmpty;
+  String sum(int amount) => summed ? money(amount) : notKnown;
+  String withTax(int amount) => summed && rated ? money(amount) : notKnown;
   final subtotal = lines.fold(0, (sum, l) => sum + cents(l.total));
 
   final net = {for (final l in lines) l.lineId: cents(l.total)}; // what each line is worth after its discounts
@@ -479,7 +517,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       net.addAll(part);
     }
     discountTotal += amount;
-    discounts.add(d.withAmount(money(amount), lineId: lineId));
+    discounts.add(d.withAmount(sum(amount), lineId: lineId));
   }
   final discounted = net.values.fold(0, (a, b) => a + b);
 
@@ -498,7 +536,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   ]) {
     final amount = c.kind == 'percent' ? percentOf(discounted, c.value, rule) : cents(c.value, rule);
     chargeTotal += amount;
-    charges.add(c.withAmount(money(amount)));
+    charges.add(c.withAmount(c.kind == 'percent' ? sum(amount) : money(amount)));
   }
 
   var exempt = check?.exempt;
@@ -516,7 +554,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     tax = taxLines.fold(0, (sum, t) => sum + cents(t.amount));
     if (exempt != null) {
       // the lines stay, at nothing, and what the tax would have been is kept beside who the check is for
-      exempt = exempt.withTax(money(tax));
+      exempt = exempt.withTax(sum(tax));
       taxLines = [for (final t in taxLines) t.withAmount('0.00')];
       tax = 0;
     }
@@ -533,28 +571,25 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       for (final l in lines)
         off[l.lineId] == 0 && !l.isDiscounted ? l : l.withQty(l.qty, l.total, discount: money(off[l.lineId]!)),
     ],
-    subtotal: money(subtotal),
+    subtotal: sum(subtotal),
     discounts: discounts,
-    discountTotal: money(discountTotal),
+    discountTotal: sum(discountTotal),
     charges: charges,
-    chargeTotal: money(chargeTotal),
+    chargeTotal: sum(chargeTotal),
     own: own,
     taxLines: taxLines,
-    tax: money(tax),
+    tax: exempt == null ? withTax(tax) : '0.00',
     taxRatePct: ratePct,
-    total: money(total),
+    total: withTax(total),
     payments: check?.payments ?? const [],
     paid: money(paid),
-    due: money(total - paid < 0 ? 0 : total - paid),
+    due: withTax(total - paid < 0 ? 0 : total - paid),
     estimated: true,
+    summed: summed && rated,
     // what each check of a split table comes to is the hub's to say: none here until it answers
     split: check?.split ?? SplitMode.one,
-    splits: check?.splits ?? false,
-    moves: check?.moves ?? false,
-    holds: check?.holds ?? false,
+    does: does ?? check?.does ?? const CheckDoes(),
     exempt: exempt,
-    exempts: check?.exempts ?? false,
-    bags: check?.bags ?? false,
     taxTable: table,
     centRule: rule,
   );
@@ -628,22 +663,40 @@ Priced localPrice(String name, List<VariantOffer> variants, ItemDetail? detail, 
   return Priced(name: name, unitPrice: money(unit), problems: problems, estimated: true, taxClass: detail?.taxClass);
 }
 
+/// What a choice still missing is asked for as, by the name of its [group]: "Choose rice", and "Choose sauce for Kappa
+/// Maki" one dish down ([on]). A name that asks by itself ("Pick a side") is said as it is.
+///
+/// Word for word what the hub says once it has answered (`choose` in pos/menu/why_not.py), or the line under the total
+/// would change by itself a moment after each tap: the shared examples hold the two together.
+String chooseWords(String group, {String? on}) {
+  final capitals = RegExp(r'\p{Lu}', unicode: true);
+  var words = [
+    for (final word in group.split(RegExp(r'\s+')))
+      if (word.isNotEmpty) capitals.allMatches(word).length > 1 ? word : word.toLowerCase(),
+  ].join(' ').replaceFirst(RegExp('^(your )?choice of '), '');
+  if (!words.startsWith(RegExp('choose |pick |select '))) words = 'choose ${words.isEmpty ? 'an option' : words}';
+  return '${words[0].toUpperCase()}${words.substring(1)}${on == null ? '' : ' for $on'}';
+}
+
+/// What is still missing among [choices] on [groups], down through the dishes chosen in them, as the hub asks for it
+/// ("Choose rice"). Empty where the dish can go on the check as it is.
+List<String> choicesMissing(List<GroupDetail> groups, Choices choices) {
+  final missing = <String>[];
+  choicesPrice(groups, choices, missing);
+  return missing;
+}
+
 /// What the choices add to one of a dish, in cents, down through the choices on any chosen dish; a problem
-/// goes on [problems] for each required group still short ("Choose sauce for Kappa Maki" one level down).
+/// goes on [problems] for each required group still short ("Choose sauce for Kappa Maki" one level down), the dish's
+/// own first, as the hub lists them. A chosen dish of which nothing is said comes with its defaults, there too.
 int choicesPrice(List<GroupDetail> groups, Choices choices, List<String> problems, {String? on}) {
   var total = 0;
   for (final g in groups) {
-    final picked = choices.selections[g.groupId] ?? const <String>[];
-    if (g.required && choices.units(g.groupId) < g.minSelect) {
-      problems.add(on == null ? 'Choose ${g.name.toLowerCase()}' : 'Choose ${g.name.toLowerCase()} for $on');
-    }
-    for (final o in g.options) {
-      if (!picked.contains(o.optionId)) continue;
-      total += choiceCents(g, o, choices.prefixes[o.optionId], choices.qty(o.optionId));
-      if (o.groups.isNotEmpty) {
-        total += choicesPrice(o.groups, choices.nested[o.optionId] ?? Choices(), problems, on: o.name);
-      }
-    }
+    total += picksCents(g, choices).values.fold(0, (sum, cents) => sum + cents);
+    if (g.required && choices.units(g.groupId) < g.minSelect) problems.add(chooseWords(g.name, on: on));
+  }
+  for (final (dish, inside) in choices.dishes(groups)) {
+    total += choicesPrice(dish.groups, inside ?? defaultChoices(dish.groups), problems, on: dish.name);
   }
   return total;
 }
@@ -745,10 +798,15 @@ String priceChange(String amount) {
 }
 
 /// What a discount took off, the accounting way: "(30.00)".
-String inParens(String amount) => '(${money(cents(amount).abs())})';
+String inParens(String amount) => amount == notKnown ? amount : '(${grouped(money(cents(amount).abs()))})';
 
-/// A line's choices with what each adds for [qty] of the dish.
-List<CheckModifier> _forQty(List<CheckModifier> modifiers, int qty) => [
+/// A line's choices with what each adds for [qty] of the dish, to the cent by [rule].
+List<CheckModifier> _forQty(List<CheckModifier> modifiers, int qty, CentRule rule) => [
   for (final m in modifiers)
-    CheckModifier(m.label, price: m.price, amount: money(cents(m.price) * qty), depth: m.depth),
+    CheckModifier(
+      m.label,
+      price: m.price,
+      amount: money((Dec.tryParse(m.price) ?? Dec.zero).times(qty).centsBy(rule)),
+      depth: m.depth,
+    ),
 ];

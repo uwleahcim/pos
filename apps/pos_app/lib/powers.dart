@@ -135,6 +135,23 @@ String aRole(String role) => switch (role) {
   _ => 'a $role',
 };
 
+/// A manager's session as the hub answers a PIN with it (`POST /admin/session`).
+@immutable
+class BackOffice {
+  const BackOffice(this.token, {this.powers});
+
+  factory BackOffice.fromJson(Map<String, dynamic> json) => BackOffice(
+    json['token'] as String,
+    powers: json['powers'] == null ? null : {...List<String>.from(json['powers'] as List)},
+  );
+
+  /// What the calls of the back office say who asks by.
+  final String token;
+
+  /// What the PIN's owner may do; null from a hub older than the table, where only a manager gets a session.
+  final Set<String>? powers;
+}
+
 /// The location's table: for each power, the roles it is handed to besides the managers and the owners.
 @immutable
 class Powers {
@@ -143,7 +160,7 @@ class Powers {
   /// The table as the hub answers it. A role or a power this app does not know is kept, so a save sends it
   /// back as it came.
   factory Powers.fromJson(Map<String, dynamic> json) => Powers({
-    for (final entry in (json['roles'] as Map<String, dynamic>? ?? const {}).entries)
+    for (final entry in (json['roles'] as Map<String, dynamic>).entries)
       entry.key: List<String>.from(entry.value as List? ?? const []),
   }, handed: json['handed'] is List ? List<String>.from(json['handed'] as List) : firstRoles);
 
@@ -240,7 +257,9 @@ class Powers {
       }
     }
     if (changes.isEmpty) return 'As it started: managers and owners approve and open the back office';
-    return changes.join(' · ');
+    // all of them where there are few: with more the row would be as long as the page it opens
+    if (changes.length <= 4) return changes.join(' · ');
+    return [...changes.take(3), 'and ${changes.length - 3} more'].join(' · ');
   }
 
   Map<String, dynamic> toJson() => {'roles': roles};

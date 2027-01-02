@@ -52,7 +52,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..cleaning import new_id
 from ..identity.powers import May, standard
-from ..identity.tokens import Tokens
+from ..identity.tokens import Grant, Tokens
 from ..money import cents, read
 from ..sync.oplog import Line, Op, OpStore, OrderState, apply
 from .cent_rule import rule_on
@@ -275,13 +275,18 @@ def _worth(priced: Any, qty: int) -> Decimal:
     return read(priced.get("unit_price", "0")) * qty if isinstance(priced, Mapping) else ZERO
 
 
-def grant_of(tokens: Tokens, op: Op, may: May) -> Any:
+def grant_of(tokens: Tokens, op: Op, may: May) -> Grant | None:
     """The approval an operation carries, when it is one for a void on this very check by somebody who may
     approve one; None for anything else. (A check closed with money owed asks for the same one:
     `pos.orders.unpaid`.)"""
-    token = op.data.get("approval")
+    return granted(tokens, op.data.get("approval"), op.order_id, may)
+
+
+def granted(tokens: Tokens, token: Any, order_id: str, may: May) -> Grant | None:
+    """Whose approval of a void on this order `token` is; None for one of another order or another purpose, of
+    somebody who may not approve one, and for what is no token."""
     grant = tokens.verify(token) if isinstance(token, str) else None
-    approved = grant is not None and grant.scope == f"void:{op.order_id}" and may(grant.role, "void")
+    approved = grant is not None and grant.scope == f"void:{order_id}" and may(grant.role, "void")
     return grant if approved else None
 
 

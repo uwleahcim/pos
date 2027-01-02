@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../live.dart';
 import '../local_order.dart';
 import '../orders_ahead.dart';
 import '../takeout.dart';
+import '../words.dart' show together;
 import 'bar_note.dart';
 import 'expressive.dart';
+import 'left_open_line.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'prep_list_screen.dart';
@@ -19,17 +22,21 @@ import 'theme.dart';
 /// over, by the day it is for. Each says when and for whom, what its event needs, its dishes, and the
 /// money: what it comes to, what was paid on it (a deposit) and what is still to collect. An order nobody
 /// sent says so, since no ticket prints for it when its time comes. Each day adds its orders up. A tap on
-/// an order opens it.
+/// an order opens it. Under the last day stands how many open checks are older than the list goes back
+/// (docs/left-open.md).
 ///
 /// It reads the list when the hub says an order changed, and now and then while the hub cannot say. With
 /// the hub away it keeps its last picture and says it may be behind.
 class OrdersAheadScreen extends StatefulWidget {
-  const OrdersAheadScreen({super.key, required this.api, required this.onOpen});
+  const OrdersAheadScreen({super.key, required this.api, required this.onOpen, this.onOlder});
 
   final PosApi api;
 
   /// Opens the order tapped; the list is read again when it comes back.
   final Future<void> Function(String orderId) onOpen;
+
+  /// Lists the checks that are older than this list goes back; the list is read again on the way back.
+  final Future<void> Function()? onOlder;
 
   @override
   State<OrdersAheadScreen> createState() => _OrdersAheadScreenState();
@@ -39,7 +46,7 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
   OrdersAhead? _list;
   bool _read = false; // the hub answered once
   bool _old = false; // a hub from before the list
-  bool _away = false; // the last read got no answer
+  Unread? _wrong; // why the last read failed; null once one is read
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _load);
   StreamSubscription<LiveChange>? _live;
@@ -71,20 +78,28 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
       final list = await widget.api.ordersAhead();
       if (!mounted) return;
       // the same answer as last time comes back as the same object: nothing to draw again
-      if (_read && !_away && identical(list, _list)) return;
+      if (_read && _wrong == null && identical(list, _list)) return;
       setState(() {
         _list = list;
         _old = list == null;
         _read = true;
-        _away = false;
+        _wrong = null;
       });
-    } on ApiException {
-      if (mounted && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      _poll.missed();
+      if (!mounted) return;
+      final wrong = unread(err, 'The orders ahead');
+      if (wrong.words != _wrong?.words) setState(() => _wrong = wrong);
     }
   }
 
   Future<void> _open(AheadOrder order) async {
     await widget.onOpen(order.orderId);
+    if (mounted) unawaited(_reader.now());
+  }
+
+  Future<void> _older() async {
+    await widget.onOlder?.call();
     if (mounted) unawaited(_reader.now());
   }
 
@@ -101,24 +116,28 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
   @override
   Widget build(BuildContext context) {
     final list = _list;
+    final older = list == null || list.leftOpen == 0 || widget.onOlder == null
+        ? null
+        : LeftOpenLine(count: list.leftOpen, onTap: _older);
     final Widget body;
     if (_old) {
-      body = const NotRead(older: true, words: 'This hub does not list the orders ahead yet. Update the hub.');
+      body = const NotRead.because(Unread('This hub does not list the orders ahead yet. Update the hub.', older: true));
     } else if (list == null) {
-      body = _away
-          ? NotRead(
-              words: 'The hub is not answering.',
+      body = _wrong == null
+          ? const Center(child: ExpressiveLoadingIndicator())
+          : NotRead.because(
+              _wrong!,
               onAgain: () {
-                setState(() => _away = false); // reading again, and it shows
+                setState(() => _wrong = null); // reading again, and it shows
                 unawaited(_reader.now());
               },
-            )
-          : const Center(child: ExpressiveLoadingIndicator());
+            );
     } else if (list.days.isEmpty) {
-      body = const MiddleWords(
-        key: ValueKey('ahead-none'),
+      body = MiddleWords(
+        key: const ValueKey('ahead-none'),
         icon: Icons.event_available_outlined,
         words: 'No orders are waiting for a later time.',
+        under: older,
       );
     } else {
       body = ListView(
@@ -135,21 +154,17 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
             for (final order in day.orders)
               _AheadCard(key: ValueKey('ahead:${order.orderId}'), order: order, onTap: () => _open(order)),
           ],
+          if (older != null) Padding(padding: const EdgeInsets.only(top: 12), child: older),
         ],
       );
     }
-    final behind = _away && list != null;
+    final behind = list == null ? null : _wrong?.why;
     return Scaffold(
-      // While the hub is not answering the bar says so, in its colour and under its title: the list under
+      // While it cannot be read again the bar says so, in its colour and under its title: the list under
       // it stays where it is (bar_note.dart).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: behind),
-        title: BarTitle(
-          title: const Text('Orders ahead'),
-          note: behind ? awayWords : null,
-          briefer: awayBriefer,
-          noteKey: const ValueKey('ahead-away'),
-        ),
+        backgroundColor: awayBarColor(context, away: behind != null),
+        title: failedTitle('Orders ahead', behind, noteKey: const ValueKey('ahead-away')),
       ),
       // (on a wide screen the list keeps to a column in the middle, as the notes and the log do; on a phone
       // it has the whole width, as it had: docs/one-look.md, "A list to read keeps to a column")
@@ -213,9 +228,9 @@ class _DayHead extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           [
-            'Total \$${day.total}',
-            if (cents(day.paid) > 0) 'paid \$${day.paid}',
-            if (cents(day.paid) > 0) 'due \$${day.due}',
+            'Total ${dollars(day.total)}',
+            if (cents(day.paid) > 0) 'paid ${dollars(day.paid)}',
+            if (cents(day.paid) > 0) 'due ${dollars(day.due)}',
           ].join(' · '),
           key: ValueKey('ahead-day-money:${day.day}'),
           style: faint,
@@ -246,7 +261,7 @@ class _AheadCard extends StatelessWidget {
     final money = paid == 0
         ? 'Nothing paid'
         : due > 0
-        ? 'Paid \$${order.paid} · due \$${order.due}'
+        ? 'Paid ${dollars(order.paid)} · due ${dollars(order.due)}'
         : 'Paid';
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -261,27 +276,32 @@ class _AheadCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    clockTime(order.promisedMs),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: PosTheme.tabular,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      [
-                        order.customerName.isEmpty ? 'To go' : order.customerName,
-                        if (order.channel.isNotEmpty) channelLabel(order.channel).toLowerCase(),
-                        if (order.orderNo != null) '#${order.orderNo}',
-                      ].join(' · '),
-                      style: theme.textTheme.titleMedium,
+                    // (the name goes under its time where the two do not fit on one line)
+                    child: Wrap(
+                      spacing: 10,
+                      children: [
+                        Text(
+                          clockTime(order.promisedMs),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: PosTheme.tabular,
+                          ),
+                        ),
+                        Text(
+                          [
+                            order.customerName.isEmpty ? 'To go' : order.customerName,
+                            if (order.channel.isNotEmpty) channelLabel(order.channel).toLowerCase(),
+                            if (order.orderNo != null) '#${order.orderNo}',
+                          ].join(' · '),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '\$${order.total}',
+                    dollars(order.total),
                     style: theme.textTheme.titleMedium?.copyWith(fontFeatures: PosTheme.tabular),
                   ),
                 ],
@@ -295,7 +315,7 @@ class _AheadCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
-                    [if (dishes.isNotEmpty) dishes, if (order.phone.isNotEmpty) order.phone].join(' · '),
+                    [if (dishes.isNotEmpty) dishes, if (order.phone.isNotEmpty) together(order.phone)].join(' · '),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: faint,

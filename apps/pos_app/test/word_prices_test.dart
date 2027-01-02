@@ -60,7 +60,6 @@ void main() {
       [400, 800, 400, 400, 0],
     );
     expect(choiceCents(addons, shrimp, 'extra', 2), 1600); // two of it, each charged again
-    expect(choicePrice(addons, shrimp, 'extra'), '8.00');
     // a free choice stays free whatever the word
     final spice = groupOf(item, 'spice');
     expect(choiceCents(spice, optionOf(spice, 'spice:mild'), 'extra'), 0);
@@ -92,6 +91,19 @@ void main() {
     expect(choiceCents(rice, optionOf(rice, 'rice_slot:brown'), 'extra'), 100);
   });
 
+  // A line rung before the menu was changed, opened again: with a choice on it that is off the menu now, those picked
+  // after it would have cost nothing.
+  test('a choice the menu no longer has costs nothing and takes no free pick, and the others count all the same', () {
+    final json = withWords('item_gtc');
+    (json['groups'] as List).cast<Map<String, dynamic>>().firstWhere((g) => g['group_id'] == 'addons')['free_count'] =
+        1;
+    final addons = groupOf(ItemDetail.fromJson(json), 'addons');
+    Map<String, int> adds(List<String> picked) => picksCents(addons, Choices(selections: {'addons': picked}));
+    final [one, other] = [for (final option in addons.options.where((o) => o.takesFree).take(2)) option];
+    expect(adds([one.optionId, other.optionId]), {one.optionId: 0, other.optionId: cents(other.price)});
+    expect(adds(['addons:gone', one.optionId, other.optionId]), {one.optionId: 0, other.optionId: cents(other.price)});
+  });
+
   test("the check's rows and this screen's own price charge an Extra as the hub does", () {
     final item = ItemDetail.fromJson(withWords('item_gtc'));
     final request = LineRequest(variantId: 'GTC:pint', entryId: 'dinner:87');
@@ -117,7 +129,10 @@ void main() {
           case '/menu/items/GTC':
             return http.Response.bytes(utf8.encode(jsonEncode(withWords('item_gtc'))), 200);
           case '/menu/price':
-            return http.Response(jsonEncode({'name': "General Tso's Chicken (Pint)", 'unit_price': '13.95'}), 200);
+            return http.Response(
+              jsonEncode({'name': "General Tso's Chicken (Pint)", 'unit_price': '13.95', 'problems': <Object>[]}),
+              200,
+            );
         }
         return http.Response('{}', 404);
       }),

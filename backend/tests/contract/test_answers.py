@@ -64,9 +64,10 @@ from .. import test_texts as texts
 from .. import test_timeclock as time_clock
 from .. import test_wait_suggest as wait_list
 from ..answers import READ, wrong
-from ..conftest import T0, office, own_dishes, server
+from ..conftest import T0, managers_pin, office, own_dishes, server
 from ..hub.rig import REPO
 from ..identity import test_faces as faces
+from ..menu import test_history as history
 from ..menu import test_prices_ahead_api as prices_ahead
 from ..menu.test_price_changes import NOON, option, size
 from ..menu.test_price_changes_api import LATER as A_LATER_RAISE
@@ -546,6 +547,33 @@ def the_orders_ahead() -> None:
     # and tonight's phone order, which nobody sent yet and no event goes with
     (lee,) = tonight["orders"]
     assert (lee["order_no"], lee["guests"], lee["handover"], lee["unsent"], tonight["unsent"]) == (3, None, None, 1, 1)
+
+
+def what_was_left_open() -> None:
+    """The same hub nine days later: nobody closed Chen's order, Lee's, Ann's or the table. The lists leave them
+    out and say how many they are, a list of their own says which, and a manager closes them."""
+    h = week()
+    h.now = at(21, day=25)
+    for ask in ("status=open&brief=true", "status=open"):
+        answer = h.c.get(f"/orders?{ask}&recent=true").json()
+        assert (answer["orders"], answer["left_open"]) == ([], 4)
+    ahead = h.c.get("/orders/ahead", params={"recent": True}).json()
+    assert (ahead["days"], ahead["left_open"]) == ([], 4)
+    day = h.c.get("/reports/day", params={"recent": True}, headers=h.manager()).json()
+    today = h.c.get("/reports/today", params={"recent": True}, headers=h.manager()).json()
+    assert (day["earlier"], day["left_open"], today["open"]["count"], today["day"]["left_open"]) == ([], 4, 0, 4)
+    answer = h.c.get("/orders/left-open").json()
+    assert (answer["since"], answer["count"], answer["unpaid"]) == ("2026-11-23", 4, 4)
+    saturday, monday = answer["days"]
+    (chen,), (lee, ann, table) = saturday["orders"], monday["orders"]
+    assert (saturday["day"], chen["customer_name"], chen["due"], chen["unsent"]) == ("2026-11-21", "Chen", "45.01", 0)
+    assert (monday["day"], monday["count"], lee["order_no"], lee["unsent"]) == ("2026-11-16", 3, 3, 1)
+    assert (ann["customer_name"], table["table"], table["order_type"]) == ("Ann", "12", "dine_in")
+    approval = managers_pin(h.c, "left-open")
+    closing = "/orders/left-open/close"
+    assert h.c.post(closing, json={**approval, "day": "2026-11-16"}).json() == {"closed": 3, "left": 0}
+    assert h.c.post(closing, json=approval).json() == {"closed": 1, "left": 0}
+    assert h.c.get("/orders/left-open").json()["days"] == []
 
 
 def the_prep_list() -> None:
@@ -1640,6 +1668,19 @@ def the_menu_editor() -> None:
     assert c.get("/admin/menu/audit", headers=auth).json() == {"changes": []}
 
 
+def the_menus_history() -> None:
+    """The three saves of a menu in words, the last two first and then the one before them. (This hub keeps its
+    menu in no database, so its log is made up, as tests/menu/test_history.py makes it; a real one is read there
+    too.)"""
+    c, auth, kept = history.a_hub(history.three_saves())
+    page = c.get("/admin/menu/history", params={"saves": 2}, headers=auth).json()
+    assert [line["did"] for line in page["saves"][0]["lines"]] == ["removed", "changed"] and page["older"]
+    older = c.get("/admin/menu/history", params={"before": page["saves"][-1]["save"]}, headers=auth).json()
+    assert [save["lines"][0]["did"] for save in older["saves"]] == ["added"] and not older["older"]
+    kept.starts = {page["saves"][0]["save"]: history.NOON}
+    assert c.get("/admin/menu/history", headers=auth).json()["saves"][0]["ahead"] is not None
+
+
 def the_prices_that_changed() -> None:
     """A morning's save took six prices up and one down, a later one raised one more, and one at noon
     touched a dish and an option that are gone from the menu since. The manager reads the three and prints
@@ -2269,6 +2310,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /addresses/whole": an_address_being_typed,
     "GET /admin/menu": the_menu_editor,
     "GET /admin/menu/audit": the_menu_editor,
+    "GET /admin/menu/history": the_menus_history,
     "POST /admin/menu/changes": the_menu_editor,
     "GET /admin/menu/price-changes": the_prices_that_changed,
     "POST /admin/menu/price-changes/print": the_prices_that_changed,
@@ -2359,6 +2401,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/ahead/prep": the_prep_list,
     "POST /orders/ahead/prep/print": the_prep_list,
     "GET /orders/last": the_last_order,
+    "GET /orders/left-open": what_was_left_open,
+    "POST /orders/left-open/close": what_was_left_open,
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/again": the_same_again,
     "POST /orders/{order_id}/bag-labels": the_papers_of_an_order,

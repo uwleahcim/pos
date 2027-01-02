@@ -19,8 +19,12 @@ class PushHub {
   bool configured = true;
   bool down = false;
 
+  /// What it answers instead, whatever is asked.
+  http.Response? says;
+
   Future<http.Response> handle(http.Request request) async {
     if (down) return http.Response('', 503);
+    if (says case final instead?) return instead;
     if (request.url.path == '/push/devices' && request.method == 'PUT') {
       puts.add(jsonDecode(request.body) as Map<String, dynamic>);
       return http.Response(jsonEncode({'ok': true, 'configured': configured}), 200);
@@ -120,6 +124,26 @@ void main() {
     hub.down = false;
     await push.sync();
     expect(push.lastError, isNull);
+  });
+
+  test('says why the hub did not take a token in its words, or in ours where it has none', () async {
+    final (hub, _, push) = await registrar();
+    push.start();
+    push.token('alert', alert);
+    hub.says = http.Response(
+      jsonEncode({
+        'detail': {'error': 'bad_value', 'message': 'kind must be alert or voip'},
+      }),
+      422,
+    );
+    await push.sync();
+    expect(push.line, 'Push not registered with the hub: kind must be alert or voip');
+    hub.says = http.Response('not what this app knows', 200);
+    await push.sync();
+    expect(push.line, "Push not registered with the hub: The hub's answer could not be read");
+    hub.says = null;
+    await push.sync();
+    expect(push.line, 'Woken when locked for desk-phone pick-ups');
   });
 
   test('has nothing to say on Android and Mac, which need no push', () async {

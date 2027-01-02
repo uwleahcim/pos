@@ -104,15 +104,18 @@ mixin _PrintersFallbacks on _PrintersCore, _PrintersNames {
             child: Icon(Icons.drag_handle, color: scheme.onSurfaceVariant),
           ),
         ),
+        // (its name goes on in a second line: cut on a phone, it lost its address, and that it loops)
         Expanded(
-          child: Text(
-            other == null
-                ? '$id (no longer a printer)'
-                : other.stations.isEmpty
-                ? 'New printer'
-                : '${_title(other)} · ${other.address.text}${loops ? ' · loops back here' : ''}',
-            overflow: TextOverflow.ellipsis,
-            style: loops ? TextStyle(color: scheme.error) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              other == null
+                  ? '$id (no longer a printer)'
+                  : other.stations.isEmpty
+                  ? 'New printer'
+                  : '${_title(other)} · ${other.address.text}${loops ? ' · loops back here' : ''}',
+              style: loops ? TextStyle(color: scheme.error) : null,
+            ),
           ),
         ),
         IconButton(

@@ -149,7 +149,7 @@ and the hub's words:
   closes by itself under a finger. Add puts the dish on the check as it did a moment before, and the line above
   says that the check is open again. 86 in that box opens the dish's board. (Until 2026-12-27 both did nothing:
   the dish somebody had just picked the choices of was on no check, and nobody was told.
-  `test/menu_gone_test.dart`.)
+  `test/menu_gone_test.dart`.) So does a round of drinks whose list is up just then (`round-again.md`).
 - **Nothing is kept of it.** It is no refusal, so the cloud gets no mark and the status card no row: the check
   is among the open checks, and its history says when it opened and after what.
 - **A check of an earlier day stays closed**, and the line says that: "Table A4: this check was closed on
@@ -260,8 +260,9 @@ that nothing answered.
   listens at the address), a page that is not the hub's, a door that answers 502, 503 or 504.
 - A screen that no hub has answered yet, or that already says "not answering", says so at every call
   that fails, as before.
-- The lost call itself still fails for the screen that made it, after the same 2 seconds, and that screen
-  shows its saved copy as before. Only the bar and the "offline" mark wait for the second.
+- The lost call itself still fails for the screen that made it, after the same 2 seconds. A read of which the
+  device keeps a copy is asked for once more at once, and the copy is shown only where that one is lost as well
+  (since 2026-12-29, `through-an-outage.md`). Only the bar and the "offline" mark wait for the second.
 
 What it costs: a hub that really went silent is said one call later. With something read every 2 seconds
 that is 4 seconds after it went (before: 2); with something read every 5 seconds, 7. What is rung in
@@ -347,9 +348,11 @@ hub, and the next save is tried as if nothing had happened.
 - What a dish costs: `addAll(..., known:)` takes it by line id, `Outbox.known(orderId)` gives it back for as long
   as the step is one of the order's `localOps`, and `_sent` leaves it out of the call. What is in it is the order
   screen's (`LocalLine` in `lib/local_order.dart`): `_appendAll` hands over what the screen knew of every dish it
-  adds, and `_moveLot` what it knows of the ones that go to another check. A new way to put a dish on a check
-  puts what it knows in the order screen's `_local` first, or passes `known`: without it the total leaves the
-  dish out until a hub answers. Tests: `test/left_in_an_outage_test.dart`.
+  adds, and whatever puts a dish of one check on another what is known of it there (`knownAlong`). A new way to
+  put a dish on a check puts what it knows in the order screen's `_local` first, or passes `known`: without it the
+  sums are dashes until a hub answers (`Check.summed`). Whatever goes by the money on a check takes
+  `check?.withSums` ([through-an-outage.md](through-an-outage.md), "A sum that is not known"). Tests:
+  `test/left_in_an_outage_test.dart`, `test/outbox_test.dart`, `test/sums_not_known_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
 - A hub whose order log takes no write just now answers a step 503 `not_written` within a few thousandths
   of a second (`docs/hub-reliability.md`, "A write that is held up"): `Refusal.notWritten`. The transport

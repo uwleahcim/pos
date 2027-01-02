@@ -1,8 +1,23 @@
 part of '../order_screen.dart';
 
 /// The width of the check's price column: the dish's price, and under it what each choice changes and what
-/// a comp took off, all lined up.
-const _amountWidth = 60.0;
+/// a comp took off, all lined up. A sum over a thousand ("1,200.00") stands in it whole and clear of the name
+/// beside it, in larger type too.
+double _amountWidth(BuildContext context) => MediaQuery.textScalerOf(context).scale(14) / 14 * 64;
+
+/// How tall the box of a line's count is.
+const _countTall = 34.0;
+
+/// How far across the bin of a line takes a finger: what a finger needs.
+const _binAcross = 44.0;
+
+/// The room over and under the count's box on a line: with it a line of one name is as tall as a finger needs,
+/// and less on a Mac, where a pointer points. A line with [words] under its dish keeps a little more there, so
+/// that they stand nearer to their own dish than to the next.
+double _linePad(BuildContext context, {required bool words}) {
+  final tall = kMinInteractiveDimension + Theme.of(context).visualDensity.baseSizeAdjustment.dy;
+  return math.max((tall - _countTall) / 2, words ? 5 : 0);
+}
 
 /// A line's price: what it costs with its choices, or, with a comp or discount on it, that struck through
 /// over what it costs now.
@@ -18,25 +33,138 @@ class _Price extends StatelessWidget {
     final style = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: PosTheme.tabular);
     final total = this.total;
     final off = discount == null ? 0 : cents(discount!);
-    if (total == null || off == 0) {
-      return Text(total ?? '', textAlign: TextAlign.end, maxLines: 1, style: style);
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          total,
-          maxLines: 1,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            decoration: TextDecoration.lineThrough,
-            fontFeatures: PosTheme.tabular,
+    // a sum longer than its column (a tray order of ten thousand) is drawn smaller there, never cut
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.topRight,
+        child: total == null || off == 0
+            ? Text(grouped(total ?? ''), maxLines: 1, style: style)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    grouped(total),
+                    maxLines: 1,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      decoration: TextDecoration.lineThrough,
+                      fontFeatures: PosTheme.tabular,
+                    ),
+                  ),
+                  Text(grouped(money(cents(total) - off)), maxLines: 1, style: style),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// What a line says: [name] with its [price] at the end of its first line, and [below] them a line for each of
+/// its choices, its comps and its state. A name alone stands in the middle of the count's box; with more to say
+/// the words begin where the box begins. So the count, the price and the bin stand by the name's first line,
+/// however many there are (docs/how-much-fits.md, "A dish on the check").
+///
+/// The price is held to comp the dish, and its words are 20 high: a finger anywhere in its column as far down as
+/// the count's box takes it ([_RenderPriceReach]). The rest is held to lift the line ([holdable]).
+class _LineWords extends StatefulWidget {
+  const _LineWords({
+    required this.name,
+    required this.price,
+    required this.below,
+    required this.pad,
+    required this.holdable,
+  });
+
+  final Widget name;
+  final Widget price;
+  final List<Widget> below;
+  final double pad;
+  final Widget Function(Widget child) holdable;
+
+  @override
+  State<_LineWords> createState() => _LineWordsState();
+}
+
+class _LineWordsState extends State<_LineWords> {
+  final _price = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    return _PriceReach(
+      price: _price,
+      tall: _countTall + 2 * widget.pad,
+      child: widget.holdable(
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: widget.pad),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _countTall),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: widget.name),
+                    SizedBox(key: _price, width: _amountWidth(context), child: widget.price),
+                  ],
+                ),
+                ...widget.below,
+              ],
+            ),
           ),
         ),
-        Text(money(cents(total) - off), maxLines: 1, style: style),
-      ],
+      ),
     );
+  }
+}
+
+/// Gives a line's price the room over it and under it for a finger, without a taller line.
+class _PriceReach extends SingleChildRenderObjectWidget {
+  const _PriceReach({required this.price, required this.tall, required super.child});
+
+  /// The price, somewhere in [child].
+  final GlobalKey price;
+
+  /// How far down from the line's top a finger still takes it.
+  final double tall;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPriceReach(price, tall);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPriceReach renderObject) => renderObject
+    ..price = price
+    ..tall = tall;
+}
+
+class _RenderPriceReach extends RenderProxyBox {
+  _RenderPriceReach(this.price, this.tall);
+
+  GlobalKey price;
+  double tall;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final found = price.currentContext?.findRenderObject();
+    if (found is RenderBox && found.hasSize) {
+      final at = MatrixUtils.transformRect(found.getTransformTo(this), Offset.zero & found.size);
+      if (Rect.fromLTRB(at.left, 0, at.right, math.max(at.bottom, tall)).contains(position)) {
+        // as a button hands the taps on its margin to its middle
+        final middle = found.size.center(Offset.zero);
+        final took = result.addWithRawTransform(
+          transform: MatrixUtils.forceToPoint(middle),
+          position: middle,
+          hitTest: (result, _) => found.hitTest(result, position: middle),
+        );
+        if (took) return true;
+      }
+    }
+    return super.hitTest(result, position: position);
   }
 }
 
@@ -79,7 +207,7 @@ class _SubLine extends StatelessWidget {
         ),
         if (amount != null && amount.isNotEmpty)
           SizedBox(
-            width: _amountWidth,
+            width: _amountWidth(context),
             child: Text(
               amount,
               textAlign: TextAlign.end,
@@ -114,7 +242,7 @@ class _Hold extends StatelessWidget {
 
 /// A course on the check: its name and state, or the name alone, dimmed, while nothing is under it (a
 /// line can be dragged there). Once the kitchen has dishes of it, it says when the first of them went,
-/// before the state: "sent 18:42", and on an open check ([minute], the time it is now) how long ago.
+/// before the state: "sent 6:42 PM", and on an open check ([minute], the time it is now) how long ago.
 ///
 /// A heading the next dish can go under is tapped to pick it ([onPick]): a course of a table's check, a bag
 /// of a to-go order (docs/bags.md). It does what the course's or the bag's chip over the menu does, and the
@@ -315,11 +443,19 @@ class _CourseHeader extends StatelessWidget {
 
 /// What goes in the bag of a to-go order besides the food, over the totals: the answer to the question
 /// asked before sending. A tap asks it again.
-class _BagRow extends StatelessWidget {
+class _BagRow extends _FootRow {
   const _BagRow({super.key, required this.items, this.onTap});
 
   final List<BagItem> items;
   final VoidCallback? onTap;
+
+  String get _words => 'In the bag: ${bagWords(items)}';
+
+  @override
+  double tall(BuildContext context, double wide) {
+    final room = wide - (16 + 6) - (onTap == null ? 0 : 6 + 14);
+    return 2 + 6 + tallestOf(context, [_words], Theme.of(context).textTheme.bodyMedium, room, lines: 2);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -338,7 +474,7 @@ class _BagRow extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                'In the bag: ${bagWords(items)}',
+                _words,
                 style: theme.textTheme.bodyMedium?.copyWith(color: grey),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

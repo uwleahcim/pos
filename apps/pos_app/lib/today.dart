@@ -4,9 +4,11 @@
 /// with.
 library;
 
+import 'clock.dart';
 import 'day_report.dart';
-import 'dishes_report.dart' show percentBeside, together;
+import 'dishes_report.dart' show percentBeside;
 import 'sales_report.dart';
+import 'words.dart' show together;
 
 /// One hour of the night on both days: what the dishes rung in it sell for.
 typedef HourBeside = ({int? hour, String now, String before});
@@ -33,7 +35,7 @@ class TodayReport {
   factory TodayReport.fromJson(Map<String, dynamic> json) {
     final pace = _map(json['pace']), open = _map(json['open']);
     return TodayReport(
-      day: DayReport.fromJson(_map(json['day'])),
+      day: DayReport.fromJson(_map(json['day'] as Map)),
       before: SalesSpan.fromJson(_map(json['before'])),
       nowMs: _i(json['now_ms']),
       paceNow: _s(pace['now'], '0.00'),
@@ -255,8 +257,5 @@ Change paceWords(String now, String before, DateTime beforeDay) {
 String sinceWords(int nowMs, int sinceMs) {
   final minutes = ((nowMs - sinceMs) / 60000).floor().clamp(0, 1 << 31);
   if (minutes >= 48 * 60) return '${minutes ~/ (24 * 60)} days';
-  return minutesWords(minutes);
+  return lengthWords(minutes);
 }
-
-/// Time worked as a person says it: "31 h 30 min", "45 min".
-String workedWords(int ms) => minutesWords((ms / 60000).round());

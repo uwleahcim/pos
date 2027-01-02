@@ -7,11 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../call_screen.dart';
 import '../camera.dart';
+import '../clock.dart';
 import '../enrolled_screens.dart';
 import '../faces.dart';
 import '../frames.dart';
 import '../hub_finder.dart';
-import '../hub_keys.dart' show keyDay;
 import '../kitchen_bell.dart';
 import '../local_network.dart';
 import '../mishaps.dart';
@@ -22,18 +22,24 @@ import '../push.dart';
 import '../screen_light.dart';
 import '../setting_search.dart';
 import '../settings.dart';
+import '../words.dart' show inParts, sentence;
 import 'expressive.dart';
 import 'hubs_found.dart';
 import 'kitchen_stations.dart';
+import 'kept_behind.dart';
 import 'location_search.dart';
 import 'mishaps_card.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
+import 'not_read.dart';
+import 'one_line.dart';
+import 'row_with_button.dart';
 import 'save_bar.dart';
 import 'say.dart';
 import 'settings_pane.dart';
 import 'setup_defaults.dart';
 import 'smoothness_card.dart';
 import 'spotlight.dart';
+import 'unbroken_text.dart';
 import 'under_a_box.dart';
 
 part 'settings/state.dart';
@@ -46,6 +52,7 @@ part 'settings/faces.dart';
 part 'settings/calls.dart';
 part 'settings/printing.dart';
 part 'settings/light.dart';
+part 'settings/opening.dart';
 part 'settings/view.dart';
 
 /// Device name, backend addresses and the phone. Shown on first start, and from the orders screen afterwards.
@@ -143,6 +150,7 @@ class _SettingsScreenState extends _SettingsCore
         _SettingsCalls,
         _SettingsPrinting,
         _SettingsLight,
+        _SettingsOpening,
         _SettingsView {
   @override
   void initState() {
@@ -156,18 +164,14 @@ class _SettingsScreenState extends _SettingsCore
     _hubs?.addListener(_hubsHeard);
     _hubsHeard();
     widget.camera?.addListener(_changed);
-    unawaited(_askFaces());
-    unawaited(_askStations());
-    unawaited(_askScreens());
-    unawaited(_askStanding());
-    unawaited(_askBillSettings());
-    unawaited(_checkReadiness());
     _watchRoom();
+    unawaited(_askAll());
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_searchKey);
+    _holding?.cancel();
     _stopWatchingRoom();
     widget.camera?.removeListener(_changed);
     _hubs?.removeListener(_hubsHeard);

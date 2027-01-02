@@ -12,30 +12,22 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
   /// came later than that would come under a finger that has gone on.
   static const _nextWaits = Duration(seconds: 1);
 
-  bool _closing = false; // the question stands, or is on its way: a second tap asks nothing more
-
   /// Close, or Pay on one of a split table's checks ([only]).
-  Future<void> _close(Order order, Check? check, {int? only}) async {
-    if (_closing) return;
-    _closing = true;
-    try {
-      await _closeAsPaid(order, check, only: only);
-    } finally {
-      _closing = false;
-    }
-  }
-
-  Future<void> _closeAsPaid(Order order, Check? check, {int? only}) async {
+  Future<void> _close(Order order, Check? check, {int? only}) => _oneTap('close', () async {
     final due = check?.due;
     // a to-go order that was handed over was asked for its money then (setToGoStage): it may be paid later
     final handedOver = order.isTakeout && order.fields['stage'] == 'picked_up';
     if (handedOver) return _append(closeOp());
-    // (a check this screen has no figures of is left to the hub, which keeps it open if money is owed)
+    // A check this screen has no figures of is left to the hub, which keeps it open if money is owed. While none
+    // answers it stays open: it stood here as closed until the hub was back, and nobody was asked for the money.
+    if (due == null && !widget.api.connection.value.isOnline) {
+      return _say('${_noSums('this check')} It stays open: close it once a hub answers.');
+    }
     if (due == null || cents(due) <= 0) return _append(closeOp(nothingDue: true));
     var reasons = const <VoidReason>[]; // none while nobody can check a PIN: a payment needs no hub
     if (widget.api.connection.value.isOnline) {
       try {
-        final unpaid = (await widget.api.voidRules())?.unpaidReasons;
+        final unpaid = (await widget.api.voidRules(soon: true))?.unpaidReasons;
         if (unpaid == null) return await _append(closeOp()); // a hub from before this closes it as it is
         reasons = unpaid;
       } on ApiException {
@@ -67,13 +59,13 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
       if (mounted) await showChange(context, outbox: widget.outbox, paid: paid);
       // Close at a split table goes on to the next check that owes; the one just paid in part stays the one
       if (whole || only != null || choice.check == null || !await _goesOn(paid)) return;
-      final now = _view();
-      if (now == null || !now.order.isOpen) return;
-      (owed, checks, next) = (now.check?.due ?? '0.00', checksOwing(now.check, now.order), choice.check);
+      final now = _view(), sums = now?.sums; // (none where nobody here can say what is left: Close asks again)
+      if (now == null || sums == null || !now.order.isOpen) return;
+      (owed, checks, next) = (sums.due, checksOwing(sums, now.order), choice.check);
       if (cents(owed) <= 0) return _append(closeOp(nothingDue: true)); // the others were paid at another screen
       if (checks.isEmpty) return; // a dish changed checks meanwhile: the hub is reckoning them
     }
-  }
+  });
 
   /// Whether the next check is asked about, now that [paid] was rung in for one: once the hub has written it
   /// down and the table is read as it stands after it, or at once while none answers. Not where somebody else
@@ -94,7 +86,7 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
   /// Nobody paid what is [owed]: the reason that was picked, and a manager's PIN for it.
   Future<void> _closeUnpaid(VoidReason? reason, String owed) async {
     if (reason == null) return;
-    final approval = await _approve('Closing with \$$owed owed (${reason.name})', purpose: 'void');
+    final approval = await _approve('Closing with ${dollars(owed)} owed (${reason.name})', purpose: 'void');
     if (approval == null) return;
     await _append(closeOp(reason: reason.id, by: _staffName, byId: _staffId, approval: approval));
   }
@@ -120,7 +112,7 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
   Future<void> _payCheck(int number) async {
     final view = _view();
     if (view == null || !view.order.isOpen) return;
-    final check = view.check;
+    final check = view.sums;
     if (check == null) return;
     return view.order.isTakeout ? _pay(view.order, check, only: number) : _close(view.order, check, only: number);
   }

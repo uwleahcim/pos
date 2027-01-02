@@ -30,15 +30,13 @@ mixin _DeliveryApi on PosTransport {
 
   /// A manager (token from [adminSession]) sets what a delivery costs for every terminal. The answer is the
   /// list as the hub keeps it: in order of how far the bands reach.
-  Future<DeliveryFees> saveDeliveryFees(String token, DeliveryFees fees) async => DeliveryFees.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/delivery_fee'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(fees.toJson()),
-      ),
+  Future<DeliveryFees> saveDeliveryFees(String token, DeliveryFees fees) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/delivery_fee'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(fees.toJson()),
     ),
-  );
+  ).read(DeliveryFees.fromJson);
 
   /// How far a delivery's address is from the restaurant, and the band of the fee it falls in (docs/
   /// delivery.md, "Looking the distance up"): the hub asks its map service, which is sent the two addresses
@@ -54,17 +52,12 @@ mixin _DeliveryApi on PosTransport {
   /// ([FeeLookup.driveNow]).
   Future<FeeLookup> deliveryDistance(String address, {String phone = '', bool fresh = false, bool now = false}) async {
     final digits = phoneDigits(phone);
-    final answer = await _post('/delivery/distance', {
+    return _post('/delivery/distance', {
       'address': address,
       if (digits.isNotEmpty) 'phone': digits,
       if (fresh) 'fresh': true,
       if (now) 'now': true,
-    }, timeout: const Duration(seconds: 9));
-    try {
-      return FeeLookup.fromJson(answer);
-    } on FormatException catch (err) {
-      throw ApiException(err.message);
-    }
+    }, timeout: const Duration(seconds: 9)).read(FeeLookup.fromJson);
   }
 
   /// Live traffic for deliveries as the location has it (docs/delivery.md, "Live traffic"): whether a
@@ -72,7 +65,7 @@ mixin _DeliveryApi on PosTransport {
   /// drive, and what the hub has for it. Null from a hub older than live traffic.
   Future<LiveDrive?> liveDrive() async {
     try {
-      return LiveDrive.fromJson(await _get('/settings/live_drive'));
+      return await _get('/settings/live_drive').read(LiveDrive.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -81,22 +74,20 @@ mixin _DeliveryApi on PosTransport {
 
   /// A manager (token from [adminSession]) turns live traffic on or off and says how long the kitchen
   /// needs before the drive. Orders already taken keep the time they were promised.
-  Future<LiveDrive> saveLiveDrive(String token, LiveDrive setting) async => LiveDrive.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/live_drive'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(setting.toJson()),
-      ),
+  Future<LiveDrive> saveLiveDrive(String token, LiveDrive setting) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/live_drive'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(setting.toJson()),
     ),
-  );
+  ).read(LiveDrive.fromJson);
 
   /// Which map services are asked how far a delivery goes and how long the drive is right now, in the order
   /// they are asked, and how each stands today (docs/delivery.md, "Which service is asked first"). Null from
   /// a hub older than the order, which asks Geocodio and then Google as it always did.
   Future<DriveLookups?> driveLookups() async {
     try {
-      return DriveLookups.fromJson(await _get('/settings/drive_lookups'));
+      return await _get('/settings/drive_lookups').read(DriveLookups.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -106,16 +97,13 @@ mixin _DeliveryApi on PosTransport {
   /// A manager (token from [adminSession]) puts the map services in the order they are asked and turns each
   /// on or off: for how far a delivery goes ([distance]), for the drive right now ([traffic]), or both. The
   /// one that is left out stays as it is.
-  Future<DriveLookups> saveDriveLookups(String token, {DriveOrder? distance, DriveOrder? traffic}) async =>
-      DriveLookups.fromJson(
-        await _withFailover(
-          (base) => _client.put(
-            Uri.parse('$base/settings/drive_lookups'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode({'distance': ?distance?.toJson(), 'traffic': ?traffic?.toJson()}),
-          ),
-        ),
-      );
+  Future<DriveLookups> saveDriveLookups(String token, {DriveOrder? distance, DriveOrder? traffic}) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/drive_lookups'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'distance': ?distance?.toJson(), 'traffic': ?traffic?.toJson()}),
+    ),
+  ).read(DriveLookups.fromJson);
 
   /// Until when the list of addresses is not asked for: a hub older than the list said it has none.
   DateTime? _noAddressListUntil;
@@ -158,7 +146,7 @@ mixin _DeliveryApi on PosTransport {
   /// location has it, and how each stands. Null from a hub older than the list.
   Future<AddressListSetting?> addressList() async {
     try {
-      return AddressListSetting.fromJson(await _get('/settings/address_list'));
+      return await _get('/settings/address_list').read(AddressListSetting.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -166,36 +154,31 @@ mixin _DeliveryApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) turns map services on or off for the list of addresses.
-  Future<AddressListSetting> saveAddressList(String token, AddressListSetting setting) async =>
-      AddressListSetting.fromJson(
-        await _withFailover(
-          (base) => _client.put(
-            Uri.parse('$base/settings/address_list'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode(setting.toJson()),
-          ),
-        ),
-      );
+  Future<AddressListSetting> saveAddressList(String token, AddressListSetting setting) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/address_list'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(setting.toJson()),
+    ),
+  ).read(AddressListSetting.fromJson);
 
   /// Has the hub ask one map service once (`google`, `mapbox`, `azure`), about the restaurant's own address,
   /// and says how it went: how a manager finds out whether the hub's key for it lists addresses. Throws
   /// [ApiException] 409 on a hub with no key for it. A hub from before there were several asks Google.
-  Future<AddressListTry> tryAddressList(String token, {String service = 'google'}) async => AddressListTry.fromJson(
-    await _post('/settings/address_list/try', <String, dynamic>{'service': service}, headers: _bearer(token)),
-  );
+  Future<AddressListTry> tryAddressList(String token, {String service = 'google'}) => _post(
+    '/settings/address_list/try',
+    <String, dynamic>{'service': service},
+    headers: _bearer(token),
+  ).read(AddressListTry.fromJson);
 
   /// Asks the one map service [via] (`geocodio`, `google`) how far [address] is from the restaurant, to try
   /// its key out: nothing remembered answers, and nothing is kept. Throws [ApiException] like
   /// [deliveryDistance].
-  Future<Measured> tryMaps(String address, String via) async {
-    final answer = await _post('/delivery/distance', {
-      'address': address,
-      'via': via,
-    }, timeout: const Duration(seconds: 12));
-    final measured = Measured.of(answer);
-    if (measured == null) throw ApiException('no distance in the answer');
-    return measured;
-  }
+  Future<Measured> tryMaps(String address, String via) => _post(
+    '/delivery/distance',
+    {'address': address, 'via': via},
+    timeout: const Duration(seconds: 12),
+  ).read((json) => Measured.of(json) ?? (throw const FormatException('no distance in the answer')));
 
   // Shipday (docs/shipday.md). -------------------------------------------------------------------------------
 
@@ -218,66 +201,58 @@ mixin _DeliveryApi on PosTransport {
   /// Asks Shipday now, out of the hub's own turn: the screen's button. Answers what came of it and the
   /// picture after it. The hub waits for Shipday, so this waits longer than most calls. 409 from a hub
   /// with no key for Shipday.
-  Future<ShipdayAsked> shipdayAsk() async => ShipdayAsked.fromJson(
-    await _post('/shipday/ask', const <String, dynamic>{}, timeout: const Duration(seconds: 30)),
-  );
+  Future<ShipdayAsked> shipdayAsk() => _post(
+    '/shipday/ask',
+    const <String, dynamic>{},
+    timeout: const Duration(seconds: 30),
+  ).read(ShipdayAsked.fromJson);
 
   /// Gives a delivery nobody has to a driver, by Shipday's own ids of both ([staffId] asks). Shipday tells
   /// the driver. The hub reads Shipday's list first and sends nothing where the delivery no longer stands
   /// as the screen showed it, then reads it again: this waits for all three. 409 from a hub with no key,
   /// 404 or 405 from one that only reads Shipday.
-  Future<ShipdayChanged> shipdayGive(int orderId, int driverId, {required String staffId}) async =>
-      ShipdayChanged.fromJson(
-        await _post('/shipday/orders/$orderId/driver', {
-          'staff_id': staffId,
-          'driver_id': driverId,
-        }, timeout: const Duration(seconds: 60)),
-      );
+  Future<ShipdayChanged> shipdayGive(int orderId, int driverId, {required String staffId}) => _post(
+    '/shipday/orders/$orderId/driver',
+    {'staff_id': staffId, 'driver_id': driverId},
+    timeout: const Duration(seconds: 60),
+  ).read(ShipdayChanged.fromJson);
 
   /// Takes a delivery back from the driver this screen shows it with ([driverId]), so that nobody has it.
   /// Like [shipdayGive] otherwise.
-  Future<ShipdayChanged> shipdayTakeBack(int orderId, int driverId, {required String staffId}) async =>
-      ShipdayChanged.fromJson(
-        await _post('/shipday/orders/$orderId/driver/back', {
-          'staff_id': staffId,
-          'driver_id': driverId,
-        }, timeout: const Duration(seconds: 60)),
-      );
+  Future<ShipdayChanged> shipdayTakeBack(int orderId, int driverId, {required String staffId}) => _post(
+    '/shipday/orders/$orderId/driver/back',
+    {'staff_id': staffId, 'driver_id': driverId},
+    timeout: const Duration(seconds: 60),
+  ).read(ShipdayChanged.fromJson);
 
   /// Marks a delivery as it goes: [status] is one of Shipday's own words, among the steps the hub lists for
   /// it, and [was] where this screen showed it standing. Like [shipdayGive] otherwise.
-  Future<ShipdayChanged> shipdayMark(
-    int orderId,
-    String status, {
-    required String was,
-    required String staffId,
-  }) async => ShipdayChanged.fromJson(
-    await _post('/shipday/orders/$orderId/status', {
-      'staff_id': staffId,
-      'status': status,
-      'was': was,
-    }, timeout: const Duration(seconds: 60)),
-  );
+  Future<ShipdayChanged> shipdayMark(int orderId, String status, {required String was, required String staffId}) =>
+      _post('/shipday/orders/$orderId/status', {
+        'staff_id': staffId,
+        'status': status,
+        'was': was,
+      }, timeout: const Duration(seconds: 60)).read(ShipdayChanged.fromJson);
 
   /// Tells Shipday that a delivery is ready for pickup: the food is made and waits for its driver. Shipday's
   /// list never shows it, so the answer's `done` is Shipday's own word and its `shown` is always false.
   /// Like [shipdayGive] otherwise.
-  Future<ShipdayChanged> shipdayReady(int orderId, {required String staffId}) async => ShipdayChanged.fromJson(
-    await _post('/shipday/orders/$orderId/ready', {'staff_id': staffId}, timeout: const Duration(seconds: 60)),
-  );
+  Future<ShipdayChanged> shipdayReady(int orderId, {required String staffId}) => _post(
+    '/shipday/orders/$orderId/ready',
+    {'staff_id': staffId},
+    timeout: const Duration(seconds: 60),
+  ).read(ShipdayChanged.fromJson);
 
   /// Makes a delivery in Shipday of a check taken at the POS ([staffId] asks): a real one, which Shipday's
   /// drivers can be given. The hub reads Shipday's list first and sends nothing where Shipday has the check
   /// already, or where the check is not one to send. Answers what came of it and the picture after it. 409
   /// from a hub with no key for Shipday, 404 or 405 from one older than sending.
-  Future<ShipdaySent> shipdaySend(String orderId, {required String staffId}) async => ShipdaySent.fromJson(
-    await _post(
-      '/shipday/send',
-      {'staff_id': staffId, 'order_id': orderId},
-      timeout: const Duration(seconds: 60),
-      once: true,
-    ),
-  );
+  Future<ShipdaySent> shipdaySend(String orderId, {required String staffId}) => _post(
+    '/shipday/send',
+    {'staff_id': staffId, 'order_id': orderId},
+    timeout: const Duration(seconds: 60),
+    once: true,
+  ).read(ShipdaySent.fromJson);
 
   /// Whether what Shipday says of a delivery moves its check on the POS (`GET /settings/shipday`,
   /// docs/shipday.md, "Shipday moves the check"), for the screen that sets it: null from a hub older than
@@ -305,29 +280,24 @@ mixin _DeliveryApi on PosTransport {
     bool? tellsReady,
     String? pickupName,
     String? pickupAddress,
-  }) async {
-    final kept = await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/shipday'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({
-          'moves_checks': ?movesChecks,
-          'tells_ready': ?tellsReady,
-          'pickup_name': ?pickupName,
-          'pickup_address': ?pickupAddress,
-        }),
-      ),
-    );
-    return ShipdaySetting.fromJson(kept);
-  }
+  }) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/shipday'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({
+        'moves_checks': ?movesChecks,
+        'tells_ready': ?tellsReady,
+        'pickup_name': ?pickupName,
+        'pickup_address': ?pickupAddress,
+      }),
+    ),
+  ).read(ShipdaySetting.fromJson);
 
   /// A manager's try of the hub's key for Shipday: Shipday is asked once, for its deliveries and its
   /// drivers, and nothing is changed there. Answers how the keys stand, with what the try came to in
   /// [HubKeys.shipdayTried]. 409 on a hub without the key, 404 from one older than reading Shipday.
-  Future<HubKeys> tryShipday(String token) async => HubKeys.fromJson(
-    await _withFailover(
-      (base) => _client.post(Uri.parse('$base/hub/shipday/try'), headers: _bearer(token)),
-      timeout: const Duration(seconds: 45),
-    ),
-  );
+  Future<HubKeys> tryShipday(String token) => _withFailover(
+    (base) => _client.post(Uri.parse('$base/hub/shipday/try'), headers: _bearer(token)),
+    timeout: const Duration(seconds: 45),
+  ).read(HubKeys.fromJson);
 }

@@ -247,6 +247,9 @@ class PhoneCamera extends EventCamera {
   /// How long after a start that failed (no permission yet, the camera in use) before another is tried.
   final Duration retryAfter;
 
+  /// What [error] is on a device that has no camera at all.
+  static const none = 'no camera';
+
   static cam.CameraController _plugin(cam.CameraDescription camera) => cam.CameraController(
     camera,
     cam.ResolutionPreset.medium,
@@ -301,7 +304,7 @@ class PhoneCamera extends EventCamera {
     try {
       final cameras = await _cameras();
       if (cameras.isEmpty) {
-        _error = 'no camera';
+        _error = none;
         if (!_disposed) notifyListeners();
         return;
       }

@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/clock.dart' show hoursTo24;
 import 'package:pos_app/menu_admin.dart';
 import 'package:pos_app/menu_hours.dart';
 
@@ -87,6 +88,20 @@ void Function(Map<String, dynamic>) threeMenus({
   ];
 };
 
+/// The menu the page is drawn with: Lunch in the week, an hour later on a Saturday and two on a Sunday.
+Map<String, dynamic> lunchByTheDay() {
+  final json = costsCatalog();
+  final hours = {
+    'weekly': [
+      opening([1, 2, 3, 4, 5], '11:00', '15:00'),
+      opening([6], '12:00', '16:00'),
+      opening([7], '13:00', '17:00'),
+    ],
+  };
+  threeMenus(hours: hours)((json['catalog'] as Map).cast<String, dynamic>());
+  return json;
+}
+
 MenuCatalog menuOf({Map<String, dynamic>? hours, bool drinksOff = false, List<String>? offered}) {
   final json = costsCatalog();
   threeMenus(hours: hours, drinksOff: drinksOff, offered: offered)((json['catalog'] as Map).cast<String, dynamic>());
@@ -154,7 +169,7 @@ Future<List<Map<String, dynamic>>> save(WidgetTester tester, CostsHub hub, int c
 }
 
 String words(WidgetTester tester, String name) =>
-    tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data!;
 
 Color? inkOf(WidgetTester tester, String name) => tester
     .renderObject<RenderParagraph>(find.descendant(of: key(name), matching: find.byType(RichText)))
@@ -188,9 +203,21 @@ void main() {
     test('a time in a sentence', () {
       expect(
         [
-          for (final at in [0, 30, 540, 720, 750, 870, 1439, midnight]) timeWords(at),
+          for (final at in [0, 30, 540, 720, 750, 870, 1439, midnight]) menuHour(at),
         ],
         ['midnight', '12:30 AM', '9 AM', '12 PM', '12:30 PM', '2:30 PM', '11:59 PM', 'midnight'],
+      );
+    });
+
+    // (docs/one-look.md, "One clock, one way to write a day")
+    test('a device that writes its hours to 24 writes these so too', () {
+      final was = hoursTo24;
+      hoursTo24 = () => true;
+      addTearDown(() => hoursTo24 = was);
+      expect(menusLine(menuOf()), 'Lunch: Mon to Sat, 11:00 to 15:00. Food and Drinks: always.');
+      expect(
+        openingSays(opening([5], '22:00', '02:30')),
+        'Ends before it starts, so open twice: midnight to 02:30 and 22:00 to midnight.',
       );
     });
 
@@ -303,12 +330,13 @@ void main() {
       expect(dates({}), isNull);
       expect(dates(lunchHours()), isNull);
       expect(dates({'from': '', 'to': null}), isNull);
-      expect(dates({'from': '2026-11-21'}), "Only from 2026-11-21: that is set on the hub.");
-      expect(dates({'to': '2026-12-31'}), "Only until 2026-12-31: that is set on the hub.");
+      expect(dates({'from': '2026-11-21'}), 'Only from Nov 21, 2026: that is set on the hub.');
+      expect(dates({'to': '2026-12-31'}), 'Only until Dec 31, 2026: that is set on the hub.');
       expect(
-        dates({'from': '2026-11-21', 'to': '2026-12-31'}),
-        "Only from 2026-11-21 until 2026-12-31: that is set on the hub.",
+        dates({'from': '2026-11-21', 'to': '2027-01-05'}),
+        'Only from Nov 21, 2026 until Jan 5, 2027: that is set on the hub.',
       );
+      expect(dates({'to': 'the new year'}), 'Only until the new year: that is set on the hub.');
     });
   });
 
@@ -595,12 +623,13 @@ void main() {
     testWidgets('a menu that is off is not listed, and the first and last day of one are said', (tester) async {
       await pumpMenus(tester, hubOf(drinksOff: true, hours: {'to': '2026-12-31', ...lunchHours()}));
       expect(key('part:menu:drinks'), findsNothing);
-      expect(said(tester, 'menu-dates:lunch'), "Only until 2026-12-31: that is set on the hub.");
+      expect(said(tester, 'menu-dates:lunch'), 'Only until Dec 31, 2026: that is set on the hub.');
       expect(key('menu-dates:dinner'), findsNothing);
     });
 
     testWidgets('its row is lit while it is open and marked while it is changed', (tester) async {
-      await pumpMenus(tester, hubOf());
+      final hub = hubOf();
+      await pumpMenus(tester, hub);
       final scheme = Theme.of(tester.element(key('menus-tile'))).colorScheme;
       Card card() => tester.widget<Card>(find.descendant(of: key('menus-tile'), matching: find.byType(Card)));
       expect(card().color, scheme.secondaryContainer);
@@ -608,7 +637,16 @@ void main() {
       expect(mark, findsNothing);
       await tapOn(tester, 'menu-day:lunch:0:7');
       expect(mark, findsOneWidget);
-      expect(find.text('Save 1'), findsOneWidget);
+      // saved, it says the same and the mark is gone
+      final line = said(tester, 'menus-tile-line');
+      final saved = {
+        'weekly': [
+          opening([1, 2, 3, 4, 5, 6, 7], '11:00', '15:00'),
+        ],
+      };
+      hub.also = threeMenus(hours: saved);
+      expect((await save(tester, hub, 1)).single['data']['schedule'], saved);
+      expect((said(tester, 'menus-tile-line'), mark.evaluate().length), (line, 0));
     });
 
     testWidgets('a screen reader hears which day is picked', (tester) async {
@@ -639,6 +677,16 @@ void main() {
         said(tester, 'own-price-note'),
         "Leave a price here empty for the usual one. What you type rings only from that menu's tab.",
       );
+    });
+
+    testWidgets('says the usual price and the name of the size as they are typed over it', (tester) async {
+      await pumpDish(tester, hubOf(), 'GTC');
+      await tester.enterText(key('GTC:quart/price'), '26.5');
+      await tester.pumpAndSettle();
+      expect(box(tester, quart).decoration!.hintText, '26.50 as usual');
+      await tester.enterText(key('GTC:quart/name'), 'Large');
+      await tester.pumpAndSettle();
+      expect(box(tester, quart).decoration!.labelText, 'Large on Lunch');
     });
 
     testWidgets('a price is typed, sent with Save, and the size keeps its own', (tester) async {

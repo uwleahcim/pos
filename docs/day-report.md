@@ -33,7 +33,8 @@ there is any. Under them the parts are cards, in two columns on a tablet.
   puts its check here, in the report of its own day (`voids.md`, "A check of an earlier day stays closed");
 - checks more was paid on than they come to, each with how much over: a dish came off after the guest had
   paid, or two people took the money while no hub answered (`voids.md`, "A check paid over");
-- for the running day, checks from earlier days that are still open;
+- for the running day, checks of the two days before it that are still open, and under them how many are
+  older than that: a tap there lists them by day, and a manager closes them in one go (`left-open.md`);
 - where the time clock is used, who is still on the clock, and shifts nobody clocked out of.
 
 When there is nothing, it says so with a green tick. A tap on a check opens its whole history, step by
@@ -77,7 +78,8 @@ Then the dishes sold, split four ways. Each list adds up to the "Dishes sold" fi
   the checks and guests. A delivery is a to-go order that is brought (`delivery.md`); until 2026-11-30 it
   was listed with the pickups;
 - **Rung in by**: who rang the dishes in;
-- **By hour**, by the hour each dish was rung in.
+- **By hour**, by the hour of the clock each dish was rung in, in the order a night runs. An order rung at seven
+  last Tuesday for tonight is in tonight's 7 PM, with what was rung at seven tonight.
 
 **Came off the checks**: each comp and discount by its reason, the dishes voided after the kitchen had them,
 the dishes taken off before sending, and checks voided whole. "Each one, with who and why" opens the Voids
@@ -182,7 +184,9 @@ paid on than they come to add a line of their own under STILL OPEN, "1 check pai
   `{day, printer}`, both with a manager's token; no `day` is the running one (`localtime.service_day_of`).
   The orders read are those opened before the day ended and changed since it began, those promised for the
   day (the orders index keeps each order's `promised_ms` for this: `index(promised=(since, until))`), and
-  every open order.
+  every open order. With `recent=true`, as the app asks, the running day's `earlier` holds the open checks of
+  the last three days, the older ones are not read, and `left_open` says how many those are (`left-open.md`);
+  `unsent` counts the dishes of the checks that are named. The paper says one line for all of them, as before.
   `clock` is the time clock's part, null where the location does not use it.
 - The answer is written down as types (`backend/src/pos/api/answers/day.py`: `DayReport`), and every test
   that reads it holds it to them (`answers.md`). A key added to the report, a row or a check is named

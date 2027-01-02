@@ -106,11 +106,8 @@ mixin _OrderRounds on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
   Future<void> _sameRound() async {
     final asked = _order;
     if (asked == null) return;
-    final again = await showModalBottomSheet<RoundAgain>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true, // as tall as its rounds, with its buttons in sight
-      useSafeArea: true,
+    final again = await showSheet<RoundAgain>(
+      context,
       builder: (_) => RoundSheet(
         rounds: _roundsOn(asked),
         soldOut: soldOutOf(_menusNow),
@@ -124,8 +121,10 @@ mixin _OrderRounds on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
         nowMs: (widget.now ?? widget.api.nowMs)(),
       ),
     );
-    final order = _order; // as it stands now: another screen may have closed it meanwhile
-    if (again == null || !mounted || order == null || !order.isOpen) return;
+    // As the check stands now. Closed at another screen while the list was up it takes the round all the same, like any
+    // dish that lands on it, and the hub opens it again (docs/outbox.md, "A check that opened again").
+    final order = _order;
+    if (again == null || !mounted || order == null) return;
     if (again.fire) _sentHere = true;
     await _appendAll([
       for (final (drink, qty) in again.drinks)

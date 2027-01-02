@@ -216,7 +216,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// Every text inside the row with that key, in order (a line in two colours as the one line it reads as).
 List<String> row(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     text.data ?? text.textSpan?.toPlainText() ?? '',
 ];
@@ -266,6 +266,7 @@ void main() {
     test('an answer with nothing in it lists nothing', () {
       final report = DishesReport.fromJson({
         'span': {'first': '2026-11-16', 'last': '2026-11-16'},
+        'dishes': <Object>[],
       });
       expect(report.dishes, isEmpty);
       expect(report.categories, isEmpty);
@@ -703,7 +704,7 @@ void main() {
       await pumpDishes(tester);
       Color? moved(String key) {
         final line = tester
-            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)))
+            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()))
             .firstWhere((text) => text.textSpan != null);
         return ((line.textSpan! as TextSpan).children!.last as TextSpan).style!.color;
       }
@@ -843,14 +844,17 @@ void main() {
           ..refuseDishes = 422
           ..salesRefusal = 'At most 92 days at a time.',
       );
-      expect(find.text('At most 92 days at a time.'), findsOneWidget);
+      expect(
+        find.text('The list of dishes sold could not be read. The hub said: At most 92 days at a time.'),
+        findsOneWidget,
+      );
       refused.t.hub.refuseDishes = null;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('dishes-error')), findsNothing);
       expect(row(tester, 'dishes-total')[1], '1,204');
       final down = await pumpDishes(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text('The list of dishes sold could not be read. The hub is not answering.'), findsOneWidget);
       down.t.hub.down = false;
     });
 

@@ -7,32 +7,37 @@ mixin _OrderQuote on _OrderCore {
   bool _feesAsked = false;
   int? _extraSaid; // the big-order minutes this screen last told the operator of; null until it knows them
 
-  /// What a delivery costs here, once, for a to-go order: the buttons of "Pickup or delivery". Nothing
-  /// answers and nothing was saved: no fee is asked.
-  Future<void> _readFees(Order order) async {
-    if (_feesAsked || !order.isTakeout) return;
+  /// What a delivery costs here, for a to-go order: the buttons of "Pickup or delivery". Nothing answers and
+  /// nothing was saved: no fee is asked. False where the answer was lost.
+  Future<bool> _readFees(Order order) async {
+    if (_feesAsked || !order.isTakeout) return true;
     _feesAsked = true;
     try {
       final fees = await widget.api.deliveryFees();
-      if (mounted && fees != null) setState(() => _fees = fees);
-    } on ApiException {
+      if (mounted && fees != null && !identical(fees, _fees)) setState(() => _fees = fees);
+      return _fromHub('delivery_fee');
+    } on ApiException catch (err) {
       _feesAsked = false; // asked again when the order is next read
+      return !err.away;
     }
   }
 
-  /// The quote times, once, for a to-go order the kitchen does not have yet: what a big order adds shows
-  /// in the title while the dishes go on, so the customer hears the right time.
-  Future<void> _readQuotes(Order order) async {
-    if (_quotesAsked || !order.isTakeout) return;
+  /// The quote times, for a to-go order the kitchen does not have yet: what a big order adds shows in the title
+  /// while the dishes go on, so the customer hears the right time. Nothing answers and nothing was saved: the order
+  /// keeps the time it was given. False where the answer was lost.
+  Future<bool> _readQuotes(Order order) async {
+    if (_quotesAsked || !order.isTakeout) return true;
     _quotesAsked = true;
     try {
       final quotes = await widget.api.quotes();
-      if (!mounted) return;
-      setState(() => _quotes = quotes);
-      _extraSaid = 0; // one that is big as it opens (the same again as last time) is said like any other
+      if (!mounted) return true;
+      if (!identical(quotes, _quotes)) setState(() => _quotes = quotes);
+      _extraSaid ??= 0; // one that is big as it opens (the same again as last time) is said like any other
       _sayIfBig();
-    } on ApiException {
-      // nothing answers and nothing was saved: the order keeps the time it was given
+      return _fromHub('quotes');
+    } on ApiException catch (err) {
+      _quotesAsked = false;
+      return !err.away;
     }
   }
 
@@ -97,6 +102,6 @@ mixin _OrderQuote on _OrderCore {
     }
     // It waits for an allergy warning that is showing, which is never cut short, and takes the place of
     // anything else (say.dart).
-    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('big-order-said'), content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('big-order-said'), content: UnbrokenText(words)));
   }
 }

@@ -6,6 +6,7 @@ import 'package:pos_app/phone.dart';
 import 'package:pos_app/reservations.dart';
 import 'package:pos_app/screens/guest_tag_mark.dart';
 import 'package:pos_app/screens/phone_bar.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/waitlist.dart';
 
 import 'hub.dart';
@@ -37,8 +38,8 @@ List<String> tagsIn(WidgetTester tester, Finder within) => [
     mark.tag,
 ];
 
-/// Monday at five: Linda at 18:30 at A7 with a note, a VIP and a catering client; Okafor at 19:00, a
-/// number nobody tagged; Wu at 19:30, who left no number.
+/// Monday at five: Linda at 6:30 PM at A7 with a note, a VIP and a catering client; Okafor at 7:00 PM, a
+/// number nobody tagged; Wu at 7:30 PM, who left no number.
 List<Map<String, dynamic>> booked({List<String> lindas = const ['Catering client', 'VIP']}) => [
   Hub.booking(
     'b1',
@@ -160,11 +161,12 @@ void main() {
       expect(find.text('781 555 0101'), findsOneWidget);
       expect(find.text('WIRELESS CALLER'), findsOneWidget); // the phone system's name for the caller stays
       expect(tagsIn(tester, key('ringing-tags')), ['Catering client', 'VIP']);
-      // under the number, beside nothing: Answer and Decline are where they were
+      // the last line of the banner, in line with the number
       expect(
         tester.getTopLeft(key('ringing-tags')).dy,
-        greaterThan(tester.getBottomLeft(find.text('781 555 0101')).dy),
+        greaterThan(tester.getBottomLeft(find.byType(OutlinedButton)).dy),
       );
+      expect(tester.getTopLeft(key('ringing-tags')).dx, tester.getTopLeft(find.text('781 555 0101')).dx);
       expect(find.text('Answer'), findsOneWidget);
       expect(find.text('Decline'), findsOneWidget);
       // the bar is told about the phone many times while it rings: one question a call
@@ -173,6 +175,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.tagAsks, [linda]);
       expect(stack.answered, ['c1']);
+    });
+
+    testWidgets('its tags come under everything, so Answer and Decline are where they were', (tester) async {
+      for (final size in const [Size(320, 568), Size(390, 844), Size(834, 1194), Size(1194, 834)]) {
+        final told = Completer<List<String>>(); // the hub is asked while it rings, and answers a moment later
+        await pumpBar(tester, tagsOf: (_) => told.future, size: size, theme: PosTheme.light());
+        stack.events!.incomingCall('c1', number: linda, name: 'WIRELESS CALLER');
+        await tester.pump();
+        final standing = [
+          find.byIcon(Icons.ring_volume),
+          find.text('781 555 0101'),
+          find.text('WIRELESS CALLER'),
+          find.byType(FilledButton),
+          find.byType(OutlinedButton),
+        ];
+        final before = [for (final thing in standing) tester.getRect(thing)];
+        told.complete(['Catering client', 'VIP']);
+        await tester.pump();
+        await tester.pump();
+        expect(tagsIn(tester, key('ringing-tags')), ['Catering client', 'VIP']);
+        expect([for (final thing in standing) tester.getRect(thing)], before, reason: '$size');
+        stack.events!.callEnded('c1', 'Canceled');
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('once it is answered the strip is the number, and the next call asks for its own', (tester) async {

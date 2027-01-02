@@ -143,11 +143,10 @@ class CheckHistory {
   const CheckHistory({required this.order, required this.steps});
 
   factory CheckHistory.fromJson(Map<String, dynamic> json) => CheckHistory(
-    order: HistoryOrder.fromJson((json['order'] as Map?)?.cast<String, dynamic>() ?? const {}),
+    order: HistoryOrder.fromJson((json['order'] as Map).cast<String, dynamic>()),
     steps: [
-      if (json['steps'] is List)
-        for (final step in json['steps'] as List)
-          if (step is Map) HistoryStep.fromJson(step.cast<String, dynamic>()),
+      for (final step in json['steps'] as List)
+        if (step is Map) HistoryStep.fromJson(step.cast<String, dynamic>()),
     ],
   );
 
@@ -495,7 +494,7 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       // one closed with money owed says how much and why; who approved it is said beside who closed it
       final owed = _text(said['owed']), reason = _text(said['reason']);
       return (
-        title: owed.isEmpty ? 'Closed the check' : 'Closed the check with \$$owed owed',
+        title: owed.isEmpty ? 'Closed the check' : 'Closed the check with ${dollars(owed)} owed',
         under: [if (reason.isNotEmpty) reason],
       );
     case 'reopened':

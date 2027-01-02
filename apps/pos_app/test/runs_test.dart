@@ -166,11 +166,11 @@ void main() {
       expect((tom.driverId, tom.driver, tom.summed), ('d1', 'Tom', '3 runs · 3 delivered · 1 came back · 2 out'));
       expect(
         [for (final each in tom.list) each.words],
-        ['left 17:35 · 2 bags · 30 min', 'left 18:40 · 2 bags · 22 min', 'left 19:30 · 2 bags · out now'],
+        ['left 5:35 PM · 2 bags · 30 min', 'left 6:40 PM · 2 bags · 22 min', 'left 7:30 PM · 2 bags · out now'],
       );
       expect([for (final each in tom.list) each.isOut], [false, false, true]);
       expect(wei.summed, '2 runs · 1 delivered');
-      expect(wei.list.first.words, 'left 18:10 · 1 bag · 1 h 11');
+      expect(wei.list.first.words, 'left 6:10 PM · 1 bag · 1 h 11 min');
       expect(mike.summed, '1 run · 1 delivered');
     });
 
@@ -178,17 +178,16 @@ void main() {
       final [tom, wei, _] = read.drivers;
       expect(
         [for (final each in tom.list[0].bags) '${each.title}: ${each.words}'],
-        ['#1 Linda: delivered 17:52 · 17 min', '#2 Raj: delivered 18:05 · 30 min'],
+        ['#1 Linda: delivered 5:52 PM · 17 min', '#2 Raj: delivered 6:05 PM · 30 min'],
       );
-      expect(tom.list[1].bags[1].words, 'came back 19:02');
+      expect(tom.list[1].bags[1].words, 'came back 7:02 PM');
       expect([for (final each in tom.list[2].bags) each.words], ['still out', 'still out']);
-      expect([for (final each in wei.list[1].bags) each.words], ['voided 19:12', 'handed to Mike 19:14']);
-      expect(wei.list[0].bags.single.words, 'delivered 19:21 · 1 h 11');
+      expect([for (final each in wei.list[1].bags) each.words], ['voided 7:12 PM', 'handed to Mike 7:14 PM']);
+      expect(wei.list[0].bags.single.words, 'delivered 7:21 PM · 1 h 11 min');
       // a hub that says less, or something this app has not heard of
       final bare = RunBag.fromJson({'order_id': 'o1', 'left_ms': at(18, 0), 'outcome': 'handed', 'at_ms': at(18, 5)});
-      expect((bare.title, bare.words), ('#…', 'handed on 18:05'));
+      expect((bare.title, bare.words), ('#…', 'handed on 6:05 PM'));
       expect(RunBag.fromJson({'order_id': 'o1', 'left_ms': at(18, 0), 'outcome': 'lost'}).words, 'still out');
-      expect((tookWords(0), tookWords(59), tookWords(60), tookWords(125)), ('0 min', '59 min', '1 h 00', '2 h 05'));
     });
 
     test('a driver finds their own runs first', () {
@@ -203,7 +202,7 @@ void main() {
     test('a day is called by what it is to today', () {
       expect(runsDayWords(monday, monday), 'Today');
       expect(runsDayWords(sunday, monday), 'Yesterday');
-      expect(runsDayWords('2026-11-14', monday), 'Sat 14 Nov');
+      expect(runsDayWords('2026-11-14', monday), 'Sat, Nov 14');
       expect(
         (dayFrom(monday, -1), dayFrom(monday, 1), dayFrom('2026-03-01', -1)),
         (sunday, '2026-11-17', '2026-02-28'),
@@ -217,7 +216,7 @@ void main() {
     testWidgets('says the day, what it came to, and every driver run by run', (tester) async {
       final t = await pumpRuns(tester, {monday: evening()});
       expect(t.hub.requests.where((r) => r.contains('/deliveries/runs')), ['GET /deliveries/runs']);
-      expect(said(tester, 'runs-day'), 'Today · Mon 16 Nov');
+      expect(said(tester, 'runs-day'), 'Today · Mon, Nov 16');
       expect(said(tester, 'runs-summed'), '6 runs · 5 delivered · 1 came back · 2 out');
       expect(said(tester, 'runs-no-driver'), contains('2 deliveries were marked delivered with no driver named'));
       expect(listed(tester), ['d1', 'd2', 's3']); // whoever left first, first
@@ -226,21 +225,21 @@ void main() {
         [
           'Tom',
           '3 runs · 3 delivered · 1 came back · 2 out',
-          'Run 1 · left 17:35 · 2 bags · 30 min',
+          'Run 1 · left 5:35 PM · 2 bags · 30 min',
           '#1 Linda',
-          'delivered 17:52 · 17 min',
+          'delivered 5:52 PM · 17 min',
           elm,
           '#2 Raj',
-          'delivered 18:05 · 30 min',
+          'delivered 6:05 PM · 30 min',
           oak,
-          'Run 2 · left 18:40 · 2 bags · 22 min',
+          'Run 2 · left 6:40 PM · 2 bags · 22 min',
           '#4 Chen',
-          'delivered 18:58 · 18 min',
+          'delivered 6:58 PM · 18 min',
           elm,
           '#5 Park',
-          'came back 19:02',
+          'came back 7:02 PM',
           oak,
-          'Run 3 · left 19:30 · 2 bags · out now',
+          'Run 3 · left 7:30 PM · 2 bags · out now',
           '#8 Dana',
           'still out',
           elm,
@@ -249,13 +248,13 @@ void main() {
           oak,
         ].join(' | '),
       );
-      expect(words(tester, 'run:d2:2'), contains('#7 Kim | handed to Mike 19:14'));
+      expect(words(tester, 'run:d2:2'), contains('#7 Kim | handed to Mike 7:14 PM'));
       expect(
         words(tester, 'run:s3:1'),
-        'Run 1 · left 19:14 · 1 bag · 19 min | #7 Kim | delivered 19:33 · 19 min | $oak',
+        'Run 1 · left 7:14 PM · 1 bag · 19 min | #7 Kim | delivered 7:33 PM · 19 min | $oak',
       );
       // no amount of money anywhere on it
-      final all = [for (final text in tester.widgetList<Text>(find.byType(Text))) text.data ?? ''].join(' ');
+      final all = [for (final text in tester.widgetList<Text>(find.bySubtype<Text>())) text.data ?? ''].join(' ');
       expect(all, isNot(contains(r'$')));
       // the day that is running is the last there is
       expect(tester.widget<IconButton>(key('runs-later')).onPressed, isNull);
@@ -267,7 +266,7 @@ void main() {
         monday: evening(),
       }, who: const Staff(staffId: 'd2', name: 'Wei', role: 'driver', method: 'pin'));
       expect(listed(tester), ['d2', 'd1', 's3']);
-      expect(words(tester, 'runs-driver:d2'), startsWith('You | 2 runs · 1 delivered | Run 1 · left 18:10'));
+      expect(words(tester, 'runs-driver:d2'), startsWith('You | 2 runs · 1 delivered | Run 1 · left 6:10 PM'));
       expect(words(tester, 'runs-driver:d1'), startsWith('Tom | '));
       await stop(tester);
     });
@@ -283,24 +282,24 @@ void main() {
       });
       await tapKey(tester, 'runs-earlier');
       expect(t.hub.requests.last, 'GET /deliveries/runs?day=$sunday');
-      expect(said(tester, 'runs-day'), 'Yesterday · Sun 15 Nov');
+      expect(said(tester, 'runs-day'), 'Yesterday · Sun, Nov 15');
       expect(said(tester, 'runs-summed'), '1 run · 1 delivered');
       expect(
         words(tester, 'run:d1:1'),
-        'Run 1 · left 23:50 · 1 bag · 30 min | #31 Ada | delivered 00:20 · 30 min | $elm',
+        'Run 1 · left 11:50 PM · 1 bag · 30 min | #31 Ada | delivered 12:20 AM · 30 min | $elm',
       );
       // a day nobody delivered on
       await tapKey(tester, 'runs-earlier');
       expect(t.hub.requests.last, 'GET /deliveries/runs?day=2026-11-14');
-      expect(said(tester, 'runs-day'), 'Sat 14 Nov');
+      expect(said(tester, 'runs-day'), 'Sat, Nov 14');
       expect(said(tester, 'runs-none'), 'No delivery left with a driver on this day.');
       expect(key('runs-summed'), findsNothing);
       // and forward again, to the day that is running and no further
       await tapKey(tester, 'runs-later');
-      expect(said(tester, 'runs-day'), 'Yesterday · Sun 15 Nov');
+      expect(said(tester, 'runs-day'), 'Yesterday · Sun, Nov 15');
       await tapKey(tester, 'runs-later');
       expect(t.hub.requests.last, 'GET /deliveries/runs');
-      expect(said(tester, 'runs-day'), 'Today · Mon 16 Nov');
+      expect(said(tester, 'runs-day'), 'Today · Mon, Nov 16');
       expect(said(tester, 'runs-summed'), '6 runs · 5 delivered · 1 came back · 2 out');
       expect(tester.widget<IconButton>(key('runs-later')).onPressed, isNull);
       await stop(tester);
@@ -336,7 +335,10 @@ void main() {
       await tester.pump(const Duration(seconds: 7));
       await tester.pump();
       expect(said(tester, 'runs-summed'), '6 runs · 7 delivered · 1 came back');
-      expect(words(tester, 'run:d1:3'), startsWith('Run 3 · left 19:30 · 2 bags · 25 min | #8 Dana | delivered 19:48'));
+      expect(
+        words(tester, 'run:d1:3'),
+        startsWith('Run 3 · left 7:30 PM · 2 bags · 25 min | #8 Dana | delivered 7:48 PM'),
+      );
       await stop(tester);
     });
 
@@ -369,15 +371,15 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('The hub is not answering.'), findsOneWidget);
+      expect(find.text('The runs could not be read. The hub is not answering.'), findsOneWidget);
       await stop(tester);
     });
 
     testWidgets('on a small phone with large type every bag is there and nothing runs off the edge', (tester) async {
       await pumpRuns(tester, {monday: evening()}, size: const Size(320, 568), type: 1.3);
-      expect(said(tester, 'runs-day'), 'Today · Mon 16 Nov');
+      expect(said(tester, 'runs-day'), 'Today · Mon, Nov 16');
       await tester.scrollUntilVisible(key('run:s3:1'), 200, scrollable: find.byType(Scrollable).first);
-      expect(words(tester, 'run:s3:1'), contains('#7 Kim | delivered 19:33 · 19 min'));
+      expect(words(tester, 'run:s3:1'), contains('#7 Kim | delivered 7:33 PM · 19 min'));
       expect(tester.takeException(), isNull);
       await stop(tester);
     });

@@ -13,7 +13,7 @@ const _again = '\u0000again';
 abstract class _PrintersCore extends State<PrintersScreen> {
   PrinterSettings? _settings;
   StationList? _stations;
-  String? _loadError;
+  Unread? _loadError;
   List<_PrinterRow> _rows = [];
   String? _takeout;
   List<String>? _bagStations; // the stations that print a ticket for each bag; null on a hub that cannot

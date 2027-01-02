@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../faces.dart';
 import '../tags.dart';
+import '../why_not.dart';
 
 /// A manager gives one staff member a tag: the person (or the manager) holds the badge to this screen's reader,
 /// which types its id; or the id is typed in by hand. The hub keeps the id and refuses one that is already
@@ -81,7 +82,7 @@ class _TagEnrollDialogState extends State<TagEnrollDialog> {
         _error = switch (err.status) {
           409 => err.detail?['message'] as String? ?? 'That tag is someone else\'s',
           422 => 'That is not a tag id: 4 to 64 letters or digits',
-          _ => err.message,
+          _ => notDone(err, 'the tag is not kept'),
         };
       });
     }

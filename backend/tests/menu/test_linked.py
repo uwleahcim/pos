@@ -360,3 +360,62 @@ def test_groups_json_is_read_with_the_settings(tmp_path):
     else:
         raise AssertionError("a group needs category or items_from")
     assert ImportSettings().linked_groups == {}
+
+
+def test_a_dish_left_off_is_not_made_and_not_sold():
+    """ "No miso soup" with a lunch special. The soup's own station got its ticket all the same and made one, the soup
+    was sold with the special, and one was taken off a number left. Now it is a choice that was left off, as "no
+    broccoli" is: read on the special, and nothing else of it anywhere, whatever was picked on it before."""
+    defs, _ = load_restaurant_menu()
+    engine = MenuEngine(defs)
+    chosen = {"children": (Selection("spice", "spice:extra_hot"),), "notes": "no tofu"}
+    soup = Selection("soup_929530", "soup_929530:4904287", prefix="no", **chosen)
+    line = engine.resolve(LineRequest("L01:regular", 1, "lunch:L01", (soup,)))
+    assert line.ok and line.children == () and line.line_total == D("14.95")
+    assert [(k.station, k.text, k.labels) for k in line.kitchen_lines] == [
+        ("wok1", "1 L甜酸雞 LUN:SWEET & SOUR CHKN · NO 日本湯 MISO SOUP", ("NO 日本湯 MISO SOUP",)),
+    ]
+    priced = MenuService(defs).priced(
+        {
+            "variant_id": "L01:regular",
+            "entry_id": "lunch:L01",
+            "selections": [{"group_id": "soup_929530", "option_id": "soup_929530:4904287", "prefix": "no"}],
+        }
+    )
+    rows = [(m["label"], m["price"], m["depth"]) for m in priced["modifiers"] if not m["defaulted"]]
+    assert rows == [("NO Miso Soup", "0.00", 0)]
+    assert "uses" not in priced  # the special alone comes off a number left
+
+
+def test_a_dish_left_off_costs_nothing_and_asks_nothing():
+    defs = with_side_pick()
+    defs.options["side_pick:WINGS"] = replace(defs.options["side_pick:WINGS"], price=D("2.00"))
+    engine = MenuEngine(defs)
+    # the wings have a question of their own that has to be answered: not where there are no wings
+    defs.groups["spice"] = replace(defs.groups["spice"], min_select=1)
+    defs.options["spice:medium"] = replace(defs.options["spice:medium"], is_default=False)
+    defs.attachments = [replace(a, overrides={}) if a.owner == "WINGS" else a for a in defs.attachments]
+
+    def quart(*picks):
+        return engine.resolve(LineRequest("GTC:quart", 1, "dinner:87", (Selection("spice", "spice:mild"), *picks)))
+
+    with_them = quart(Selection("side_pick", "side_pick:WINGS"))
+    assert with_them.line_total == D("26.95")
+    assert [p.message for c in with_them.children for p in c.problems] == ["Choose spice level for Chicken wings"]
+    without = quart(Selection("side_pick", "side_pick:WINGS", prefix="no"))
+    assert without.ok and without.line_total == D("24.95") and without.children == ()
+
+
+def test_the_word_on_a_dish_chosen_as_a_choice_is_read_where_the_dish_is_made():
+    """ "Light" on the soup of a lunch special stood on the wok's ticket, which makes no soup; the soup station read a
+    plain miso soup."""
+    defs, _ = load_restaurant_menu()
+    engine = MenuEngine(defs)
+    for word, label in (("extra", "EXTRA"), ("side", "SIDE"), ("light", "LIGHT")):
+        soup = Selection("soup_929530", "soup_929530:4904287", prefix=word)
+        line = engine.resolve(LineRequest("L01:regular", 1, "lunch:L01", (soup,)))
+        assert line.ok, list(line.problems) + [p for c in line.children for p in c.problems]
+        assert [(k.station, k.text, k.header) for k in line.kitchen_lines] == [
+            ("wok1", f"1 L甜酸雞 LUN:SWEET & SOUR CHKN · {label} 日本湯 MISO SOUP", None),
+            ("soup", f"1 {label} 日本湯 MISO SOUP", "L01 L甜酸雞 LUN:SWEET & SOUR CHKN"),
+        ]

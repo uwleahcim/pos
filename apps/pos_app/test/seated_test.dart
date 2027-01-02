@@ -20,7 +20,7 @@ import 'voids_test.dart' show dataOf;
 /// What stands in the box of how many of the dish [lineId]: the number, and under it where the dish is.
 List<String?> boxOf(WidgetTester tester, String lineId) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey('qty-$lineId')), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey('qty-$lineId')), matching: find.bySubtype<Text>()),
   ))
     text.data,
 ];
@@ -80,7 +80,7 @@ void main() {
     testWidgets('on a phone too: the Check tab says no seat', (tester) async {
       await pumpCheck(tester, tabWithASeat(), size: const Size(390, 844));
       expect(find.text('Seat  '), findsNothing);
-      await tester.tap(find.textContaining('Check'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       expect(boxOf(tester, 'L1'), ['1×']);
       expect(boxOf(tester, 'L2'), ['1×']);

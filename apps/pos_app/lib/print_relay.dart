@@ -1,11 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'print_log.dart' show printerTrouble;
 import 'settings.dart';
+import 'why_not.dart';
 
 /// Writes a print job's bytes to a printer on the LAN. Replaceable in tests.
 typedef RawSender = Future<void> Function(String address, Uint8List data);
@@ -88,6 +89,8 @@ class PrintRelay extends ChangeNotifier {
 
   int printed = 0;
   int failed = 0;
+
+  /// What went wrong last, in the staff's words; null once a job is printed after it.
   String? lastError;
   bool get running => _timer != null;
 
@@ -114,7 +117,7 @@ class PrintRelay extends ChangeNotifier {
     _busy = true;
     try {
       if (DateTime.now().difference(_printersAt) > const Duration(minutes: 1)) {
-        _printers = (await api.printers()).map((p) => p['address'] as String).toList();
+        _printers = [for (final printer in await api.printers()) printer.address];
         _printersAt = DateTime.now();
       }
       // Closed while the hub was asked: it claims no job. (One already claimed is still printed and
@@ -122,23 +125,22 @@ class PrintRelay extends ChangeNotifier {
       if (_disposed || _printers.isEmpty) return false;
       final job = await api.claimPrintJob(relay: settings.device, printers: _printers);
       if (job == null) return false;
-      final jobId = job['job_id'] as String;
       try {
-        await _send(job['printer'] as String, base64Decode(job['data_b64'] as String));
+        await _send(job.printer, job.bytes);
       } catch (err) {
         failed += 1;
-        lastError = '$err';
-        await api.printJobFailed(jobId, by: settings.device, error: '$err');
+        lastError = printerTrouble('$err');
+        await api.printJobFailed(job.id, by: settings.device, error: '$err');
         _tell();
         return false;
       }
-      await api.printJobDone(jobId, by: settings.device);
+      await api.printJobDone(job.id, by: settings.device);
       printed += 1;
       lastError = null;
       _tell();
       return true;
     } catch (err) {
-      lastError = '$err';
+      lastError = err is ApiException ? whyNot(err) : '$err';
       _tell();
       return false;
     } finally {

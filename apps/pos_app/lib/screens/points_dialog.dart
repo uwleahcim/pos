@@ -2,10 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../menu.dart';
 import '../points.dart';
+import '../why_not.dart';
 import 'compact.dart';
 import 'dish_finder.dart';
+import 'pick_row.dart';
+import 'unbroken_text.dart';
 
 /// The rules of the points, as a manager sets them for the location (docs/points.md): how many points a
 /// dollar earns, what earns, and how long points last. Saved on the hub. Nobody earns until a rate is set
@@ -252,16 +256,16 @@ class _PointsDialogState extends State<PointsDialog> {
         builder: (context) => SimpleDialog(
           title: Text(picked.name),
           children: [
-            SimpleDialogOption(
+            PickRow(
+              'Any size, for the same points',
               key: const ValueKey('reward-size:any'),
               onPressed: () => Navigator.of(context).pop(''),
-              child: const Text('Any size, for the same points'),
             ),
             for (final one in picked.variants)
-              SimpleDialogOption(
+              PickRow(
+                '${one.name.isEmpty ? one.variantId : one.name} · \$${one.price}',
                 key: ValueKey('reward-size:${one.variantId}'),
                 onPressed: () => Navigator.of(context).pop(one.variantId),
-                child: Text('${one.name.isEmpty ? one.variantId : one.name} · \$${one.price}'),
               ),
           ],
         ),
@@ -416,7 +420,6 @@ class _PointsDialogState extends State<PointsDialog> {
             : kind == 'slow'
             ? 'Such as Early bird. The bill says it with the days'
             : 'Such as Our birthday. The bill says it beside the day',
-        helperMaxLines: 3, // whole on a small phone with large type
         suffixIcon: IconButton(
           key: ValueKey('points-$kind-name-remove:$i'),
           tooltip: 'Take the name off',
@@ -429,12 +432,7 @@ class _PointsDialogState extends State<PointsDialog> {
   );
 
   /// An hour as this device writes one; the end of the day is midnight.
-  String _hour(int minutes) => minutes >= 24 * 60
-      ? 'midnight'
-      : MaterialLocalizations.of(context).formatTimeOfDay(
-          TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60),
-          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-        );
+  String _hour(int minutes) => minutes >= 24 * 60 ? 'midnight' : hourWords(minutes ~/ 60, minutes % 60);
 
   /// The hour a slow time or a date starts or ends at, picked on the device's clock. Midnight as an end is
   /// the end of the day.
@@ -657,9 +655,7 @@ class _PointsDialogState extends State<PointsDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = err.status == null
-            ? 'The hub is not answering: nothing was saved.'
-            : err.detail?['message'] as String? ?? err.message;
+        _message = notDone(err, 'nothing was saved');
       });
     }
   }
@@ -692,12 +688,12 @@ class _PointsDialogState extends State<PointsDialog> {
         );
 
     return AlertDialog(
+      constraints: roomyBox,
       title: const Text('Points'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 560, expandedWidth: 680),
+        width: roomyWidth(context),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -722,18 +718,18 @@ class _PointsDialogState extends State<PointsDialog> {
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
                 decoration: InputDecoration(
                   labelText: 'Points a dollar',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   hintText: '0',
                   border: const OutlineInputBorder(),
                   errorText: _rateProblem,
                   helperText: earns
                       ? 'A \$20.00 check earns ${pointsWords(sample)}'
                       : 'Off: nobody earns. Set 1 for one point a dollar',
-                  helperMaxLines: 2, // whole on a small phone with large type
                 ),
                 onChanged: (_) => setState(() => _message = null),
               ),
               const SizedBox(height: 10),
-              Text('What earns', style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary)),
+              Text('What earns', style: theme.textTheme.labelLarge),
               earnsOn('dine-in', 'Tables and bar tabs', _dineIn, (on) => _dineIn = on),
               earnsOn('takeout', 'To-go orders', _takeout, (on) => _takeout = on),
               earnsOn('delivery', 'Deliveries', _delivery, (on) => _delivery = on),
@@ -762,6 +758,7 @@ class _PointsDialogState extends State<PointsDialog> {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
                   decoration: InputDecoration(
                     labelText: 'Points for a first visit',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     hintText: '0',
                     border: const OutlineInputBorder(),
                     errorText: _firstProblem,
@@ -773,13 +770,12 @@ class _PointsDialogState extends State<PointsDialog> {
                         ? 'Not given while the points a dollar are 0: a bonus goes with a check that can earn'
                         : 'A number that is new earns ${pointsWords(first)} with its first paid check, once'
                               '${spends ? ': worth ${pointsMoney(first, worth)}' : ''}',
-                    helperMaxLines: 3, // whole on a small phone with large type
                   ),
                   onChanged: (_) => setState(() => _message = null),
                 ),
               ],
               if (rules.returns) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('points-back'),
                   controller: _back,
@@ -787,6 +783,7 @@ class _PointsDialogState extends State<PointsDialog> {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
                   decoration: InputDecoration(
                     labelText: 'Points for coming back',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     hintText: '0',
                     border: const OutlineInputBorder(),
                     errorText: _backProblem,
@@ -800,12 +797,11 @@ class _PointsDialogState extends State<PointsDialog> {
                         : 'A guest who was away ${away == null ? 'that long' : daysAwayWords(away)} earns '
                               '${pointsWords(back)} with the check they pay the day they come back'
                               '${spends ? ': worth ${pointsMoney(back, worth)}' : ''}',
-                    helperMaxLines: 4, // whole on a small phone with large type
                   ),
                   onChanged: (_) => setState(() => _message = null),
                 ),
                 if (back != null && back > 0) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   TextField(
                     key: const ValueKey('points-back-days'),
                     controller: _backDays,
@@ -816,7 +812,6 @@ class _PointsDialogState extends State<PointsDialog> {
                       border: const OutlineInputBorder(),
                       errorText: _backDaysProblem,
                       helperText: 'How many days on no check, typed or seated, before a visit is a coming back',
-                      helperMaxLines: 3, // whole on a small phone with large type
                     ),
                     onChanged: (_) => setState(() => _message = null),
                   ),
@@ -824,11 +819,7 @@ class _PointsDialogState extends State<PointsDialog> {
               ],
               if (rules.slows) ...[
                 const SizedBox(height: 12),
-                Text(
-                  'Slow days',
-                  key: const ValueKey('points-slow'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-                ),
+                Text('Slow days', key: const ValueKey('points-slow'), style: theme.textTheme.labelLarge),
                 const SizedBox(height: 4),
                 Text(
                   _slow.isEmpty && _dates.isEmpty
@@ -854,7 +845,7 @@ class _PointsDialogState extends State<PointsDialog> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
+                              child: UnbrokenText(
                                 row.problem ?? _slowSays(row.slow, earns ? rate : null),
                                 key: ValueKey('points-slow-words:$i'),
                                 style: row.problem == null
@@ -862,12 +853,17 @@ class _PointsDialogState extends State<PointsDialog> {
                                     : theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
                               ),
                             ),
-                            IconButton(
-                              key: ValueKey('points-slow-remove:$i'),
-                              tooltip: 'Take this slow time off',
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.close),
-                              onPressed: () => _removeDate(row),
+                            // (the row after it moves up under the finger with a cross of its own, here and for
+                            // the dates: docs/a-second-tap.md)
+                            KeyedSubtree(
+                              key: ObjectKey(row),
+                              child: IconButton(
+                                key: ValueKey('points-slow-remove:$i'),
+                                tooltip: 'Take this slow time off',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close),
+                                onPressed: () => _removeDate(row),
+                              ),
                             ),
                           ],
                         ),
@@ -916,7 +912,7 @@ class _PointsDialogState extends State<PointsDialog> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
+                              child: UnbrokenText(
                                 row.problem ??
                                     _dateSays(
                                       row.slow,
@@ -929,12 +925,15 @@ class _PointsDialogState extends State<PointsDialog> {
                                     : theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
                               ),
                             ),
-                            IconButton(
-                              key: ValueKey('points-date-remove:$i'),
-                              tooltip: 'Take this date off',
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.close),
-                              onPressed: () => _removeDate(row),
+                            KeyedSubtree(
+                              key: ObjectKey(row),
+                              child: IconButton(
+                                key: ValueKey('points-date-remove:$i'),
+                                tooltip: 'Take this date off',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close),
+                                onPressed: () => _removeDate(row),
+                              ),
                             ),
                           ],
                         ),
@@ -1045,12 +1044,11 @@ class _PointsDialogState extends State<PointsDialog> {
                   border: const OutlineInputBorder(),
                   errorText: _daysProblem,
                   helperText: 'From the day of the check. ${rules.daysMost} at most: the guest list reads a year',
-                  helperMaxLines: 3, // whole on a small phone with large type
                 ),
                 onChanged: (_) => setState(() => _message = null),
               ),
               const SizedBox(height: 10),
-              Text(
+              UnbrokenText(
                 [
                   if (rules.from != null)
                     'These rules have counted since ${local.formatShortDate(rules.from!)}'
@@ -1074,7 +1072,7 @@ class _PointsDialogState extends State<PointsDialog> {
                 style: quiet,
               ),
               for (final was in rules.earlier)
-                Text(
+                UnbrokenText(
                   '${local.formatShortDate(was.from)} to ${local.formatShortDate(was.until)}: '
                   '${[was.earning.earns ? rateWords(was.earning.perDollar) : 'off', ?was.earning.firstVisitWords, ?was.earning.backWords, ?was.earning.slowWords].join(', ')}',
                   key: ValueKey('points-earlier:${was.from.toIso8601String().substring(0, 10)}'),
@@ -1082,11 +1080,7 @@ class _PointsDialogState extends State<PointsDialog> {
                 ),
               if (rules.spends) ...[
                 const SizedBox(height: 14),
-                Text(
-                  'Spending points',
-                  key: const ValueKey('points-spending'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-                ),
+                Text('Spending points', key: const ValueKey('points-spending'), style: theme.textTheme.labelLarge),
                 const SizedBox(height: 4),
                 Text(
                   "The points of the guest whose number is on a check take money off it, as a discount called "
@@ -1103,6 +1097,7 @@ class _PointsDialogState extends State<PointsDialog> {
                   inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
                   decoration: InputDecoration(
                     labelText: 'What 100 points take off',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     prefixText: '\$ ',
                     hintText: '0',
                     border: const OutlineInputBorder(),
@@ -1114,7 +1109,6 @@ class _PointsDialogState extends State<PointsDialog> {
                               'worth ${pointsMoney(pointsEarned(100, rate), worth)}: '
                               '${backPercent(rate, worth)}% back'
                         : worthWords(worth),
-                    helperMaxLines: 3,
                   ),
                   onChanged: (_) => setState(() => _message = null),
                 ),
@@ -1136,7 +1130,7 @@ class _PointsDialogState extends State<PointsDialog> {
                       ? 'Whoever may approve a discount puts in their PIN each time'
                       : "Off: anybody with the check open can spend a guest's points",
                 ),
-                Text(
+                UnbrokenText(
                   [
                     'What points are worth counts for the points spent from now: a check that already spends '
                         'points keeps what they took off.',
@@ -1153,7 +1147,7 @@ class _PointsDialogState extends State<PointsDialog> {
                 Text(
                   'A free dish for points',
                   key: const ValueKey('points-rewards'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
+                  style: theme.textTheme.labelLarge,
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1175,7 +1169,7 @@ class _PointsDialogState extends State<PointsDialog> {
                 for (final row in _rewards)
                   Padding(
                     key: ValueKey('points-reward:${row.reward.id}'),
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.only(top: 12),
                     child: Row(
                       children: [
                         Expanded(
@@ -1268,11 +1262,7 @@ class _PointsDialogState extends State<PointsDialog> {
               ],
               if (rules.bills) ...[
                 const SizedBox(height: 14),
-                Text(
-                  'On the bill',
-                  key: const ValueKey('points-bill'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
-                ),
+                Text('On the bill', key: const ValueKey('points-bill'), style: theme.textTheme.labelLarge),
                 earnsOn(
                   'on-bill',
                   'Points on the bill',

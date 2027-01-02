@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../roster.dart';
-import 'compact.dart';
+import '../why_not.dart';
 import 'theme.dart';
 
 /// Tells the hub that [server] is in tonight's turn for a table ([on]) or out of it, and answers with the
@@ -54,11 +54,7 @@ class _TurnDialogState extends State<TurnDialog> {
       widget.onChanged(turn);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(
-        () => _problem = err.status == null
-            ? 'The hub cannot be reached, and the turn is kept there. Try again in a moment.'
-            : err.detail?['message'] as String? ?? err.message,
-      );
+      setState(() => _problem = notDone(err, 'the turn is as it was'));
     } finally {
       if (mounted) setState(() => _asking = null);
     }
@@ -75,7 +71,6 @@ class _TurnDialogState extends State<TurnDialog> {
     ];
     return AlertDialog(
       title: const Text("Tonight's turn"),
-      insetPadding: boxInset(context), // a phone keeps its width
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

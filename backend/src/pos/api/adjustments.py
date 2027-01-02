@@ -31,6 +31,7 @@ from fastapi import Depends, FastAPI, Query
 
 from ..orders.adjustments import PricingRules
 from ..orders.check import check_for
+from ..orders.left_open import lately
 from ..orders.memo import OrderMemo
 from ..orders.taken_off import by_check, taken_off_rows
 from ..orders.typed import typed_rows
@@ -217,7 +218,7 @@ def adjustments_remembered(
     its log stands as it did and worked out a few hundred orders at a time where not. The memo hands back
     the remembered ones first, so they are put back in the order the store lists them: the answer is the
     one `adjustments_of` gives for the same orders, to the letter."""
-    entries = store.index(active_since=since)  # by order id; only the ones that recent
+    entries = lately(store, since)  # by order id; only the ones that recent
     said = {one.order_id: one for one in memo.each(entries, store.views, taxes=taxes, rules=pricing)}
     return added_up((said[entry.order_id] for entry in entries if entry.order_id in said), since)
 

@@ -72,14 +72,14 @@ The screen, from the top:
 "cooking", the address, the note for the driver, when it was promised, what is to pay, and the arrow that
 opens the order), and under that, what there is to say of Shipday:
 
-- **"Shipday:"** who has it there and the last thing that happened ("Shipday: Tom Reyes · picked up 18:20"),
-  and, where Shipday says, **when it is expected at the customer's** ("there about 18:38").
+- **"Shipday:"** who has it there and the last thing that happened ("Shipday: Tom Reyes · picked up 6:20 PM"),
+  and, where Shipday says, **when it is expected at the customer's** ("there about 6:38 PM").
 - **Give to a driver** on one nobody has, and **Take it back** on one a driver has and has not picked up
   ("Giving a delivery to a driver").
 - **Mark…** on one that is not finished: says in Shipday how far along it is ("Marking a delivery as it
   goes").
 - **Ready for pickup** on one that was not picked up yet: tells Shipday the food is made. Afterwards the card
-  says "Ready for pickup · told 18:30" instead, and it says the same when the hub told Shipday by itself
+  says "Ready for pickup · told 6:30 PM" instead, and it says the same when the hub told Shipday by itself
   because the check was marked Ready ("Saying it is ready for pickup").
 - The number Shipday's own apps show it by, to find it there, and how the hub knew the check where it was
   not by that number ("sent from the POS", "matched by phone number").
@@ -197,7 +197,8 @@ says both things it does, then:
    list again). The screen says "Delivered. Shipday has it as delivered too."
 
 Where Shipday will not take it, or its answer never comes, the check stays closed and the screen says so:
-"The check is closed as delivered. The delivery in Shipday is not: …". The delivery is then still on the
+"The check is closed as delivered. The delivery in Shipday is not: …", or "may not be" where it was the hub's
+own answer that was lost, or the hub that failed on it. The delivery is then still on the
 screen as Shipday's own, with **Mark…** to end it there. On a check that is not in Shipday, on a hub that
 does not mark deliveries, and with nobody signed in, **Delivered** closes the check and asks nothing, as it
 did. **Came back** is the POS's alone: it tells Shipday nothing.
@@ -243,7 +244,7 @@ delivery's check is marked Ready on the POS, the hub tells Shipday it is ready f
 Shipday screen stays for the odd one." (The button is on the delivery's card on the Deliveries screen now.)
 
 So whoever bags a delivery marks its check **Ready** on the POS as ever, and that is all: the hub tells
-Shipday. The delivery's card then says **"Ready for pickup · told 18:30"**, and the check's
+Shipday. The delivery's card then says **"Ready for pickup · told 6:30 PM"**, and the check's
 history says "Told Shipday it is ready for pickup · By itself, as the check was marked Ready".
 
 Which delivery the hub tells Shipday of:
@@ -297,7 +298,7 @@ button that stands out on the card and **Mark…** is the quiet one beside it; o
 driver, **Give to a driver** stands out. It is not offered once the delivery was picked up, or finished, or
 once Shipday was told (by the button or by the hub itself).
 
-**Afterwards the card says "Ready for pickup · told 18:30"**, and the button is gone from it. The delivery
+**Afterwards the card says "Ready for pickup · told 6:30 PM"**, and the button is gone from it. The delivery
 stands where it stood ("Accepted", "Started"): ready for pickup is no step of Shipday's, and its list is not
 moved by it. Where the delivery has a check, the check's history says who told Shipday ("Told Shipday it is
 ready for pickup", by Amy), and the hub does not tell Shipday again when that check is marked Ready later.
@@ -365,8 +366,8 @@ check a delivery is") and makes the check say the same:
 | --- | --- |
 | *Picked up*, *Ready to deliver* | goes **Out**, with Shipday's driver and the time Shipday says it was picked up |
 | *Delivered*, nothing left to pay | is marked **delivered** and **closed** |
-| *Delivered*, money still due | **stays open**, out with its driver, and says "Shipday: delivered 18:55" |
-| *Failed*, *Incomplete* | stays where it is, and says "Shipday: failed 19:02" |
+| *Delivered*, money still due | **stays open**, out with its driver, and says "Shipday: delivered 6:55 PM" |
+| *Failed*, *Incomplete* | stays where it is, and says "Shipday: failed 7:02 PM" |
 | anything before picked up | nothing |
 
 **Out.** The check stands under Out on the Deliveries screen and in the list of checks like one somebody
@@ -383,13 +384,13 @@ the same moment, so its history and the day's runs say who took it.
 
 **Money still due.** The check is not closed behind the money. It stays open and out with its driver, and
 every place that shows it says what Shipday said: the card on the Deliveries screen ("$21.40 due" and under
-it "Shipday: delivered 18:55"), its line in the list of checks, and the strip at the top of the order.
+it "Shipday: delivered 6:55 PM"), its line in the list of checks, and the strip at the top of the order.
 Whoever takes the money taps **Delivered** as ever, which asks for the payment first. If the payment is
 taken on the order itself and the check left open, the hub closes it the next time it asks Shipday.
 
 **Failed, Incomplete.** A person decides what becomes of the bag and of the check: **Came back** on the
 Deliveries screen puts it with the waiting ones again, or the check is voided. The check says "Shipday:
-failed 19:02" until then.
+failed 7:02 PM" until then.
 
 What keeps it from doing harm:
 
@@ -397,7 +398,7 @@ What keeps it from doing harm:
   more (the customer comes for it after all), and one somebody marked delivered already stay as they are. A
   check that is out already, with whoever, is not sent out again.
 - **Only what a person could have tapped.** A check the kitchen never had (nothing sent, not marked ready)
-  is not moved, as the POS's own Out refuses it. It says "Shipday: picked up 18:40" so somebody sees that
+  is not moved, as the POS's own Out refuses it. It says "Shipday: picked up 6:40 PM" so somebody sees that
   the bag is gone and the check never went to the kitchen.
 - **Once.** The hub writes each step of a delivery one time, however often it asks. What a person does
   afterwards stands: a bag that came back is not sent out again because Shipday still says picked up
@@ -565,11 +566,12 @@ most.
 **Which checks are looked at.** Today's deliveries on the POS (the day of service that is running, which
 ends at 4 in the morning), voided ones too: a delivery still out in Shipday whose check was voided is worth
 seeing. And **every delivery check that is still open from another day**. The Deliveries screen lists every
-open delivery, so one that nobody ended in Shipday and nobody closed on the POS is still there the morning
-after, and it is still the same delivery. (Until 2026-11-30 only today's were looked at, and from 4 in the
-morning each such delivery was on the screen twice: as its check, "Not in Shipday", and as Shipday's own
-card, "Not on the POS". The owner saw it at 5:59 that morning: "under deliveries, I'm getting two deliveries
-for each delivery order.")
+open delivery of the last three days, so one that nobody ended in Shipday and nobody closed on the POS is
+still there the morning after, and it is still the same delivery. (One older than that is off the POS's
+lists, `left-open.md`: where Shipday still has it going, it stands as Shipday's own card, which names its
+check. Until 2026-11-30 only today's were looked at, and from 4 in the morning each such delivery was on the
+screen twice: as its check, "Not in Shipday", and as Shipday's own card, "Not on the POS". The owner saw it
+at 5:59 that morning: "under deliveries, I'm getting two deliveries for each delivery order.")
 
 A check of another day is treated with more care than today's:
 
@@ -683,7 +685,7 @@ real one. What may turn out otherwise:
 - **Ready for pickup.** The page gives the call and its one field, and nothing else: not who is told, not
   whether a delivery needs a driver first (the hub sends it for one without), not whether it can be taken
   back, not what a second telling does, and its example of a refusal is an empty answer. Nothing Shipday lists
-  of a delivery says afterwards that it was marked, so "told 18:30" on the card means only that Shipday
+  of a delivery says afterwards that it was marked, so "told 6:30 PM" on the card means only that Shipday
   answered yes. **The hub sends it by itself from the moment it is updated**, for every delivery whose check
   is marked Ready, also the ones that stand at Ready at that moment. The first evening, mark one delivery's
   check Ready, see that its card on the Deliveries screen says "Ready for pickup · told …" within a few

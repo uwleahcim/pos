@@ -3,8 +3,6 @@
 /// checks on the whole menu before it saves anything.
 library;
 
-import 'dart:convert';
-
 /// The kinds the editor writes, in the order the backend's catalog lists them.
 const kinds = [
   'unit',
@@ -52,8 +50,17 @@ String factorText(double factor) => factor == factor.roundToDouble() ? '${factor
 
 double? _factorOf(Object? stored) => stored == null ? null : double.tryParse('$stored');
 
-/// A copy deep enough to edit without touching the original.
-Map<String, dynamic> copyRow(Map<String, dynamic> row) => jsonDecode(jsonEncode(row)) as Map<String, dynamic>;
+/// A copy deep enough to edit without touching the original. Its words are the very words of the original, not
+/// others that say the same: that makes it quick, and the two are quickly compared ([MenuCatalog.changes]).
+Map<String, dynamic> copyRow(Map<dynamic, dynamic> row) => {
+  for (final e in row.entries) e.key as String: _copied(e.value),
+};
+
+dynamic _copied(dynamic value) => switch (value) {
+  final Map<dynamic, dynamic> fields => copyRow(fields),
+  final List<dynamic> list => [for (final one in list) _copied(one)],
+  _ => value,
+};
 
 class Problem {
   const Problem(this.code, this.message);
@@ -93,6 +100,37 @@ class MenuCatalog {
   final Map<String, Map<String, Map<String, dynamic>>> _rows;
   List<Problem> warnings = const [];
 
+  /// The sizes by their dish, the options by their group and the places on the menus by the dish that stands there,
+  /// each kind gone through once and kept until one of it comes or goes: a page asks about every dish of the menu,
+  /// and looking through every size for each of them took a fifth of what a letter typed in the editor took. What
+  /// one of these belongs to is never written into it again, so nothing moves from one list to another; the order
+  /// within a list can change in place, and is made anew each time.
+  final _lists = <String, Map<Object?, List<Map<String, dynamic>>>>{};
+
+  List<Map<String, dynamic>> _listOf(String kind, String whose, String owner) {
+    var lists = _lists[kind];
+    if (lists == null) {
+      lists = _lists[kind] = {};
+      for (final row in all(kind)) {
+        (lists[row[whose]] ??= []).add(row);
+      }
+    }
+    return lists[owner] ?? const [];
+  }
+
+  /// The dishes, the sizes and the options of the whole menu in their order, each kind put in order once. What was
+  /// moved in its place since is seen by looking over them, two neighbours at a time, which is quickly done;
+  /// putting 539 dishes in order asks each of them for its place some twenty times.
+  final _orders = <String, List<Map<String, dynamic>>>{};
+
+  List<Map<String, dynamic>> _inOrder(String kind) {
+    final rows = _orders[kind] ??= _sorted(all(kind));
+    for (var i = 1; i < rows.length; i++) {
+      if (_byOrder(rows[i - 1], rows[i]) > 0) return _orders[kind] = _sorted(rows);
+    }
+    return rows;
+  }
+
   Map<String, dynamic>? get(String kind, String key) => _rows[kind]?[key];
   Iterable<Map<String, dynamic>> all(String kind) => _rows[kind]!.values;
 
@@ -102,26 +140,32 @@ class MenuCatalog {
     final key = keyOf(kind, row);
     if (replacing != null && replacing != key) _rows[kind]!.remove(replacing);
     _rows[kind]![key] = row;
+    _cameOrWent(kind);
   }
 
-  void delete(String kind, String key) => _rows[kind]!.remove(key);
+  void delete(String kind, String key) {
+    _rows[kind]!.remove(key);
+    _cameOrWent(kind);
+  }
+
+  void _cameOrWent(String kind) {
+    _lists.remove(kind);
+    _orders.remove(kind);
+  }
 
   /// A definition as the hub had it when the menu was read, whatever was changed here since; null for one
   /// that is new. To read, never to change.
   Map<String, dynamic>? saved(String kind, String key) => _original[kind]?[key];
 
-  bool isChanged(String kind, String key) {
-    final now = _rows[kind]![key], was = _original[kind]?[key];
-    if (now == null || was == null) return now != was;
-    return !_same(now, was);
-  }
+  bool isChanged(String kind, String key) => !_same(_rows[kind]![key], _original[kind]?[key]);
 
   /// What the backend needs to make its menu this one: a put for every new or changed definition, a delete
   /// for every one that went.
   List<Map<String, dynamic>> changes() => [
     for (final kind in kinds)
-      for (final e in _rows[kind]!.entries)
-        if (isChanged(kind, e.key)) {'kind': kind, 'op': 'put', 'data': e.value},
+      if (_original[kind] ?? const <String, Map<String, dynamic>>{} case final was)
+        for (final MapEntry(:key, value: now) in _rows[kind]!.entries)
+          if (!_same(now, was[key])) {'kind': kind, 'op': 'put', 'data': now},
     for (final kind in kinds.reversed)
       for (final key in (_original[kind] ?? const {}).keys)
         if (!_rows[kind]!.containsKey(key)) {'kind': kind, 'op': 'delete', 'key': key},
@@ -132,10 +176,13 @@ class MenuCatalog {
   /// How many changes those are, as the Save button counts them, and the word that they were saved: one for
   /// each definition. A dish's place on a menu holds every price that menu has of its own for the dish, each
   /// typed in a box of its own: it counts one for each of them that is another, and one for the rest of it.
-  int get changed {
+  int get changed => countOf(changes());
+
+  /// [changed], of [changes] worked out already.
+  int countOf(List<Map<String, dynamic>> changes) {
     Map<String, dynamic> without(Map<String, dynamic> entry) => {...entry}..remove('price_overrides');
     var count = 0;
-    for (final change in changes()) {
+    for (final change in changes) {
       final now = change['kind'] == 'entry' ? change['data'] as Map<String, dynamic>? : null;
       final was = now == null ? null : saved('entry', keyOf('entry', now));
       if (now == null || was == null) {
@@ -149,11 +196,41 @@ class MenuCatalog {
     return count;
   }
 
+  /// What [changes] are made of, each by its kind and its key: to ask of many definitions whether they are
+  /// changed. ([isChanged] compares the one it is asked of, and [changes] every one of the menu.)
+  static Set<(String, String)> keysOf(List<Map<String, dynamic>> changes) => {
+    for (final change in changes)
+      (
+        change['kind'] as String,
+        change['key'] as String? ?? keyOf(change['kind'] as String, change['data'] as Map<String, dynamic>),
+      ),
+  };
+
+  /// Whether this menu, as it was read, has all of [changes] that another copy of it lists (its [changes]):
+  /// they were saved. What else is in it says nothing, somebody else may have saved that.
+  bool has(List<Map<String, dynamic>> changes) => changes.every((change) {
+    final rows = _original[change['kind']] ?? const {};
+    if (change['op'] == 'delete') return !rows.containsKey(change['key']);
+    final sent = change['data'] as Map<String, dynamic>;
+    final kept = rows[keyOf(change['kind'] as String, sent)];
+    return kept != null && sent.entries.every((e) => _same(e.value, kept[e.key]));
+  });
+
   // --- the shapes the screens list ---------------------------------------------------------------------
 
   List<Map<String, dynamic>> categories() => _sorted(all('category'));
 
   List<Map<String, dynamic>> itemsIn(String category) => _sorted(all('item').where((i) => i['category'] == category));
+
+  /// Every category's dishes by the category's code, each category's in menu order: [itemsIn] for the whole
+  /// menu in one pass, for a page that lists them all.
+  Map<String, List<Map<String, dynamic>>> itemsByCategory() {
+    final by = <String, List<Map<String, dynamic>>>{};
+    for (final i in _inOrder('item')) {
+      (by['${i['category']}'] ??= []).add(i);
+    }
+    return by;
+  }
 
   /// A category with the categories above it, nearest first.
   List<String> categoryChain(String categoryKey) {
@@ -170,27 +247,27 @@ class MenuCatalog {
   List<Map<String, dynamic>> itemsUnder(String categoryKey) =>
       _sorted(all('item').where((i) => categoryChain(i['category'] as String).contains(categoryKey)));
 
-  List<Map<String, dynamic>> variantsOf(String item) => _sorted(all('variant').where((v) => v['item'] == item));
+  List<Map<String, dynamic>> variantsOf(String item) => _sorted(_listOf('variant', 'item', item));
 
   /// Every dish's sizes by the dish's code, each dish's in menu order: [variantsOf] for the whole menu in one
   /// pass, for a page that lists them all.
   Map<String, List<Map<String, dynamic>>> variantsByItem() {
     final by = <String, List<Map<String, dynamic>>>{};
-    for (final v in _sorted(all('variant'))) {
+    for (final v in _inOrder('variant')) {
       (by['${v['item']}'] ??= []).add(v);
     }
     return by;
   }
 
-  List<Map<String, dynamic>> entriesOf(String item) => all('entry').where((e) => e['item'] == item).toList();
+  List<Map<String, dynamic>> entriesOf(String item) => _listOf('entry', 'item', item).toList();
 
-  List<Map<String, dynamic>> optionsOf(String group) => _sorted(all('option').where((o) => o['group'] == group));
+  List<Map<String, dynamic>> optionsOf(String group) => _sorted(_listOf('option', 'group', group));
 
   /// Every group's options by the group's code, each group's in its own order: [optionsOf] for the whole
   /// menu in one pass, for a page that lists them all.
   Map<String, List<Map<String, dynamic>>> optionsByGroup() {
     final by = <String, List<Map<String, dynamic>>>{};
-    for (final o in _sorted(all('option'))) {
+    for (final o in _inOrder('option')) {
       (by['${o['group']}'] ??= []).add(o);
     }
     return by;
@@ -287,11 +364,12 @@ class MenuCatalog {
     group['word_factors'] = own.isEmpty ? null : own;
   }
 
-  static List<Map<String, dynamic>> _sorted(Iterable<Map<String, dynamic>> rows) => rows.toList()
-    ..sort((a, b) {
-      final bySort = ((a['sort'] as int?) ?? 0).compareTo((b['sort'] as int?) ?? 0);
-      return bySort != 0 ? bySort : '${a['code'] ?? a['id']}'.compareTo('${b['code'] ?? b['id']}');
-    });
+  static List<Map<String, dynamic>> _sorted(Iterable<Map<String, dynamic>> rows) => rows.toList()..sort(_byOrder);
+
+  static int _byOrder(Map<String, dynamic> a, Map<String, dynamic> b) {
+    final bySort = ((a['sort'] as int?) ?? 0).compareTo((b['sort'] as int?) ?? 0);
+    return bySort != 0 ? bySort : '${a['code'] ?? a['id']}'.compareTo('${b['code'] ?? b['id']}');
+  }
 }
 
 /// The names of a dish that are no language of the menu: what its kitchen ticket calls it, in English
@@ -309,10 +387,20 @@ String nameOf(Map<String, dynamic>? row, [String locale = 'en']) {
   return '${row?['code'] ?? row?['id'] ?? ''}';
 }
 
+/// Whether two rows, or two things that stand in them, say the same.
 bool _same(Object? a, Object? b) {
+  if (identical(a, b)) return true;
   if (a is Map && b is Map) {
     if (a.length != b.length) return false;
-    return a.keys.every((k) => b.containsKey(k) && _same(a[k], b[k]));
+    var same = true;
+    // (for every field of the menu, with each letter typed: `forEach` takes half the time of a `for` over the entries,
+    // and nearly every word is the very one of the row that was read, [copyRow])
+    a.forEach((key, value) {
+      if (!same) return;
+      final other = b[key];
+      same = (identical(value, other) || _same(value, other)) && (other != null || b.containsKey(key));
+    });
+    return same;
   }
   if (a is List && b is List) {
     if (a.length != b.length) return false;

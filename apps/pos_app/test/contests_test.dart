@@ -4,6 +4,7 @@ import 'package:pos_app/contests.dart';
 import 'package:pos_app/screens/contests_screen.dart';
 import 'package:pos_app/screens/dish_finder.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/session.dart';
 
 import 'hub.dart';
@@ -76,9 +77,12 @@ Future<Terminal> pumpContests(
   tester.view.physicalSize = size;
   await tester.pumpWidget(
     MaterialApp(
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
+      builder: (context, child) => HubLink(
+        api: t.api,
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
       ),
       home: ContestsScreen(
         api: t.api,
@@ -157,12 +161,12 @@ void main() {
     test('where it stands in time is said against the day of the hub', () {
       Contest between(String first, String last) => on(Hub.contest('a', 'x', first: first, last: last));
       expect(stateWords(between('2026-11-17', '2026-11-20'), monday), 'Starts tomorrow');
-      expect(stateWords(between('2026-11-20', '2026-11-22'), monday), 'Starts Fri Nov 20');
+      expect(stateWords(between('2026-11-20', '2026-11-22'), monday), 'Starts Fri, Nov 20');
       expect(stateWords(between('2026-11-16', '2026-11-16'), monday), 'Ends today');
       expect(stateWords(between('2026-11-10', '2026-11-17'), monday), '1 day left');
       expect(stateWords(between('2026-11-01', '2026-11-30'), monday), '14 days left');
       expect(stateWords(between('2026-11-09', '2026-11-15'), monday), 'Ended yesterday');
-      expect(stateWords(between('2026-11-03', '2026-11-09'), monday), 'Ended Mon Nov 9');
+      expect(stateWords(between('2026-11-03', '2026-11-09'), monday), 'Ended Mon, Nov 9');
       // the clocks go back on the 1st of November: the days are still whole
       final autumn = on(
         Hub.contest('a', 'x', first: '2026-10-20', last: '2026-11-05'),
@@ -312,7 +316,7 @@ void main() {
           .widgetList<Text>(
             find.descendant(
               of: find.byKey(ValueKey('contest-row:mai-tai-month:$staffId')),
-              matching: find.byType(Text),
+              matching: find.bySubtype<Text>(),
             ),
           )
           .map((text) => text.data)
@@ -345,10 +349,10 @@ void main() {
           hub.contestBoards['weekend'] = [Hub.contestRow('s1', 'Amy', null), Hub.contestRow('s2', 'Ben', null)];
         },
       );
-      expect(words(tester, 'contest-state:mai-tai-month'), 'Ended Mon Nov 9');
+      expect(words(tester, 'contest-state:mai-tai-month'), 'Ended Mon, Nov 9');
       expect(words(tester, 'contest-front:mai-tai-month'), 'Won by Ben');
       expect(words(tester, 'contest-mine:mai-tai-month'), '2nd of 3 · 14');
-      expect(words(tester, 'contest-state:weekend'), 'Starts Fri Nov 20');
+      expect(words(tester, 'contest-state:weekend'), 'Starts Fri, Nov 20');
       expect(words(tester, 'contest-mine:weekend'), 'You are in · 2 take part');
       expect(find.byKey(const ValueKey('contest-front:weekend')), findsNothing);
     });
@@ -417,14 +421,17 @@ void main() {
       expect(words(tester, 'contest-board:monday-night'), 'Each person sees only their own number');
       String row(String staffId) => tester
           .widgetList<Text>(
-            find.descendant(of: find.byKey(ValueKey('contest-row:monday-night:$staffId')), matching: find.byType(Text)),
+            find.descendant(
+              of: find.byKey(ValueKey('contest-row:monday-night:$staffId')),
+              matching: find.bySubtype<Text>(),
+            ),
           )
           .map((text) => text.data)
           .join(' | ');
       expect(row('s1'), '1 | Amy | 6 dishes | \$52.10');
       expect(row('s2'), '2 | Ben | 1 dish | \$6.50');
       expect(words(tester, 'contest-others:monday-night'), 'Rung by people who are not in it: \$2.95');
-      expect(find.textContaining('Set up by Mike, today 15:00'), findsOneWidget);
+      expect(find.textContaining('Set up by Mike, today 3:00 PM'), findsOneWidget);
       expect(t.hub.contestBoardAsks, ['monday-night']);
       expect(t.hub.contestAsks, isEmpty);
     });
@@ -443,6 +450,84 @@ void main() {
       expect(words(tester, 'contest-front:mai-tai-month'), 'Won by Ben');
       expect(find.byKey(const ValueKey('contest-rows:mai-tai-month')), findsOneWidget);
       expect(find.byKey(const ValueKey('contest-show:mai-tai-month')), findsNothing);
+    });
+
+    testWidgets('a board the hub does not give says why, and is asked for again at the next tap', (tester) async {
+      final t = await pumpContests(
+        tester,
+        token: 'tok-admin',
+        hub: (hub) => maiTais(hub, first: '2026-10-01', last: '2026-10-31'),
+      );
+      t.hub.refuseContestBoard = 500;
+      await tapKey(tester, 'contest-show:mai-tai-month');
+      expect(find.text('That board could not be read. Something went wrong on the hub.'), findsOneWidget);
+      t.hub.refuseContestBoard = null;
+      await tapKey(tester, 'contest-show:mai-tai-month');
+      expect(find.byKey(const ValueKey('contest-rows:mai-tai-month')), findsOneWidget);
+    });
+
+    // The board of a contest that runs comes with the list, by a call of its own.
+    testWidgets('a board that was lost on its way comes two seconds later, and is asked for no more then', (
+      tester,
+    ) async {
+      final t = await pumpContests(
+        tester,
+        token: 'tok-admin',
+        hub: (hub) {
+          maiTais(hub);
+          hub.cut.add('/reports/contests/mai-tai-month');
+        },
+      );
+      final board = find.byKey(const ValueKey('contest-rows:mai-tai-month'));
+      expect(
+        (board.evaluate().length, t.hub.contestBoardAsks.length),
+        (0, 0),
+        reason: 'the call never came to the hub',
+      );
+      await tester.pump(AsksAgain.soon);
+      await tester.pumpAndSettle();
+      expect(board, findsOneWidget);
+      await goBy(tester, 10);
+      expect(t.hub.contestBoardAsks, ['mai-tai-month']);
+    });
+
+    testWidgets('and one the hub failed on is not asked for over and over', (tester) async {
+      final t = await pumpContests(
+        tester,
+        token: 'tok-admin',
+        hub: (hub) {
+          maiTais(hub);
+          hub.refuseContestBoard = 500;
+        },
+      );
+      final asked = t.hub.contestBoardAsks.length;
+      await goBy(tester, 10);
+      expect(t.hub.contestBoardAsks, hasLength(asked));
+    });
+
+    // It stayed on "Adding it up…" and could not be pressed until the screen was left.
+    testWidgets("a board asked for once the manager's hour is over can be asked for after the next PIN", (
+      tester,
+    ) async {
+      final t = await pumpContests(
+        tester,
+        who: const Staff(staffId: 's3', name: 'Mike', role: 'manager', method: 'pin'),
+        hub: (hub) => maiTais(hub, first: '2026-10-01', last: '2026-10-31'),
+      );
+      Future<void> typePin() async {
+        await tapKey(tester, 'contests-unlock');
+        await tester.enterText(find.byType(TextField), '9999');
+        await tester.pumpAndSettle();
+      }
+
+      await typePin();
+      t.hub.refuseContestBoard = 401;
+      await tapKey(tester, 'contest-show:mai-tai-month');
+      expect(find.text("The manager's hour is over. Type the PIN again to change the contests."), findsOneWidget);
+      t.hub.refuseContestBoard = null;
+      await typePin();
+      await tapKey(tester, 'contest-show:mai-tai-month');
+      expect(find.byKey(const ValueKey('contest-rows:mai-tai-month')), findsOneWidget);
     });
 
     testWidgets('sets a contest on sales up with a name: a week from today, the servers and the bartenders', (
@@ -542,7 +627,7 @@ void main() {
       expect(words(tester, 'contest-days'), '31 days');
       await tapKey(tester, 'contest-save');
       expect((sent(t.hub).single['first'], sent(t.hub).single['last']), ('2026-12-01', '2026-12-31'));
-      expect(words(tester, 'contest-state:december'), 'Starts Tue Dec 1');
+      expect(words(tester, 'contest-state:december'), 'Starts Tue, Dec 1');
       // not begun: there is no board to show yet
       expect(find.byKey(const ValueKey('contest-show:december')), findsNothing);
     });
@@ -729,7 +814,7 @@ void main() {
       }
 
       expect(await line(), startsWith('None set up'));
-      expect(await line(older: true), contains('older hub'));
+      expect(await line(older: true), 'This hub is older than the contests: update it (sudo hubctl update)');
     });
   });
 }

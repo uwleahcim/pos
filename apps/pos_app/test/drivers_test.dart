@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/check_history.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/deliveries.dart';
 import 'package:pos_app/powers.dart';
 import 'package:pos_app/roster.dart';
@@ -59,7 +60,7 @@ Map<String, dynamic> bag(
   return o;
 }
 
-Order read(Map<String, dynamic> json) => Order.fromJson(json);
+Order read(Map<String, dynamic> json) => readOrder(json);
 
 /// The Deliveries screen, opened from the menu of the list of checks, with [who] signed in on a hub whose
 /// staff has drivers.
@@ -101,13 +102,13 @@ List<String> cards(WidgetTester tester, String kind) => [
 ];
 
 String words(WidgetTester tester, String name) => [
-  for (final text in tester.widgetList<Text>(find.descendant(of: key(name), matching: find.byType(Text))))
+  for (final text in tester.widgetList<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())))
     text.data ?? '',
 ].join(' | ');
 
 /// The title of one of the two lists: "Waiting · 3".
 String heading(WidgetTester tester, String name) =>
-    tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text)).first).data!;
+    tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>()).first).data!;
 
 void main() {
   final now = soon.subtract(const Duration(minutes: 20));
@@ -221,7 +222,7 @@ void main() {
       final left = now.millisecondsSinceEpoch;
       expect(outFor(left, now.add(const Duration(seconds: 40))), 'just now');
       expect(outFor(left, now.add(const Duration(minutes: 12))), '12 min');
-      expect(outFor(left, now.add(const Duration(minutes: 65))), '1 h 05');
+      expect(outFor(left, now.add(const Duration(minutes: 65))), '1 h 5 min');
     });
 
     test('the history says who it left with, a hand-over, and that it came back', () {
@@ -376,7 +377,7 @@ void main() {
       final at = clockTime(soon.millisecondsSinceEpoch);
       expect(
         find.text(
-          '1 items · open · fired · there $at · pay at the door · OUT · Tom since ${clockTime(left['out_at'] as int)} · $elm',
+          '1 item · open · fired · there $at · pay at the door · OUT · Tom since ${clockTime(left['out_at'] as int)} · $elm',
         ),
         findsOneWidget,
       );
@@ -511,7 +512,7 @@ void main() {
       Card card(String id) =>
           tester.widget<Card>(find.descendant(of: key('waiting-$id'), matching: find.byType(Card)).first);
       Offset words(String id) =>
-          tester.getTopLeft(find.descendant(of: key('waiting-$id'), matching: find.byType(Text)).first);
+          tester.getTopLeft(find.descendant(of: key('waiting-$id'), matching: find.bySubtype<Text>()).first);
       List<Object> places() => [
         for (final id in bags) ...[tester.getRect(key('waiting-$id')), words(id)],
       ];
@@ -526,13 +527,13 @@ void main() {
       final before = places();
       expect([for (final id in bags) card(id).color], [null, null, null]);
       expect(edges(), [plain, plain, plain]);
-      expect(tester.getSemantics(key('waiting-w2')), isSemantics(isSelected: false));
+      expect(tester.getSemantics(key('waiting-w2')), isSemantics(hasCheckedState: true, isChecked: false));
 
       await tapKey(tester, 'waiting-w2');
       expect([for (final id in bags) card(id).color], [null, scheme.secondaryContainer, null]);
       // lit on its ground and on its edge, and the thicker edge takes no room (the places below)
       expect(edges(), [plain, (scheme.secondary, 2.0), plain]);
-      expect(tester.getSemantics(key('waiting-w2')), isSemantics(isSelected: true));
+      expect(tester.getSemantics(key('waiting-w2')), isSemantics(hasCheckedState: true, isChecked: true));
       expect(places(), before);
       for (final mark in [Icons.check_circle, Icons.radio_button_unchecked, Icons.schedule]) {
         expect(find.byIcon(mark), findsNothing);

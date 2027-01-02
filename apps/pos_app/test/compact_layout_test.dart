@@ -23,6 +23,8 @@ import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hub.dart' show answeredOrder, readOrder;
+
 Map<String, dynamic> fixture(String name) =>
     jsonDecode(File('test/fixtures/$name.json').readAsStringSync()) as Map<String, dynamic>;
 
@@ -97,7 +99,7 @@ void main() {
     });
 
     test('the screen shows a new quantity at once and prices it from the backend', () {
-      final order = Order.fromJson({
+      final order = readOrder({
         'order_id': 'o1',
         'lines': {'L1': line('Egg roll', 1)},
       });
@@ -144,7 +146,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('status')));
     await tester.pumpAndSettle();
     expect(find.text('Everything is sent'), findsOneWidget);
-    expect(find.text('Backends, in failover order'), findsOneWidget);
+    expect(find.text('Hubs, in the order they are tried'), findsOneWidget);
   });
 
   testWidgets('the menu opens on its categories and a pull down at the top goes back', (tester) async {
@@ -310,11 +312,13 @@ void main() {
       client: MockClient((request) async {
         switch (request.url.path) {
           case '/orders/o1':
-            return json({
-              'order_id': 'o1',
-              'fields': {'table': 'A1', 'guests': 2},
-              'lines': {'L1': line('Egg roll', 1), 'L2': line('Beef with Broccoli', 2, fired: true)},
-            });
+            return json(
+              answeredOrder({
+                'order_id': 'o1',
+                'fields': {'table': 'A1', 'guests': 2},
+                'lines': {'L1': line('Egg roll', 1), 'L2': line('Beef with Broccoli', 2, fired: true)},
+              }),
+            );
           case '/orders/o1/check':
             return json({
               'lines': [
@@ -331,7 +335,7 @@ void main() {
           case '/orders/o1/ops':
             return http.Response('down', 503); // offline: what the screen sent stays in the outbox to look at
         }
-        return json({'revision': 0});
+        return json({'detail': 'Not Found'}, 404);
       }),
     );
     final outbox = Outbox(api, settings, store: MemoryStore());
@@ -420,11 +424,13 @@ void main() {
       client: MockClient((request) async {
         switch (request.url.path) {
           case '/orders/o1':
-            return json({
-              'order_id': 'o1',
-              'fields': {'table': 'A1', 'guests': 2},
-              'lines': {'L1': line('Egg roll', 1)},
-            });
+            return json(
+              answeredOrder({
+                'order_id': 'o1',
+                'fields': {'table': 'A1', 'guests': 2},
+                'lines': {'L1': line('Egg roll', 1)},
+              }),
+            );
           case '/orders/o1/check':
             return json({
               'lines': [
@@ -440,7 +446,7 @@ void main() {
           case '/orders/o1/ops':
             return http.Response('down', 503);
         }
-        return json({'revision': 0});
+        return json({'detail': 'Not Found'}, 404);
       }),
     );
     final outbox = Outbox(api, settings, store: MemoryStore());
@@ -496,11 +502,13 @@ void main() {
       client: MockClient((request) async {
         switch (request.url.path) {
           case '/orders/o1':
-            return json({
-              'order_id': 'o1',
-              'fields': {'table': 'A1', 'guests': 3},
-              'lines': lines,
-            });
+            return json(
+              answeredOrder({
+                'order_id': 'o1',
+                'fields': {'table': 'A1', 'guests': 3},
+                'lines': lines,
+              }),
+            );
           case '/orders/o1/check':
             return json({'lines': [], 'subtotal': '0.00', 'tax_rate_pct': '7.00', 'tax': '0.00', 'total': '0.00'});
           case '/menu':
@@ -508,7 +516,7 @@ void main() {
           case '/orders/o1/ops':
             return http.Response('down', 503);
         }
-        return json({'revision': 0});
+        return json({'detail': 'Not Found'}, 404);
       }),
     );
     final outbox = Outbox(api, settings, store: MemoryStore());
@@ -560,6 +568,8 @@ void main() {
     final api = PosApi(
       settings,
       client: MockClient((request) async {
+        if (request.url.path == '/health') return json({'status': 'ok'});
+        if (request.method == 'GET') return http.Response('no such thing', 404); // (what is set for signing in)
         final pin = (jsonDecode(request.body) as Map)['pin'];
         if (pin == '1111') {
           return json({'staff_id': 's1', 'name': 'Amy', 'role': 'server', 'method': 'pin'});

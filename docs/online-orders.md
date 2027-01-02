@@ -174,7 +174,7 @@ hub's terminal does the same, and its command is under each step.
    installed by hand: the hub has the program already. On the card **Cloudflare Tunnel (the way in)**:
    **Paste the token**, paste the whole command or only that word, and Save. The card says "On its way to
    Cloudflare, not connected yet" and, a few seconds later and by itself, "Connected to Cloudflare since
-   14:02". If Cloudflare does not take the token, the card says that instead.
+   2:02 PM". If Cloudflare does not take the token, the card says that instead.
 
    In the terminal: `sudo hubctl online tunnel token`. It asks for the token, does not show it, and says
    when the tunnel has reached Cloudflare.
@@ -508,7 +508,7 @@ online orders themselves.
   for it until a host picks one.
 - **It is no check and no sale**, and no money is taken for it.
 - **Only what the book needs is copied.** No e-mail address, no consent to marketing.
-- **Made to fit the book.** A name longer than the book's 24 letters is shortened to the family name, or
+- **Made to fit the book.** A name longer than the book's 40 letters is shortened to the family name, or
   the first name. A note longer than 80 letters is cut and ends in "…": the whole of it is in GloriaFood's
   app. A phone number the book would not take is left out, and the list To look at says so.
 - **A table booked with its dishes ordered ahead** goes into the book too. Its note begins "Ordered ahead:
@@ -551,7 +551,10 @@ screen. Four things say that it came from the website.
 - **On the order's own screen**, a slim strip under the bar: "From the website · paid online", and under it
   what the customer wrote for the whole order, "Customer wrote: no onions in anything". A long note shows
   two lines; a tap shows every word, with GloriaFood's own number for the order (what to find it by in
-  GloriaFood's app) and what the website charged. The strip is to read: nothing on it can be changed.
+  GloriaFood's app) and what the website charged. The strip is to read: nothing on it can be changed. With several
+  websites it names the site too, and on a phone that can be more than its two lines hold. How the order is paid is
+  what the counter needs, so that is never cut: "From the website" goes first, then the site's name, and a tap says
+  both.
 - **The payment on the check** reads **Paid online**, where it read "Paid elsewhere". The check's history
   says the same.
 - **In the order's details**, the **Email** box holds the address the customer gave the website, with the
@@ -597,7 +600,7 @@ checks, which pushed every row down as it came):
 
 - **On a tablet or a Mac** the button stands in a manager's row all the time, with its word where the row
   has room and as a globe where it has not. The number to look at is on its corner; while no order arrives
-  the button is red. Pointing at it says the rest ("Online orders: Not arriving since 18:40").
+  the button is red. Pointing at it says the rest ("Online orders: Not arriving since 6:40 PM").
 - **On a phone**, which has no room for the button, a few words stand under the manager's name in the top
   row ("3 online to look at", in red "Online orders stopped"), in the room the row has there; **More**
   carries its red dot, and the tile **Online orders** in the menu says the same.
@@ -611,7 +614,9 @@ Servers, bartenders and hosts see no such mark. An order that comes in the norma
 ticket prints and it is in the list of checks.
 
 **Online orders** opens from that button, from the menu of the list of checks (managers and owners, on a hub
-that takes online orders) and from **Location › Online orders**, whose row says in one line how they stand.
+that takes online orders) and from **Location › Online orders**, whose row says how they stand, what needs a look
+first: "1 to look at · today 3 came, 2 on the POS". Where the orders of one of several websites do not arrive, it says
+which.
 It shows:
 
 - **what is wrong right now**, in a box at the top, with what to do about it. Besides the red one there
@@ -670,7 +675,7 @@ where the to-go orders print, alerts a manager's screen, and is listed on the sc
 | **It is cancelled in GloriaFood, and it was already paid at the POS, picked up, out with a driver, or closed** | Nothing of it is voided. The slip and the list say that it was cancelled and why it is still on the POS: a manager decides |
 | **GloriaFood's answer cannot be read at all** | It is kept as it came, and a slip says to look at GloriaFood's app (at most one slip a quarter of an hour) |
 | **GloriaFood does not answer** when asked | Nothing is lost: it keeps the orders until the hub asks again. `hubctl online status` says since when and why ("refused the key", "did not answer in time") |
-| **The hub is stopped, or loses its power, in the second it is asking GloriaFood** | GloriaFood hands an order over once, so an order in an answer the hub never wrote down is in GloriaFood's app and nowhere on the POS. The hub cannot get it back, so it says so when it starts: a slip, ONLINE ORDERS: LOOK, "The hub stopped while it was asking GloriaFood at 18:42. An order accepted just before may be only in GloriaFood's app.", an alert for a manager, and a line under To look at. Hold GloriaFood's app against the list of checks for the minutes before that time and ring in by hand what is missing; most times nothing is. See [A hub that is cut off while it asks](#a-hub-that-is-cut-off-while-it-asks) |
+| **The hub is stopped, or loses its power, in the second it is asking GloriaFood** | GloriaFood hands an order over once, so an order in an answer the hub never wrote down is in GloriaFood's app and nowhere on the POS. The hub cannot get it back, so it says so when it starts: a slip, ONLINE ORDERS: LOOK, "The hub stopped while it was asking GloriaFood at 6:42 PM. An order accepted just before may be only in GloriaFood's app.", an alert for a manager, and a line under To look at. Hold GloriaFood's app against the list of checks for the minutes before that time and ring in by hand what is missing; most times nothing is. See [A hub that is cut off while it asks](#a-hub-that-is-cut-off-while-it-asks) |
 | **Pushes are turned away** (the key in GloriaFood's admin is not the one on the hub) | Nothing of them is read or kept. The orders arrive by the asking, a minute later than they could. `hubctl online status` counts the pushes turned away, and says so in plain words when orders come only by asking while pushes are turned away. Replace the key on the card GloriaFood push key (or `sudo hubctl online push key`) with the one in GloriaFood's admin, or make a new one and put it into both |
 | **The door or the tunnel is down**, or the internet is | The same: the asking brings the orders once the hub can call out again. The tunnel's card under Keys and connections says whether it is connected and why not, as does `sudo hubctl online tunnel status`, and **Try it** says where the way in stops |
 | **The test works, but GloriaFood's pushes never arrive**: nothing "sent by GloriaFood" and nothing "turned away" | The orders arrive by the asking. Something before the door is stopping the pushes. Look at the address in GloriaFood's admin first. With Cloudflare, look at its security log for that hostname: a setting that stops robots can stop GloriaFood's server too |
@@ -690,7 +695,7 @@ built nobody was told.
   what GloriaFood answered is written down. A hub that starts and still finds it there knows the hub
   before it never got that far, and says so, once: the slip above where the to-go orders print, the alert
   on a manager's screen ("Online orders: 1 to look at"), and a line in the list on the screen Online orders
-  and in `sudo hubctl online status` ("the hub stopped while it was asking GloriaFood at 18:42: an order
+  and in `sudo hubctl online status` ("the hub stopped while it was asking GloriaFood at 6:42 PM: an order
   accepted just before may be only in GloriaFood's app"). On a pair of hubs, the one that takes over says
   it.
 - **It says "may".** The hub cannot know whether that answer held an order. Most askings bring none, so

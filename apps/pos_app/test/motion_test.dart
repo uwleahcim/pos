@@ -824,7 +824,7 @@ void main() {
       expect(most, greaterThan(1.2), reason: 'it says where the dish went');
       await tester.pumpAndSettle();
       expect(scale(), 1);
-      expect(tester.widget<Text>(find.descendant(of: count, matching: find.byType(Text))).data, '1');
+      expect(tester.widget<Text>(find.descendant(of: count, matching: find.bySubtype<Text>())).data, '1');
 
       // one more of it: the count is there already, and jumps again for the new tap
       await tester.tap(find.byKey(const ValueKey('e:dinner:1:EGGROLL')));

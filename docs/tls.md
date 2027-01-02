@@ -77,7 +77,7 @@ days. A device that believes it is another year (a tablet whose battery ran flat
 nobody signs in, nothing is sent. The certificate is the hub's all the same, so the screen says what it found
 and not that the certificate is somebody else's: every message reads **This device's date or time looks
 wrong**, and so does the cloud's card, which says first to set the date and time (`offline-runbook.md`);
-under Encrypted, Settings names the date and time the device has ("Jan 1, 2001 09:05") and says to set
+under Encrypted, Settings names the date and time the device has ("Jan 1, 2001 9:05 AM") and says to set
 it, and says nothing of Forget, which would cure nothing here. Set the clock and the next call goes through by
 itself. If the date it names is right, the hub's own date was off when it made its certificate
 (`sudo hubctl tls` shows its days).

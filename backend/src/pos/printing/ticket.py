@@ -232,7 +232,7 @@ def render(
     b.line(header.get(ticket.kind, ticket.station).upper(), big=True, bold=True, center=True)
     if ticket.late:
         b.line(
-            f"taken {ticket.late.strftime('%H:%M')} offline, printed {ticket.at.strftime('%H:%M')}",
+            f"taken {localtime.clock_words(ticket.late)} offline, printed {localtime.clock_words(ticket.at)}",
             center=True,
             bold=True,
         )
@@ -242,7 +242,7 @@ def render(
     if ticket.kind == "notice":
         # No order at all: something whoever stands here has to look at, said as plainly as a dish.
         # It has no number of its own on it: a "#1" here would be read as an order's.
-        b.line(ticket.at.strftime("%H:%M"), center=True)
+        b.line(localtime.clock_words(ticket.at), center=True)
         b.rule()
         for i, said in enumerate(ticket.words):
             b.line(said, big=i == 0, bold=True, center=i == 0, invert=i == 0)
@@ -250,7 +250,7 @@ def render(
         b.line(f"{ticket.order_id.rsplit(':', 1)[-1][-20:]}  {ticket.at.strftime('%Y-%m-%d %H:%M:%S')}")
         b.feed(2).cut()
         return bytes(b)
-    b.columns(f"#{ticket.ticket_no}  {ticket.order_type}", ticket.at.strftime("%H:%M"))
+    b.columns(f"#{ticket.ticket_no}  {ticket.order_type}", localtime.clock_words(ticket.at))
     if ticket.test:
         # Before anything a cook reads of it: this is nobody's food.
         for said in TEST_WORDS:
@@ -267,7 +267,7 @@ def render(
         # The day too when it is not the day the ticket prints: a ticket that comes out early, or late, must
         # not be cooked for the wrong day.
         day = "" if ticket.promised.date() == ticket.at.date() else f"  {ticket.promised:%a %b} {ticket.promised.day}"
-        b.line(f"READY BY {ticket.promised:%H:%M}{day.upper()}", bold=True)
+        b.line(f"READY BY {localtime.clock_words(ticket.promised)}{day.upper()}", bold=True)
     if ticket.money is not None:
         # Under the number and the name: the third thing asked at the shelf. Money still to collect is a
         # black bar across the paper, so a bag is not handed over on the strength of a quiet line.

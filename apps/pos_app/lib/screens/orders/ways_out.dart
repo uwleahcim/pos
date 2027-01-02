@@ -94,13 +94,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
     );
     if (token == null || !mounted) return;
     final current = _quotes?.rushAt(DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs())) ?? 0;
-    final minutes = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => RushSheet(current: current),
-    );
+    final minutes = await showSheet<int>(context, builder: (_) => RushSheet(current: current));
     if (minutes == null || minutes == current || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -119,7 +113,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
         ),
       );
     } on ApiException catch (err) {
-      messenger.say(SnackBar(content: Text('The rush was not changed: ${err.message}')));
+      messenger.say(SnackBar(content: Text(notDone(err, 'the rush is as it was'))));
     }
   }
 
@@ -148,7 +142,18 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
   Future<void> _ahead() async {
     await Navigator.of(context).push(
       PosPageRoute(
-        builder: (_) => OrdersAheadScreen(api: widget.api, onOpen: _open),
+        builder: (_) => OrdersAheadScreen(api: widget.api, onOpen: _open, onOlder: _olderChecks),
+      ),
+    );
+    if (mounted) unawaited(_refresh());
+  }
+
+  /// The checks nobody closed for days (docs/left-open.md), which the lists only count: to look through, to
+  /// open, and for a manager to close in one go. The list is read again on the way back.
+  Future<void> _olderChecks() async {
+    await Navigator.of(context).push(
+      PosPageRoute<void>(
+        builder: (_) => LeftOpenScreen(api: widget.api, device: widget.settings.device, onOpen: _open),
       ),
     );
     if (mounted) unawaited(_refresh());

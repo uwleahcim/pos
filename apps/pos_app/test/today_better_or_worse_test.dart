@@ -1,12 +1,13 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/dishes_report.dart' show CategoryWhole, overWholeWords, percentBeside, together;
+import 'package:pos_app/dishes_report.dart' show CategoryWhole, overWholeWords, percentBeside;
 import 'package:pos_app/screens/dishes_screen.dart';
 import 'package:pos_app/screens/span_report.dart' show ReportLine, movedInk;
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/today_screen.dart';
 import 'package:pos_app/today.dart';
+import 'package:pos_app/words.dart' show together;
 
 import 'dishes_report_test.dart' as sold;
 import 'hub.dart';
@@ -60,7 +61,7 @@ List<String> rowOf(WidgetTester tester, int n) => sold.row(tester, 'today-food-c
 TextSpan partOf(WidgetTester tester, String line, String words) {
   TextSpan? found;
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: key(line), matching: find.byType(Text), matchRoot: true),
+    find.descendant(of: key(line), matching: find.bySubtype<Text>(), matchRoot: true),
   )) {
     text.textSpan?.visitChildren((span) {
       if (span is TextSpan && span.text == words) found = span;
@@ -530,7 +531,7 @@ void main() {
           }
           // a row's figure stands on the line of its name, at the card's right, whole
           for (var n = 0; n < 3; n++) {
-            final texts = find.descendant(of: key('today-food-cost-over:$n'), matching: find.byType(Text));
+            final texts = find.descendant(of: key('today-food-cost-over:$n'), matching: find.bySubtype<Text>());
             final words = tester.getRect(texts.at(0)), figure = tester.getRect(texts.at(1));
             expect(figure.right <= box.right && figure.left >= words.left, isTrue, reason: '$name, row $n: $figure');
             expect(figure.top < words.bottom && figure.bottom > words.top, isTrue, reason: '$name, row $n');

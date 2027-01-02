@@ -4,6 +4,7 @@
 /// shown of them and what is written back. Nothing here is saved: the editor's Save does that.
 library;
 
+import 'clock.dart';
 import 'menu_admin.dart';
 
 /// The days of the week as the hub counts them in a menu's hours, 1 (Monday) to 7 (Sunday).
@@ -62,13 +63,8 @@ String timeSent(int minutes) => minutes >= midnight
     ? _endOfDay
     : '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
-/// "11 AM", "2:30 PM", "midnight": a time in a sentence.
-String timeWords(int minutes) {
-  if (minutes % midnight == 0) return 'midnight';
-  final hour = minutes ~/ 60, minute = minutes % 60;
-  final twelve = hour % 12 == 0 ? 12 : hour % 12;
-  return '$twelve${minute == 0 ? '' : ':${minute.toString().padLeft(2, '0')}'} ${hour < 12 ? 'AM' : 'PM'}';
-}
+/// "11 AM", "2:30 PM", "midnight": a time in a sentence, as this device writes its own.
+String menuHour(int minutes) => minutes % midnight == 0 ? 'midnight' : hourShort(minutes);
 
 /// "Mon to Sat", "Mon, Wed and Fri", "every day", "no day": three days or more in a row are said by their
 /// first and last.
@@ -91,8 +87,8 @@ String openingWords(Map<String, dynamic> opening) => '${daysWords(daysOf(opening
 
 String _hoursOf(Map<String, dynamic> opening) {
   final from = opensAt(opening), to = closesAt(opening);
-  if (aroundMidnight(opening)) return 'midnight to ${timeWords(to)} and ${timeWords(from)} to midnight';
-  return from == 0 && to == midnight ? 'all day' : '${timeWords(from)} to ${timeWords(to)}';
+  if (aroundMidnight(opening)) return 'midnight to ${menuHour(to)} and ${menuHour(from)} to midnight';
+  return from == 0 && to == midnight ? 'all day' : '${menuHour(from)} to ${menuHour(to)}';
 }
 
 /// Why the hub would never open a menu at [opening], in a sentence; null where it does.
@@ -156,11 +152,17 @@ String menusLine(MenuCatalog catalog) {
 /// page says them, as they hold beside its hours, and leaves them; null for a menu that has none.
 String? datesWords(Map<String, dynamic> menu) {
   final schedule = menu['schedule'] as Map? ?? const {};
-  final from = '${schedule['from'] ?? ''}', to = '${schedule['to'] ?? ''}';
+  final from = _dateOf(schedule['from']), to = _dateOf(schedule['to']);
   if (from.isEmpty && to.isEmpty) return null;
   final days = [if (from.isNotEmpty) 'from $from', if (to.isNotEmpty) 'until $to'].join(' ');
   return 'Only $days: that is set on the hub.';
 }
+
+/// A day as the hub keeps one ("2026-12-31"), as people write it, with its year; what is no day as it came.
+String _dateOf(Object? value) => switch (DateTime.tryParse('${value ?? ''}')) {
+  final day? => '${monthDay(day)}, ${day.year}',
+  null => '${value ?? ''}',
+};
 
 /// What a new opening time starts as beside those a menu has ([others]): lunch, on the days that have no hours
 /// yet, or on every day where each has some.

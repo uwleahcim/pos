@@ -54,9 +54,8 @@ class HubMachine {
           if (row is Map) HubStart.fromJson(row.cast<String, dynamic>()),
     ],
     trouble: [
-      if (json['trouble'] is List)
-        for (final kind in json['trouble'] as List)
-          if (kind is String) kind,
+      for (final kind in json['trouble'] as List)
+        if (kind is String) kind,
     ],
   );
 

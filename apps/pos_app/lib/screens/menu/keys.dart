@@ -38,7 +38,8 @@ mixin _MenuKeys on _MenuPanelCore, _MenuMenus, _MenuFocus, _MenuTrays, _MenuSear
   /// Escape: out of the level the focus is on, onto the tile that opened it, and whatever is open under that
   /// level closes too. From a dish's choices to the dish; from a category's dishes to the category (the
   /// choices close with them); from sub-categories to the category they are in; from the top of the menu to
-  /// the search field, where it clears what was typed. False when there is nothing to back out of.
+  /// the search field, where it clears what was typed, and then gives a phone's line back to the menus. False when
+  /// there is nothing to back out of.
   bool _backOut() {
     final open = _open;
     if (_choiceLevel.hasFocus) {
@@ -77,7 +78,7 @@ mixin _MenuKeys on _MenuPanelCore, _MenuMenus, _MenuFocus, _MenuTrays, _MenuSear
         _closeTo(0);
         return true;
       }
-      if (_pending == null && _offer == null && _search.text.isEmpty) return false;
+      if (_pending == null && _offer == null && _search.text.isEmpty) return _closeSearch();
       _clearSearch();
       return true;
     }

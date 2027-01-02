@@ -58,7 +58,7 @@ String rowLine(WidgetTester tester) =>
 
 void main() {
   test('the list is read from the hub and said back without the screens that skip nothing', () {
-    expect(TicketSkips.fromJson(const {}).screens, isEmpty);
+    expect(TicketSkips.fromJson(const {'screens': <dynamic>[]}).screens, isEmpty);
     final skips = TicketSkips.fromJson(const {
       'screens': [
         {

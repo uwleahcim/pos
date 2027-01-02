@@ -177,7 +177,7 @@ void main() {
         await newOrder(tester, t);
         await openDetails(tester);
         await tapKey(tester, 'channel:catering');
-        expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 80 min before its time.');
+        expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 1 h 20 min before its time.');
         await stop(tester);
       });
 
@@ -187,7 +187,7 @@ void main() {
         await newOrder(tester, t);
         await openDetails(tester);
         await tapKey(tester, 'channel:catering');
-        expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 60 min before its time.');
+        expect(said(tester, 'takeout-quote'), 'The kitchen gets its ticket 1 h before its time.');
         await stop(tester);
       });
     }

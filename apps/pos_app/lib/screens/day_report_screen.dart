@@ -1,18 +1,27 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart';
 import '../timeclock.dart' show hoursMinutes;
+import '../words.dart' show capital;
 import 'adjustments_screen.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
+import 'left_open_line.dart';
+import 'left_open_screen.dart';
 import 'not_read.dart';
+import 'read_bar.dart';
 import 'report_cards.dart';
 import 'say.dart';
-import 'span_report.dart' show movedInk;
+import 'span_report.dart' show reportError;
 import 'theme.dart';
 import 'time_clock_screen.dart';
+import 'unbroken_text.dart';
+import 'words_room.dart';
 
 Future<DateTime?> _deviceDay(BuildContext context, DateTime from) {
   final now = DateTime.now();
@@ -63,7 +72,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
   _Which _which = _Which.today;
   DateTime? _other;
   DayReport? _report;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
   bool _printing = false;
 
@@ -88,14 +97,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
       if (mounted && ask == _asked) setState(() => _report = report);
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
-      setState(
-        () => _error = switch (err.status) {
-          401 || 403 => "The manager's hour here is over: go back and open Location again.",
-          404 => "This hub is older than the day's report. Update the hub to see it here.",
-          null => 'The hub is not answering',
-          _ => (err.detail?['message'] as String?) ?? err.message,
-        },
-      );
+      setState(() => _error = reportError(err, "the day's report"));
     }
   }
 
@@ -125,9 +127,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
     } on ApiException catch (err) {
       said = switch (err.status) {
         401 || 403 => "The manager's hour here is over: go back and open Location again.",
-        null when err.unsure => tookTooLong(err, may: 'The day may still have printed', again: 'printing')!,
-        null => 'The hub is not answering: nothing was printed',
-        _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',
+        _ when err.unsure => tookTooLong(err, may: 'The day may still have printed', again: 'printing')!,
+        _ => notDone(err, 'nothing was printed'),
       };
     }
     if (!mounted) return;
@@ -135,8 +136,11 @@ class _DayReportScreenState extends State<DayReportScreen> {
     messenger.say(SnackBar(key: const ValueKey('day-printed'), content: Text(said)));
   }
 
-  String _time(int? atMs) =>
-      atMs == null ? '' : TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(atMs)).format(context);
+  /// The checks older than the report names (docs/left-open.md). What was closed there is gone from it.
+  Future<void> _olderChecks() async {
+    await LeftOpenScreen.fromReport(context, api: widget.api, token: widget.token, device: widget.device ?? '');
+    if (mounted) unawaited(_load());
+  }
 
   /// A check that still needs something: a tap opens its whole history (docs/check-history.md). One that is
   /// [over] says by how much it was paid over, and what it owes on any other list.
@@ -150,14 +154,16 @@ class _DayReportScreenState extends State<DayReportScreen> {
     child: _Line(
       check.where,
       over ? '${dollars(check.over)} over' : dollars(check.due),
-      under: [
-        ?note,
-        if (check.server.isNotEmpty) check.server,
-        if (check.openedMs != null) 'opened ${_time(check.openedMs)}',
-        if (check.unsent > 0) '${check.unsent} ${check.unsent == 1 ? 'dish' : 'dishes'} not sent',
-        if (check.closedWhy.isNotEmpty) check.closedWhy,
-        if (check.closedApprovedBy.isNotEmpty) 'approved by ${check.closedApprovedBy}',
-      ].join(' · '),
+      under: capital(
+        [
+          ?note,
+          if (check.server.isNotEmpty) check.server,
+          if (check.openedMs != null) 'opened ${clockTime(check.openedMs!)}',
+          if (check.unsent > 0) '${check.unsent} ${check.unsent == 1 ? 'dish' : 'dishes'} not sent',
+          if (check.closedWhy.isNotEmpty) check.closedWhy,
+          if (check.closedApprovedBy.isNotEmpty) 'approved by ${check.closedApprovedBy}',
+        ].join(' · '),
+      ),
     ),
   );
 
@@ -176,7 +182,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
         Row(
           key: const ValueKey('day-all-closed'),
           children: [
-            Icon(Icons.check_circle, size: 20, color: movedInk(context, up: true)),
+            Icon(Icons.check_circle, size: 20, color: goodInk(context)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -205,6 +211,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
           for (final check in report.earlier)
             _check(check, note: local.formatShortMonthDay(DateTime.tryParse(check.day) ?? report.day)),
         ],
+        if (report.leftOpen > 0)
+          LeftOpenLine(count: report.leftOpen, alignment: Alignment.centerLeft, onTap: _olderChecks),
         if ([report.open, report.unpaid, report.paidOver, report.earlier].any((list) => list.isNotEmpty))
           Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -253,6 +261,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
       final amount = double.tryParse(row.amount) ?? 0;
       return amount > m ? amount : m;
     });
+    final sum = theme.textTheme.bodyMedium?.copyWith(fontFeatures: PosTheme.tabular);
+    final sums = columnWide(context, [for (final row in report.hours) dollars(row.amount)], sum, least: 96);
     final cameOff =
         report.discounts.isNotEmpty ||
         report.voids.count > 0 ||
@@ -271,9 +281,9 @@ class _DayReportScreenState extends State<DayReportScreen> {
               key: const ValueKey('day-date'),
               style: theme.textTheme.titleMedium,
             ),
-            Text(
+            UnbrokenText(
               report.today
-                  ? 'The day is still running: read at ${_time(report.nowMs)}. A day runs from 4 AM to 4 AM.'
+                  ? 'The day is still running: read at ${clockTime(report.nowMs)}. A day runs from 4 AM to 4 AM.'
                   : 'From 4 AM that morning to 4 AM the next.',
               style: small,
             ),
@@ -437,12 +447,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 96,
-                  child: Text(
-                    dollars(row.amount),
-                    textAlign: TextAlign.end,
-                    style: const TextStyle(fontFeatures: PosTheme.tabular),
-                  ),
+                  width: sums,
+                  child: Text(dollars(row.amount), textAlign: TextAlign.end, style: sum),
                 ),
               ],
             ),
@@ -566,8 +572,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     final Widget body;
-    if (_error != null) {
-      body = NotRead(words: _error!, wordsKey: const ValueKey('day-error'), onAgain: _load);
+    if (report == null && _error != null) {
+      body = NotRead.because(_error!, wordsKey: const ValueKey('day-error'), onAgain: _load);
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -579,20 +585,18 @@ class _DayReportScreenState extends State<DayReportScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('The day'),
-        actions: [
+      appBar: readBar(
+        context,
+        'The day',
+        prefix: 'day',
+        failed: report == null ? null : _error,
+        onRead: _load,
+        first: [
           IconButton(
             key: const ValueKey('day-print'),
             tooltip: 'Print it where the bills print',
             icon: const Icon(Icons.print_outlined),
             onPressed: report == null || _printing ? null : _print,
-          ),
-          IconButton(
-            key: const ValueKey('day-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
           ),
         ],
       ),
@@ -710,7 +714,7 @@ class _Line extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(words, style: style),
-                if (under.isNotEmpty) Text(under, style: small),
+                if (under.isNotEmpty) UnbrokenText(under, style: small),
               ],
             ),
           ),

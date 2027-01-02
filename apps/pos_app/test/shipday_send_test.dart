@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/check_history.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/shipday.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 
 import 'check_history_test.dart' show step;
 import 'coursing_test.dart' show pumpLocation;
@@ -24,7 +24,7 @@ import 'shipday_test.dart' show at, evening, pumpShipday, richOf, tapKey, textOf
 const tall = Size(390, 3200);
 
 /// The evening of the other tests, on a hub that sends: two phone orders are on the POS and not in Shipday,
-/// Raj Patel's with money to collect and Mei Wong's paid and wanted for 7:15.
+/// Raj Patel's with money to collect and Mei Wong's paid and wanted for 7:15 PM.
 Map<String, dynamic> sending({List<Map<String, dynamic>>? unsent, Map<String, String>? pickup}) => {
   ...evening(),
   'can': Hub.shipdayCanSend,
@@ -374,12 +374,18 @@ void main() {
       t.hub.shipdayChangeSays = {'done': true, 'shown': true, 'reason': 'already'};
       await send('o-14');
       expect(said(tester), 'It is in Shipday already as no. 14-K7QD. Nothing was sent again.');
-      // a hub that does not answer
+      // a hub that breaks on it may have sent it first; one that nothing can reach has sent nothing
       t.hub
         ..shipdayChangeSays = null
         ..shipdayChangeStatus = 500;
       await send('o-14');
-      expect(said(tester), 'The hub did not answer. Look at the list before trying again: it may have been sent.');
+      expect(said(tester), 'Something went wrong on the hub. It may have been sent: look before sending again.');
+      t.hub
+        ..shipdayChangeStatus = null
+        ..shipdayDown = true;
+      await send('o-14');
+      expect(said(tester), 'The hub is not answering: nothing was sent.');
+      t.hub.shipdayDown = false;
       // and a hub from before sending, should a screen ever ask one
       t.hub.shipdayChangeStatus = null;
       await tester.pump(const Duration(seconds: 9));

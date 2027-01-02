@@ -58,19 +58,19 @@ void main() {
       ),
     );
     String line() => tester.widget<Text>(find.byKey(const ValueKey('smoothness-line'))).data!;
-    expect(line(), 'No frames counted since 18:02');
+    expect(line(), 'No frames counted since 6:02 PM');
 
     frames.add([for (var i = 0; i < 4200; i++) FrameWatch.timing(build: ms * 4, paint: ms * 6)]);
     clock = DateTime(2026, 11, 12, 19, 15, 2);
     frames.add([FrameWatch.timing(build: ms * 41, paint: const Duration(microseconds: 6400))]);
     await tester.pump();
-    expect(line(), '4,201 frames since 18:02, 1 late (1 in 4,201). The slowest took 41 ms.');
-    expect(find.text('19:15:02  41 ms building the screen, 6.4 ms painting it'), findsOneWidget);
+    expect(line(), '4,201 frames since 6:02 PM, 1 late (1 in 4,201). The slowest took 41 ms.');
+    expect(find.text('7:15:02 PM  41 ms building the screen, 6.4 ms painting'), findsOneWidget);
 
     clock = DateTime(2026, 11, 12, 19, 20);
     await tester.tap(find.byKey(const ValueKey('smoothness-reset')));
     await tester.pump();
-    expect(line(), 'No frames counted since 19:20');
+    expect(line(), 'No frames counted since 7:20 PM');
     expect(find.byKey(const ValueKey('late-frame:0')), findsNothing);
 
     frames.add([for (var i = 0; i < 120; i++) FrameWatch.timing(build: ms * 4, paint: ms * 6)]);
@@ -84,7 +84,7 @@ void main() {
         ),
       ),
     );
-    expect(line(), '1 frame since 19:20, none late. The slowest took 6.0 ms.');
+    expect(line(), '1 frame since 7:20 PM, none late. The slowest took 6.0 ms.');
 
     // a terminal being set up for the first time has nothing to say about it yet
     await tester.pumpWidget(

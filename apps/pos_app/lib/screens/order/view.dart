@@ -21,6 +21,7 @@ mixin _OrderView
         _OrderClosing,
         _OrderDetails,
         _OrderExit,
+        _OrderOpening,
         _OrderReading {
   final _splitKey = GlobalKey(); // the check and the menu keep their state when the details come over them
   // ... and each keeps its own when a window is made narrower or wider than where they go from side by side
@@ -37,15 +38,17 @@ mixin _OrderView
   Widget _drawn(BuildContext context, Typed typed) {
     final tight = typed == Typed.tight;
     final scheme = Theme.of(context).colorScheme;
-    final order = _order;
-    // With no check from a backend yet (a check opened while nothing answers), the tax comes from the rates
-    // the last priced check carried, and the total shows as an estimate until a backend prices it.
-    final check = order == null
-        ? null
-        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
-    final open = order?.isOpen ?? true;
-    final seats = _seats(order);
-    final told = order?.allergies ?? const <Allergy>[];
+    // The check as it was read or rung in here, and all this screen knows of it, which until it was read is what
+    // the list of checks has of it. Its dishes and their sum are drawn from the first alone; its name, its
+    // buttons and what stands over the menu from the second, so that they are there from the first frame and
+    // nothing steps aside when the hub answers (docs/nothing-shifts.md, "How a screen opens").
+    final order = _inPart ? null : _order, known = _known;
+    // What it comes to, an estimate until a hub prices what was added here; and, for whatever takes money by it, the
+    // same where its sums are known ([Check.withSums]).
+    final check = order == null ? null : _checkOf(order), sums = check?.withSums;
+    final open = known?.isOpen ?? true;
+    final seats = _seats(known);
+    final told = known?.allergies ?? const <Allergy>[];
     final ready = _readyLines(order);
     _readyShown = ready.length;
     final chinese = DishLanguage.chineseOf(context);
@@ -60,32 +63,33 @@ mixin _OrderView
         ? const <String>[]
         : ['Ready: ${ready.map(readyName).join(', ')}', readyInWords(readyCount), '$readyCount ready'];
     // offered once the hub has said what the menu names (a hub older than allergies never does)
-    final allergyChip = order == null || _allergens == null
+    final allergyChip = known == null || _allergens == null
         ? null
-        : _AllergyChip(noted: told.isNotEmpty, bySeat: _bySeat, onTap: () => _noteAllergy(order));
+        : _AllergyChip(noted: told.isNotEmpty, bySeat: _bySeat, onTap: () => _noteAllergy(known));
     // a table's check and a bar tab take the number of a guest who left one (a walk-in earns points too)
-    final guestChip = order == null || !open || order.isTakeout
+    final guestChip = known == null || !open || known.isTakeout
         ? null
-        : _GuestChip(has: _hasGuestNumber(order), onTap: () => _guestNumber(order));
+        : _GuestChip(has: _hasGuestNumber(known), onTap: () => _guestNumber(known));
     // how a to-go order leaves: the chip says it, and a tap changes it (a catering order says it on its
     // line under the bar, with the rest of its event)
-    final leavingChip = order == null || !open || order.isCatering || !_asksHowItLeaves(order)
+    final leavingChip = known == null || !open || known.isCatering || !_asksHowItLeaves(known)
         ? null
-        : _LeavingChip(delivery: order.isDelivery, onTap: () => _details.currentState?.open());
+        : _LeavingChip(delivery: known.isDelivery, onTap: () => _details.currentState?.open());
     // the bags of a to-go order (docs/bags.md), on a hub that knows of them: "Bags" until it leaves in
     // several, then a chip for each. An order already in bags shows them whatever the hub last said.
-    final bags = _bags(order);
-    final bagNames = order == null || bags == 0 ? const <int, String>{} : bagNamesOf(order.fields);
-    final bagChips = order == null || !open || !takesBags(order) || (bags == 0 && !(check?.bags ?? false))
+    final bags = _bags(known);
+    final bagNames = known == null || bags == 0 ? const <int, String>{} : bagNamesOf(known.fields);
+    final bagChips =
+        known == null || !open || !takesBags(known) || (bags == 0 && !(check?.does ?? widget.api.checksDo).bags)
         ? null
         : _BagChips(
             bags: bags,
-            bag: _bagNow(order),
+            bag: _bagNow(known),
             names: bagNames,
-            onStart: () => _startBags(order),
-            onBag: (bag) => _pickBag(order, bag),
-            onAdd: () => _addBag(order),
-            onRemove: () => _removeBag(order),
+            onStart: () => _startBags(known),
+            onBag: (bag) => _pickBag(known, bag),
+            onAdd: () => _addBag(known),
+            onRemove: () => _removeBag(known),
           );
     final ticket = _TicketPanel(
       order: order,
@@ -110,7 +114,7 @@ mixin _OrderView
       ofTable: _ofTable,
       seats: _bySeat,
       lastAdded: _lastAdded,
-      now: widget.now ?? widget.api.nowMs, // the hub's clock: "sent 18:42, 23 min ago" counts from the hub's stamp
+      now: widget.now ?? widget.api.nowMs, // the hub's clock: "sent 6:42 PM, 23 min ago" counts from the hub's stamp
       zhNameOf: (line) => line.zhName ?? _local[line.lineId]?.zhName,
       onEdit: _edit,
       onQty: _setQty,
@@ -135,9 +139,9 @@ mixin _OrderView
               open &&
               order.isTakeout &&
               check.lines.isNotEmpty &&
-              cents(check.due) > 0 &&
+              _owing(order, sums) &&
               (order.heldCourses.isEmpty || order.forLater)
-          ? () => _pay(order, check)
+          ? () => _pay(order, sums)
           : null,
     );
     final menu = open
@@ -146,16 +150,13 @@ mixin _OrderView
               // a table's seats and courses (the courses alone where the location counts no guests and has
               // no seats); a to-go order has neither, and its bar is the Allergy chip and how it leaves
               // (Pickup or Delivery); a bar tab has neither, and the way to a table instead
-              if (order?.isTakeout != true || allergyChip != null || leavingChip != null || bagChips != null)
+              if (known?.isTakeout != true || allergyChip != null || leavingChip != null || bagChips != null)
                 Offstage(
                   offstage: tight,
                   child: _SeatCourseBar(
-                    seated: order?.isTakeout != true,
+                    seated: known?.isTakeout != true,
                     bySeat: _bySeat,
-                    // a to-go order or a bar tab whose read is on its way: it will offer no seat, so none is
-                    // offered meanwhile
-                    waiting: order == null && !_ofTable,
-                    onSeatTab: order != null && order.isTab ? () => _seatTab(order) : null,
+                    onSeatTab: known != null && known.isTab ? () => _seatTab(known) : null,
                     allergy: allergyChip,
                     guest: guestChip,
                     leaving: leavingChip,
@@ -167,8 +168,8 @@ mixin _OrderView
                     courses: _coursing.active,
                     auto: _coursing.byDish,
                     onSeat: (seat) => setState(() => _seat = seat),
-                    onAddSeat: () => _setSeats(order, seats + 1),
-                    onRemoveSeat: () => _setSeats(order, seats - 1),
+                    onAddSeat: () => _setSeats(known, seats + 1),
+                    onRemoveSeat: () => _setSeats(known, seats - 1),
                     onCourse: (course) => setState(() => _course = course),
                   ),
                 ),
@@ -189,12 +190,16 @@ mixin _OrderView
               children: [
                 Icon(Icons.lock_outline_rounded, size: 36, color: scheme.outline),
                 const SizedBox(height: 12),
-                const Text('This check is closed. Reopen it to add items.'),
+                Text(
+                  known?.status == 'void'
+                      ? 'This check was voided. Nothing more goes on it.'
+                      : 'This check is closed. Reopen it to add items.',
+                ),
               ],
             ),
           );
     // The check and the menu. They keep their place in the tree when the details come to stand over them.
-    final activeItems = order?.activeLines.fold<int>(0, (n, l) => n + l.qty) ?? 0;
+    final activeItems = known?.activeLines.fold<int>(0, (n, l) => n + l.qty) ?? 0;
     final split = KeyedSubtree(
       key: _splitKey,
       child: LayoutBuilder(
@@ -229,44 +234,7 @@ mixin _OrderView
                   child: TabBar(
                     tabs: [
                       Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'Check ${check == null ? '' : '\$${check.total}'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontFeatures: PosTheme.tabular),
-                              ),
-                            ),
-                            if (activeItems > 0) ...[
-                              const SizedBox(width: 6),
-                              // The dish just rung is on the other tab: its count here jumps once to say so.
-                              Landed(
-                                landing: _landing,
-                                id: 'check-tab',
-                                child: Container(
-                                  key: const ValueKey('check-tab-count'),
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: scheme.secondaryContainer,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    '$activeItems',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: scheme.onSecondaryContainer,
-                                      fontFeatures: PosTheme.tabular,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                        child: _CheckTab(total: sums?.total, dishes: activeItems, landing: _landing),
                       ),
                       const Tab(text: 'Menu'),
                     ],
@@ -288,10 +256,15 @@ mixin _OrderView
     );
     // What the bar says of a check no backend can be asked about, with its key: when this device last read
     // it, or that it never did and only what was added here shows (docs/through-an-outage.md).
-    final asRead = _asRead == null ? null : clockTime(_asRead!.millisecondsSinceEpoch);
+    final held = _asRead;
+    final asRead = held == null ? null : clockTime(held.at.millisecondsSinceEpoch);
     final unread = _notRead != null && order != null;
     (String, List<String>, String)? stale(bool capturing) => asRead != null
-        ? (asReadWords(asRead, capturing: capturing), asReadBriefer(asRead, capturing: capturing), 'as-read-note')
+        ? (
+            asReadWords(asRead, capturing: capturing, why: held!.why),
+            asReadBriefer(asRead, capturing: capturing, why: held.why),
+            'as-read-note',
+          )
         : (unread ? (notReadWords(capturing: capturing), notReadBriefer(capturing: capturing), 'not-read-note') : null);
     // Leaving is noticed whichever way it happens, for a device that goes back to sign-in after sending.
     return PopScope(
@@ -325,33 +298,39 @@ mixin _OrderView
                   Expanded(
                     child: BarTitle(
                       note: stale(capturing)?.$1 ?? (capturing ? captureWords : readyWords.firstOrNull),
-                      briefer: stale(capturing)?.$2 ?? (capturing ? captureBriefer : readyWords.skip(1).toList()),
+                      briefer:
+                          stale(capturing)?.$2 ??
+                          (capturing ? [...captureBriefer, awayBriefer.last] : readyWords.skip(1).toList()),
                       noteColor: capturing || stale(capturing) != null ? null : PosColors.of(context).firedText,
                       noteKey: ValueKey(
                         stale(capturing)?.$3 ?? (capturing || ready.isEmpty ? 'capture-note' : 'ready-note'),
                       ),
                       title: GestureDetector(
                         key: const ValueKey('order-title'),
-                        onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
-                        onLongPress: order == null ? null : _history,
-                        // (a table's check gives up "· open", then "Table", before its name is cut short: a
-                        // phone's bar has four buttons and, while food waits, the one that says it went out)
+                        onTap: known != null && open && known.isTab ? () => _details.currentState?.editName() : null,
+                        onLongPress: known == null ? null : _history,
+                        // (a table's check gives up "· open", then "Table", and a to-go order its guest's last
+                        // name, then the first, before anything is cut short: a phone's bar has four buttons
+                        // and, while food waits, the one that says it went out)
                         child: _FitTitle([
-                          if (order == null)
-                            'Order'
-                          else if (order.isTakeout)
-                            _takeoutTitle(order, _readyAt(order))
-                          else if (order.isTab)
+                          // (a check nobody here knows has no name until it was read, or could not be)
+                          if (known == null)
+                            _notRead == null ? '' : 'Order'
+                          else if (known.isTakeout)
+                            ..._takeoutTitles(known, _readyAt(known))
+                          else if (known.isTab) ...[
                             // an open tab is its name alone: a phone's bar cuts a long title short, and the
                             // name is what the tab is known by
-                            (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
-                          else ...[
+                            open ? known.tabLabel : '${known.tabLabel} · ${known.status}',
+                            // (nobody's yet: the bar is narrow on the smallest phone)
+                            if (open && known.customerName.trim().isEmpty) 'Tab',
+                          ] else ...[
                             // a check that came from the old POS says whose table it is there: nobody
                             // signed in here opened it, so no screen here knows
-                            if (oldPosServer(order.fields) case final server?)
-                              'Table ${order.table} · $server · ${order.status}',
-                            'Table ${order.table} · ${order.status}',
-                            if (open) ...['Table ${order.table}', order.table],
+                            if (oldPosServer(known.fields) case final server?)
+                              'Table ${known.table} · $server · ${known.status}',
+                            'Table ${known.table} · ${known.status}',
+                            if (open) ...['Table ${known.table}', known.table],
                           ],
                         ]),
                       ),
@@ -367,123 +346,145 @@ mixin _OrderView
             ),
             actions: [
               StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
-              if (order != null && open && !order.isTakeout)
-                _FireMenu(
-                  order: order,
-                  coursing: _coursing,
-                  onFire: _fire,
-                  lastRound: _lastRound,
-                  onRound: () => unawaited(_sameRound()),
-                  onOpened: () => unawaited(_readMenus()),
-                  signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
+              // What is done to the check is offered from the first frame and answers a finger once the check was
+              // read: money and the kitchen go by the check as it is, not as a list had it. Where it cannot be
+              // read, and nothing was rung in here, there is nothing to do it to.
+              if (known != null && (order != null || _notRead == null))
+                _Offered(
+                  answers: order != null,
+                  actions: [
+                    if (open && !known.isTakeout)
+                      _FireMenu(
+                        order: known,
+                        coursing: _coursing,
+                        onFire: _fire,
+                        lastRound: _lastRound,
+                        onRound: () => unawaited(_sameRound()),
+                        onOpened: () => unawaited(_readMenus()),
+                        signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
+                      ),
+                    // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.
+                    if (open && known.isTakeout && known.heldCourses.isNotEmpty)
+                      _owing(known, sums)
+                          ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(known, sums))
+                          : _Action('Send', Icons.send, () => _sendToGo(known)),
+                    if (open) _Action('Discount', Icons.percent, _discount),
+                    if (open) _Action('Close', Icons.check, () => _close(known, sums)),
+                    if (known.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
+                    // Where the bar has room for it: narrow screens (< 720dp) hold the title instead.
+                    if (MediaQuery.sizeOf(context).width >= 720) _Action('History', Icons.history, _history),
+                  ],
                 ),
-              // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.
-              if (order != null && open && order.isTakeout && order.heldCourses.isNotEmpty)
-                check != null && cents(check.due) > 0
-                    ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(order, check))
-                    : _Action('Send', Icons.send, () => _sendToGo(order)),
-              if (order != null && open) _Action('Discount', Icons.percent, _discount),
-              if (order != null && open) _Action('Close', Icons.check, () => _close(order, check)),
-              if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
-              // Where the bar has room for it: narrow screens (< 720dp) hold the title instead.
-              if (order != null && MediaQuery.sizeOf(context).width >= 720) _Action('History', Icons.history, _history),
             ],
           ),
         ),
-        body: Column(
-          children: [
-            Offstage(
-              offstage: tight,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // what the guests cannot have, over the check and the menu alike: on a phone they are two tabs
-                  if (order != null && told.isNotEmpty)
-                    _AllergyStrip(
-                      words: allergySummary(told, _allergenNames, seated: order.hasTable),
-                      onTap: open && _allergens != null ? () => _noteAllergy(order) : null,
-                    ),
-                  if (order != null &&
-                      (_customerNote.isNotEmpty ||
-                          _guestTags.isNotEmpty ||
-                          _table.parties.isNotEmpty ||
-                          _hasGuestNumber(order)))
-                    _CustomerStrip(
-                      note: _customerNote,
-                      tags: _guestTags,
-                      parties: _table.parties,
-                      // the guest whose number is typed on a table's check or a tab: their name, and their points
-                      guest: _hasGuestNumber(order) ? (order.isTab ? _customerName : order.customerName.trim()) : null,
-                      guestPoints: _customerPoints,
-                      guestBackDue: _customerBackDue,
-                      guestFirstDue: _customerFirstDue,
-                      onGuest: open ? () => _guestNumber(order) : null,
-                      // two or more guests of the check left a number: a tap on a name says which of them pays
-                      onPays: _asksPayer ? _sayPayer : null,
-                      // nobody was said to pay and no number is typed on the check: its money waits for the word
-                      asksWho: _asksPayer && !_table.parties.any((party) => party.pays) && order.phone.isEmpty,
-                    ),
-                  // an order from the website says so, with how it is paid and what the customer wrote for the
-                  // whole of it (docs/online-orders.md, "On the screens")
-                  if (order != null && OnlineStrip.shows(order)) OnlineStrip(order: order),
-                  // the customer of a to-go order can be texted, and what they wrote is one tap away
-                  // (docs/text-inbox.md); the phone calls recorded with the order's number can be listened to
-                  // (docs/call-recordings.md). One line for both, there with the check: a call recorded or a text
-                  // sent while the order is open fills its half of it (docs/nothing-shifts.md)
-                  if (order != null &&
-                      ContactStrip.shows(thread: _texting, ready: _readyText, calls: _calls, listens: _listens(order)))
-                    ContactStrip(
-                      name: order.customerName,
-                      thread: _texting,
-                      ready: _readyText,
-                      calls: _calls,
-                      listens: _listens(order),
-                      onText: () => unawaited(_showTexts(order)),
-                      onCalls: () => unawaited(_showCalls()),
-                    ),
-                  // an order for later says its day and time, a catering order what its event needs, and a
-                  // delivery where it goes; a tap changes them
-                  if (order != null &&
-                      order.isTakeout &&
-                      ((order.forLater && order.promisedAt != null) || order.isDelivery))
-                    _WhenStrip(
-                      order: order,
-                      onTap: open ? () => _details.currentState?.editWhen() : null,
-                      onPack: order.activeLines.isEmpty || _packing ? null : _printPack,
-                    ),
-                ],
+        // (what is under the bar is built from the first frame, the menu read and its pictures fetched, and
+        // drawn once its lines are there: _OrderOpening)
+        body: Offstage(
+          offstage: !_comeUp,
+          child: Column(
+            children: [
+              Offstage(
+                offstage: tight,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // what the guests cannot have, over the check and the menu alike: on a phone they are two tabs
+                    if (known != null && told.isNotEmpty)
+                      _AllergyStrip(
+                        words: allergySummary(told, _allergenNames, seated: known.hasTable),
+                        onTap: open && _allergens != null ? () => _noteAllergy(known) : null,
+                      ),
+                    if (known != null &&
+                        (_customerNote.isNotEmpty ||
+                            _guestTags.isNotEmpty ||
+                            _table.parties.isNotEmpty ||
+                            _hasGuestNumber(known)))
+                      _CustomerStrip(
+                        note: _customerNote,
+                        tags: _guestTags,
+                        parties: _table.parties,
+                        // the guest whose number is typed on a table's check or a tab: their name, and their points
+                        guest: _hasGuestNumber(known)
+                            ? (known.isTab ? _customerName : known.customerName.trim())
+                            : null,
+                        guestPoints: _customerPoints,
+                        guestBackDue: _customerBackDue,
+                        guestFirstDue: _customerFirstDue,
+                        onGuest: open ? () => _guestNumber(known) : null,
+                        // two or more guests of the check left a number: a tap on a name says which of them pays
+                        onPays: _asksPayer ? _sayPayer : null,
+                        // nobody was said to pay and no number is typed on the check: its money waits for the word
+                        asksWho: _asksPayer && !_table.parties.any((party) => party.pays) && known.phone.isEmpty,
+                      ),
+                    // an order from the website says so, with how it is paid and what the customer wrote for the
+                    // whole of it (docs/online-orders.md, "On the screens")
+                    if (known != null && OnlineStrip.shows(known)) OnlineStrip(order: known),
+                    // the customer of a to-go order can be texted, and what they wrote is one tap away
+                    // (docs/text-inbox.md); the phone calls recorded with the order's number can be listened to
+                    // (docs/call-recordings.md). One line for both, there with the check: a call recorded or a text
+                    // sent while the order is open fills its half of it (docs/nothing-shifts.md)
+                    if (known != null &&
+                        ContactStrip.shows(
+                          thread: _texting,
+                          ready: _readyText,
+                          calls: _calls,
+                          listens: _listens(known),
+                        ))
+                      ContactStrip(
+                        name: known.customerName,
+                        thread: _texting,
+                        ready: _readyText,
+                        calls: _calls,
+                        noCalls: _noCalls(known),
+                        listens: _listens(known),
+                        onText: () => unawaited(_showTexts(known)),
+                        onCalls: () => unawaited(_showCalls()),
+                      ),
+                    // an order for later says its day and time, a catering order what its event needs, and a
+                    // delivery where it goes; a tap changes them
+                    if (known != null &&
+                        known.isTakeout &&
+                        ((known.forLater && known.promisedAt != null) || known.isDelivery))
+                      _WhenStrip(
+                        order: known,
+                        onTap: open ? () => _details.currentState?.editWhen() : null,
+                        onPack: known.activeLines.isEmpty || _packing ? null : _printPack,
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              // a to-go order and a bar tab carry their details over the check and the menu: the name, the
-              // number and the rest are said there, at any time (docs/order-details.md)
-              child: order != null && open && (order.isTakeout || order.isTab)
-                  ? OrderDetails(
-                      key: _details,
-                      order: order,
-                      api: widget.api,
-                      quotes: _quotes ?? const Quotes(),
-                      fees: _fees,
-                      fresh: _opening != null,
-                      live: _liveFor(order),
-                      readyAt: _readyAt(order),
-                      by: _staffName,
-                      onFields: _setDetails,
-                      onLeaving: order.isTab ? null : _applyLeaving,
-                      onAgain: (past) => unawaited(_sameAgain(past)),
-                      // the call is about a table and not about food, while nothing is rung in
-                      onBook: order.activeLines.isEmpty ? (who) => Navigator.of(context).pop(who) : null,
-                      onBooking: (booking) => Navigator.of(context).pop(booking),
-                      onCustomer: () {
-                        _noteFor = null; // the note was changed: the strip over the check reads it again
-                        final now = _order;
-                        if (now != null) unawaited(_readCustomer(now));
-                      },
-                      child: split,
-                    )
-                  : split,
-            ),
-          ],
+              Expanded(
+                // a to-go order and a bar tab carry their details over the check and the menu: the name, the
+                // number and the rest are said there, at any time (docs/order-details.md)
+                child: known != null && open && (known.isTakeout || known.isTab)
+                    ? OrderDetails(
+                        key: _details,
+                        order: known,
+                        api: widget.api,
+                        quotes: _quotes ?? const Quotes(),
+                        fees: _fees,
+                        fresh: _opening != null,
+                        live: _liveFor(known),
+                        readyAt: _readyAt(known),
+                        by: _staffName,
+                        onFields: _setDetails,
+                        onLeaving: known.isTab ? null : _applyLeaving,
+                        onAgain: (past) => unawaited(_sameAgain(past)),
+                        // the call is about a table and not about food, while nothing is rung in
+                        onBook: known.activeLines.isEmpty ? (who) => Navigator.of(context).pop(who) : null,
+                        onBooking: (booking) => Navigator.of(context).pop(booking),
+                        onCustomer: () {
+                          _noteFor = null; // the note was changed: the strip over the check reads it again
+                          final now = _known;
+                          if (now != null) unawaited(_readCustomer(now));
+                        },
+                        child: split,
+                      )
+                    : split,
+              ),
+            ],
+          ),
         ),
       ),
     );

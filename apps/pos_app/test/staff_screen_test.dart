@@ -180,7 +180,7 @@ void main() {
 
     testWidgets('warns while anybody signs in with a PIN from the guide', (tester) async {
       final t = await pumpStaff(tester, hub: (hub) => hub.demoStaff());
-      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.byType(Text));
+      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.bySubtype<Text>());
       expect(
         tester.widget<Text>(warning).data,
         '4 people still sign in with a PIN from the guide, which anybody can read. Give each a PIN of their own.',
@@ -210,7 +210,7 @@ void main() {
           hub.staffKept![3] = Hub.onStaff('s4', 'Holly', 'host', from: 'demo');
         },
       );
-      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.byType(Text));
+      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.bySubtype<Text>());
       expect(
         tester.widget<Text>(warning).data,
         '2 people have no PIN of their own yet and cannot sign in: this hub does not take the PINs from the guide. '
@@ -228,7 +228,7 @@ void main() {
           hub.staffKept![1] = Hub.onStaff('s2', 'Ben', 'bartender', from: 'demo');
         },
       );
-      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.byType(Text));
+      final warning = find.descendant(of: find.byKey(const ValueKey('staff-demo')), matching: find.bySubtype<Text>());
       expect(
         tester.widget<Text>(warning).data,
         '1 person still signs in with a PIN from the guide, which anybody can read. Give them a PIN of their own.',
@@ -323,7 +323,7 @@ void main() {
         ..refuseStaff = null
         ..down = true;
       await tapKey(tester, 'person-save');
-      expect(textOf(tester, 'person-problem'), 'The hub did not answer. Look whether it changed before trying again.');
+      expect(textOf(tester, 'person-problem'), 'The hub is not answering: nothing was changed.');
       expect(tester.widget<TextField>(find.byKey(const ValueKey('person-pin'))).controller!.text, '4827');
       expect(t.hub.staffKept!.length, 4);
     });

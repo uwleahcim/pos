@@ -8,9 +8,11 @@ import '../print_layouts.dart';
 import '../print_log.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'from_the_top.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'paper_view.dart';
+import 'words_room.dart';
 
 /// Dialog for creating a new paper profile, optionally starting from an existing profile's layout.
 class NewLayoutProfileDialog extends StatefulWidget {
@@ -107,7 +109,10 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
                 decoration: const InputDecoration(labelText: 'Paper type', border: OutlineInputBorder(), isDense: true),
                 items: [
                   for (final MapEntry(:key, :value) in docTypeSingular.entries)
-                    DropdownMenuItem(value: key, child: Text(value)),
+                    DropdownMenuItem(
+                      value: key,
+                      child: Text(value, overflow: TextOverflow.ellipsis),
+                    ),
                 ],
                 onChanged: (next) {
                   if (next == null) return;
@@ -129,7 +134,7 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
                     'bill' => 'Patio receipt, Curbside bill…',
                     'pack' => 'Large catering checklist…',
                     'labels' => 'Driver QR bag slip…',
-                    _ => 'Sushi station ticket, Rush ticket…',
+                    _ => 'Sushi ticket, Rush ticket…',
                   },
                   border: const OutlineInputBorder(),
                   isDense: true,
@@ -148,8 +153,15 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
                     isDense: true,
                   ),
                   items: [
-                    const DropdownMenuItem(value: null, child: Text('Standard fields')),
-                    for (final p in clones) DropdownMenuItem(value: p.id, child: Text(p.name)),
+                    const DropdownMenuItem(
+                      value: null,
+                      child: Text('Standard fields', overflow: TextOverflow.ellipsis),
+                    ),
+                    for (final p in clones)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(p.name, overflow: TextOverflow.ellipsis),
+                      ),
                   ],
                   onChanged: (val) => setState(() => _cloneFromId = val),
                 ),
@@ -243,7 +255,7 @@ class AddLayoutElementDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = Theme.of(context), side = boxSide(context);
     final scheme = theme.colorScheme;
     final allowed = [
       for (final item in _items)
@@ -271,12 +283,12 @@ class AddLayoutElementDialog extends StatelessWidget {
                 insertionHint!,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.primary, fontWeight: FontWeight.w500),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
         ],
       ),
-      contentPadding: const EdgeInsets.only(top: 6, bottom: 6),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12), // a row lights up from edge to edge
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -286,37 +298,36 @@ class AddLayoutElementDialog extends StatelessWidget {
             children: [
               if (layoutItems.isNotEmpty) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-                  child: Text('Layout & grouping', style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
+                  padding: EdgeInsets.fromLTRB(side, 2, side, 2),
+                  child: Text('Layout & grouping', style: theme.textTheme.labelLarge),
                 ),
                 for (final (kind, icon, title, subtitle) in layoutItems)
                   ListTile(
                     key: ValueKey('add-kind:$kind'),
+                    contentPadding: EdgeInsets.symmetric(horizontal: side),
                     dense: true,
                     visualDensity: VisualDensity.compact,
                     leading: Icon(icon),
                     title: Text(title),
-                    subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(subtitle),
                     onTap: () => Navigator.of(context).pop(kind),
                   ),
               ],
               if (contentItems.isNotEmpty) ...[
                 if (layoutItems.isNotEmpty) const Divider(height: 10),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-                  child: Text(
-                    'Content, codes & branding',
-                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
-                  ),
+                  padding: EdgeInsets.fromLTRB(side, 2, side, 2),
+                  child: Text('Content, codes & branding', style: theme.textTheme.labelLarge),
                 ),
                 for (final (kind, icon, title, subtitle) in contentItems)
                   ListTile(
                     key: ValueKey('add-kind:$kind'),
+                    contentPadding: EdgeInsets.symmetric(horizontal: side),
                     dense: true,
                     visualDensity: VisualDensity.compact,
                     leading: Icon(icon),
                     title: Text(title),
-                    subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(subtitle),
                     onTap: () => Navigator.of(context).pop(kind),
                   ),
               ],
@@ -351,11 +362,10 @@ class PickColumnElementDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final theme = Theme.of(context), side = boxSide(context);
     return AlertDialog(
       title: Text(dialogTitle),
-      contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12), // a row lights up from edge to edge
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -364,13 +374,14 @@ class PickColumnElementDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Text(newSectionLabel, style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
+                padding: EdgeInsets.fromLTRB(side, 4, side, 4),
+                child: Text(newSectionLabel, style: theme.textTheme.labelLarge),
               ),
               for (final (kind, icon, title, _) in AddLayoutElementDialog._items)
                 if (kind != 'box' && (allowGridRow || kind != 'grid_row'))
                   ListTile(
                     key: ValueKey('col-new:$kind'),
+                    contentPadding: EdgeInsets.symmetric(horizontal: side),
                     dense: true,
                     leading: Icon(icon, size: 20),
                     title: Text(title),
@@ -379,12 +390,13 @@ class PickColumnElementDialog extends StatelessWidget {
               if (movableElements.isNotEmpty) ...[
                 const Divider(height: 12),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text(moveSectionLabel, style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary)),
+                  padding: EdgeInsets.fromLTRB(side, 4, side, 4),
+                  child: Text(moveSectionLabel, style: theme.textTheme.labelLarge),
                 ),
                 for (final el in movableElements)
                   ListTile(
                     key: ValueKey('col-move:${el.id}'),
+                    contentPadding: EdgeInsets.symmetric(horizontal: side),
                     dense: true,
                     leading: const Icon(Icons.drive_file_move_outline, size: 20),
                     title: Text(titleOf(el)),
@@ -454,9 +466,9 @@ class _LogoCreatorDialogState extends State<LogoCreatorDialog> {
         _uploadedName = baseName.isEmpty ? 'Logo' : baseName;
       });
       await _encodeUploaded();
-    } catch (err) {
-      if (!mounted) return;
-      setState(() => _error = 'Could not read image from device: $err');
+    } on Object {
+      // (its photos, or a picture that was there to pick and cannot be read: in the words the texts say it in)
+      if (mounted) setState(() => _error = 'The pictures could not be opened on this device.');
     }
   }
 
@@ -478,7 +490,7 @@ class _LogoCreatorDialogState extends State<LogoCreatorDialog> {
       setState(() => _preview = encoded);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.detail?['message'] as String? ?? err.message);
+      setState(() => _error = whyNot(err));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -539,7 +551,7 @@ class _LogoCreatorDialogState extends State<LogoCreatorDialog> {
                   maxLength: 14,
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(
-                    labelText: 'Or create emblem from initials / name',
+                    labelText: 'Or type a name or initials',
                     border: OutlineInputBorder(),
                     isDense: true,
                     counterText: '',
@@ -658,9 +670,9 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
   late List<ExistingTicketSummary> _tickets = widget.initialTickets;
   bool _refreshing = false;
 
-  /// That the hub could not be asked for the tickets, in the words a place says it in ([notRead]). Said
-  /// only while there are none to show: with none, "no tickets" would be said of a hub that was not asked.
-  String? _notRead;
+  /// Why the hub could not be asked for the tickets. Said only while there are none to show: with none, "no
+  /// tickets" would be said of a hub that was not asked.
+  Unread? _notRead;
   String _query = '';
 
   @override
@@ -686,7 +698,7 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
       setState(() => _tickets = fresh.existingTickets);
     } on ApiException catch (err) {
       // the tickets the box was opened with stay
-      if (mounted) setState(() => _notRead = notRead(err, 'The tickets'));
+      if (mounted) setState(() => _notRead = unread(err, 'The tickets'));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -727,69 +739,79 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const ValueKey('existing-ticket-search'),
-              controller: _search,
-              decoration: InputDecoration(
-                hintText: 'Search table, order #, guest or dish…',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _query = '');
-                        },
-                      ),
-                border: const OutlineInputBorder(),
-                isDense: true,
+            LayoutBuilder(
+              builder: (context, box) => TextField(
+                key: const ValueKey('existing-ticket-search'),
+                controller: _search,
+                decoration: InputDecoration(
+                  hintText: firstThatFits(
+                    context,
+                    const ['Table, order, guest or dish', 'Table, guest or dish'],
+                    Theme.of(context).textTheme.bodyLarge,
+                    box.maxWidth - 48 - 18, // (less the glass before it, and what a box keeps empty at its end)
+                  ),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _search.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (val) => setState(() => _query = val),
               ),
-              onChanged: (val) => setState(() => _query = val),
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: _tickets.isEmpty
-                  ? _refreshing
-                        ? const Center(child: ExpressiveLoadingIndicator())
-                        : _notRead != null
-                        ? NotRead(
-                            words: _notRead!,
-                            wordsKey: const ValueKey('existing-ticket-not-read'),
-                            onAgain: _refresh,
-                          )
-                        : const MiddleWords(
-                            icon: Icons.receipt_long_outlined,
-                            words: 'No open or recent tickets with dishes are on the hub yet.',
-                            wordsKey: ValueKey('existing-ticket-none'),
-                          )
-                  : items.isEmpty
-                  ? MiddleWords(
-                      icon: Icons.search_off,
-                      words: 'No tickets match "$_query".',
-                      wordsKey: const ValueKey('existing-ticket-no-match'),
-                    )
-                  : ListView.separated(
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, i) {
-                        final item = items[i];
-                        final chosen = item.orderId == widget.selectedOrderId;
-                        return ListTile(
-                          key: ValueKey('existing-ticket:${item.orderId}'),
-                          dense: true,
-                          // the ticket the preview shows now is lit, with no tick (docs/one-look.md)
-                          selected: chosen,
-                          selectedTileColor: scheme.primaryContainer,
-                          selectedColor: scheme.onPrimaryContainer,
-                          leading: Icon(_iconFor(item.orderType)),
-                          title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          onTap: () => Navigator.of(context).pop(item),
-                        );
-                      },
-                    ),
+              child: FromTheTop(
+                of: _query.trim().isEmpty ? null : _query,
+                child: _tickets.isEmpty
+                    ? _refreshing
+                          ? const Center(child: ExpressiveLoadingIndicator())
+                          : _notRead != null
+                          ? NotRead.because(
+                              _notRead!,
+                              wordsKey: const ValueKey('existing-ticket-not-read'),
+                              onAgain: _refresh,
+                            )
+                          : const MiddleWords(
+                              icon: Icons.receipt_long_outlined,
+                              words: 'No open or recent tickets with dishes are on the hub yet.',
+                              wordsKey: ValueKey('existing-ticket-none'),
+                            )
+                    : items.isEmpty
+                    ? MiddleWords(
+                        icon: Icons.search_off,
+                        words: 'No tickets match "$_query".',
+                        wordsKey: const ValueKey('existing-ticket-no-match'),
+                      )
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, i) {
+                          final item = items[i];
+                          final chosen = item.orderId == widget.selectedOrderId;
+                          return ListTile(
+                            key: ValueKey('existing-ticket:${item.orderId}'),
+                            dense: true,
+                            // the ticket the preview shows now is lit, with no tick (docs/one-look.md)
+                            selected: chosen,
+                            selectedTileColor: scheme.primaryContainer,
+                            selectedColor: scheme.onPrimaryContainer,
+                            leading: Icon(_iconFor(item.orderType)),
+                            title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            subtitle: Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            onTap: () => Navigator.of(context).pop(item),
+                          );
+                        },
+                      ),
+              ),
             ),
           ],
         ),

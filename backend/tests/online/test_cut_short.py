@@ -30,7 +30,7 @@ HOUR = 60 * MINUTE
 ASKING = "online_asking"
 NOT_ASKING = {"since_ms": None}
 SAID = (
-    "the hub stopped while it was asking GloriaFood at 18:01: an order accepted just before may be only in "
+    "the hub stopped while it was asking GloriaFood at 6:01 PM: an order accepted just before may be only in "
     "GloriaFood's app"
 )
 
@@ -128,7 +128,7 @@ def test_a_hub_that_was_cut_off_while_gloriafood_answered_says_so_when_it_starts
     assert status["today"] == {**TODAY, "unread": 1}  # it is no order, and it is counted as what it is
     (slip,) = hub.slips()
     assert "ONLINE ORDERS: LOOK" in slip
-    assert "The hub stopped while it was asking GloriaFood at 18:01." in slip
+    assert "The hub stopped while it was asking GloriaFood at 6:01 PM." in slip
     assert "An order accepted just before may be only in GloriaFood's app." in slip
     assert "Look at GloriaFood's own app and ring in by hand what is missing." in slip
     assert SAID in caplog.text
@@ -246,8 +246,8 @@ def test_a_hub_that_starts_a_day_later_says_which_day_it_was():
     hub.clock = NOW + 16 * HOUR  # ten the next morning
     hub.accept()
     (look,) = hub.status()["look"]
-    assert look["said"].startswith("the hub stopped while it was asking GloriaFood on Fri Jan 15 at 18:01: ")
-    assert "at 18:01 on Fri Jan 15" not in hub.slips()[0] and "on Fri Jan 15 at 18:01." in hub.slips()[0]
+    assert look["said"].startswith("the hub stopped while it was asking GloriaFood on Fri, Jan 15 at 6:01 PM: ")
+    assert "at 6:01 PM on Fri, Jan 15" not in hub.slips()[0] and "on Fri, Jan 15 at 6:01 PM." in hub.slips()[0]
 
 
 # --- an asking that failed while the hub was being stopped ---------------------------------------------------------

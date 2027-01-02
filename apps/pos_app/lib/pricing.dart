@@ -109,10 +109,8 @@ class PricingRules {
   const PricingRules({this.discounts = const [], this.charges = const []});
 
   factory PricingRules.fromJson(Map<String, dynamic> json) => PricingRules(
-    discounts: (json['discounts'] as List? ?? const [])
-        .map((d) => DiscountRule.fromJson(d as Map<String, dynamic>))
-        .toList(),
-    charges: (json['charges'] as List? ?? const []).map((c) => ChargeRule.fromJson(c as Map<String, dynamic>)).toList(),
+    discounts: (json['discounts'] as List).map((d) => DiscountRule.fromJson(d as Map<String, dynamic>)).toList(),
+    charges: (json['charges'] as List).map((c) => ChargeRule.fromJson(c as Map<String, dynamic>)).toList(),
   );
 
   final List<DiscountRule> discounts;

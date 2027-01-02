@@ -769,7 +769,7 @@ def test_a_day_that_is_full_or_too_far_ahead_is_said_in_the_book_s_own_words(mon
         "failed": 2,
     }
     assert hub.inbox.get("gloriafood", "402").said == (
-        "the book would not take it (Fri 15 Jan has 1 reservations already)"
+        "the book would not take it (Fri, Jan 15 has 1 reservations already)"
     )
     assert hub.inbox.get("gloriafood", "403").said == (
         "the book would not take it (A table is booked 366 days ahead at most)"
@@ -795,9 +795,9 @@ def test_a_reservation_of_today_that_reaches_the_hub_after_its_time_is_booked_an
     assert [b["time"] for b in hub.booked()] == ["19:30"]
     (slip,) = hub.slips()
     assert "RESERVATION CAME LATE" in slip
-    assert "Online reservation 401: it reached the hub after its time (19:30)." in slip
+    assert "Online reservation 401: it reached the hub after its time (7:30 PM)." in slip
     (look,) = hub.status()["look"]
-    assert (look["state"], look["said"]) == ("booked", "it reached the hub after its time (19:30)")
+    assert (look["state"], look["said"]) == ("booked", "it reached the hub after its time (7:30 PM)")
 
 
 def test_a_reservation_that_cannot_be_written_into_the_book_now_is_tried_again(monkeypatch):

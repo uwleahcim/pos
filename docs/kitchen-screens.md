@@ -35,7 +35,7 @@ Each ticket has:
   bag for a to-go order to pack, a glass for a bar tab. Each mark has a shape of its own, which is told
   from across the kitchen when the sign on it is not.
 - **Whose it is**: "Table 12", "Tab Priya", or a to-go order's number and name, "#14 Linda". Under it the
-  server, the guests and the course of a table, or "Phone · ready 18:20" of a to-go order. Only a table
+  server, the guests and the course of a table, or "Phone · ready 6:20 PM" of a to-go order. Only a table
   has a course: a to-go order's ticket and a bar tab's never say one (`location-settings.md`, "Only a
   table's check is coursed").
 - **The minutes it has been in the kitchen**, on a pill at its top right, and its colour: plain to start,
@@ -143,10 +143,10 @@ when the wok taps it. A dish cooked at two stations is not ready while one of th
 
 **On the check**, under the dish:
 
-- **ready 18:50**, in green: the kitchen has it made and it waits to be carried.
-- **went out 18:52**, in plain grey: it was carried to the table.
+- **ready 6:50 PM**, in green: the kitchen has it made and it waits to be carried.
+- **went out 6:52 PM**, in plain grey: it was carried to the table.
 - **Wok ready · waiting on Sushi bar**: a dish of two stations with one part made.
-- "sent 18:42, 23 min ago" stops counting once the dish is ready and says "sent 18:42": how long the table
+- "sent 6:42 PM, 23 min ago" stops counting once the dish is ready and says "sent 6:42 PM": how long the table
   has waited matters while it waits.
 
 **In the check's top bar**, while dishes wait to be carried: the bar turns green and says under the check's
@@ -200,7 +200,7 @@ A screen follows the paper, rule for rule:
 | An order sent ahead for a later time | On it when its paper ticket prints, not before, and as it stands then: what was changed or taken off before that is not marked, for the kitchen never had it |
 | A dish sent from a screen that prints no ticket at that station (`ticket-skips.md`) | Not on that station's screen either |
 | A table's check or a bar tab that was closed | Off it: the food was eaten |
-| A to-go order paid and closed | **Still on it**, until it is marked Ready |
+| A to-go order paid and closed | **Still on it**, until it is marked Ready or its day ends at four in the morning |
 | A to-go order marked Ready or Picked up | Off it |
 | An order voided whole | Off it |
 | A dish moved to another check (`moves.md`) | On the ticket of the check it is on now, made if it was made |
@@ -371,9 +371,9 @@ The device is still a POS screen.
 
 ## Good to know
 
-- **With the hub away** the screen keeps its last picture, its top turns red and says "May be behind: the
-  hub is not answering" beside the station's name (a crossed-out cloud on a narrow screen). No ticket
-  moves for it (`nothing-shifts.md`). A dish tapped meanwhile is shown as made at once and reaches the hub when it is back;
+- **With the hub away** the screen keeps its last picture, its top turns red and says "May be behind. The hub
+  is not answering." beside the station's name (a crossed-out cloud on a narrow screen). No ticket moves for it
+  (`nothing-shifts.md`). A dish tapped meanwhile is shown as made at once and reaches the hub when it is back;
   no tap is lost. New tickets do not arrive until then: the paper is what the kitchen cooks from.
 - **The minutes** are counted by the hub's clock from the moment the dish was sent, as near as the hub's
   answers tell the device what time the hub has (to the second; `PosTransport.nowMs`, the clock the floor
@@ -408,7 +408,7 @@ something that can change its tickets did:
 | Nothing | Nothing: the screen is answered what was written the last time |
 | A check changed (a dish sent, voided, moved or marked, the order closed or marked Ready) | That check |
 | A ticket of an order sent ahead printed, or was put on hold | That order |
-| The time of an order sent ahead came, or a ticket became four hours old | That order |
+| The time of an order sent ahead came, a ticket became four hours old, or the day of a closed to-go order ended | That order |
 | A sending screen was told to print elsewhere (`ticket-skips.md`) | The checks with a dish sent from it |
 | The takeout station changed, or the name of a station, a course or an allergen | Every check, once |
 | "The kitchen marks to-go orders Ready" was turned on or off | Every check, once |

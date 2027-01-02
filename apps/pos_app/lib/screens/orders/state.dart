@@ -11,9 +11,13 @@ abstract class _OrdersCore extends State<OrdersScreen> {
   /// Until then the list is not empty, it is unread, and it says so (docs/one-look.md).
   bool _ordersRead = false;
 
-  /// What the last read of the checks failed with, in words (`notRead`); null once one went well. With
-  /// nothing read, the list says it in its middle.
-  String? _ordersNotRead;
+  /// How many open checks are older than the list goes back (docs/left-open.md), as the hub last counted them:
+  /// the list ends with them, and a manager has them in the menu. None from a hub older than that.
+  int _leftOpen = 0;
+
+  /// Why the last read of the checks came to nothing; null once one went well. With nothing read, the list says
+  /// it in its middle.
+  Unread? _ordersNotRead;
 
   // The floor map or the list of checks. It starts on what the device opens on (Settings.opensOn) with
   // each sign-in, and goes back to that when another person takes the screen over or the device's choice

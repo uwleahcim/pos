@@ -32,6 +32,31 @@ others", a screen would stay on it for good, with every step sent there first, r
 own word, `read_only`, moves the screen without that count. Any other failure of one call (a 500, a busy
 503) still moves nothing while the hub answers the rest.
 
+## Finding a hub again
+
+While no hub answers, the screen looks for one by itself, whatever stands on it and with nobody touching it:
+
+- **Every 2 seconds at first, then every tenth of the time the outage has taken so far, at most every 15
+  seconds.** A hub that restarts is found within seconds. One that is off all night does not keep the radio of
+  every tablet awake.
+- **At once when the device comes back in front**, from another app or from a pocket.
+- The home screen, a check and the kitchen's screens ask every 2 seconds by themselves and find it first. Until
+  2026-12-27 they were the only ones that did: with a report or a page of the settings on it, a screen went on
+  saying that no hub answers for as long as nobody touched it.
+
+Every place that could not be read then asks again by itself (`one-look.md`, "A place the hub could not fill").
+
+## A report and an outage
+
+A report is waited for up to a minute and a half, because a hub adds up a year for some seconds. A hub that is
+switched off says nothing at all. So such a read goes only where a hub is:
+
+- **In an outage that is known** the hubs are asked for their health first. A report opened then says after 2
+  seconds that it could not be read. Before, its mark turned for all of the minute and a half, under a bar that
+  had said all along that no hub answers.
+- **A report that is out when the hub goes** is given up on 10 seconds into the outage. Not from its first moment:
+  a hub that is busy with that very report may miss a call or two, and is there again before that.
+
 ## Going back to the usual hub
 
 On a backup, the screen asks the backends ahead of it in the list for their health, aside from its calls
@@ -65,6 +90,37 @@ A hub that answers with a failure of its own (500, or 503) did not do it either.
 photos carry an id of their own, which a hub takes once however often it is sent: those still go to every
 backend in turn.
 
+## What is saved, and its answer is lost
+
+Everything else that changes something may be sent twice: a setting is what it was the first time, and a new
+party, a reservation or a note goes under an id the screen made (`hub-reliability.md`). So the next backend is
+asked. Where none answered, the screen said "The hub is not answering: nothing was saved", and on slow Wi-Fi that
+was wrong as often as right: the hub had it, and its answer alone was lost. Since 2026-12-27 the two are told apart:
+
+- **It never reached a hub** (refused, no way to it), or no hub was there when it was pressed: nothing was saved,
+  and the screen says so.
+- **It left for a hub that was there** and no answer came (none in two seconds, a connection that was cut, a door
+  that answered 502 or 504 for the hub):
+
+> The hub took too long to answer. It may be done all the same: try again to be sure.
+
+Pressed again it does no harm, so nobody has to look first. A save of the menu says which menu it was made from, and
+sent twice it is refused the second time: the first one made the menu another. The menu editor, and the boxes of
+a dish's price and cost in Dishes sold, then read the menu and look whether it has what they sent
+(`MenuCatalog.has`). It has: "Saved". It has not: somebody else saved, and that is said as before.
+
+## What is pressed while no hub answers
+
+Most calls are given two seconds. A PIN gets six, a save of the menu fifteen, Shipday a minute, a video in a text two:
+a hub that is busy with them needs that. Where the bar already says that no hub answers, such a call is not sent
+before a hub has said that it is there: the backends are asked for their health first, which takes two seconds each at
+the most. With none there the screen says at once that the hub is not answering, and that nothing was done.
+
+Before 2026-12-29 each of them was waited for in full. With the hub's machine switched off, which says nothing at all,
+a PIN turned for six seconds at every try and a save for fifteen, and a bill ended with "It may still have printed:
+look before printing again", though there was no hub that could have printed it. (The reports had this since
+2026-12-27.) The steps of a check are sent as before: nobody waits for them.
+
 ## The change feed
 
 The feed (ADR 7) follows the screen to the backend it is on. When it ends it is opened again after 1, 2, 4,
@@ -83,6 +139,44 @@ used to be asked again every second.
   `ApiException.unsure` with `tookTooLong` are what a screen says of it.
 - A new call that prints, texts or reaches an outside service passes `once: true`, and its screen words
   the failure with `tookTooLong`.
-- `apps/pos_app/lib/live.dart`: `LiveFeed._lost` is the wait, `steadyAfter` the ten seconds.
-- Tests: `test/failback_test.dart`, `test/live_test.dart`, and one test per screen named "a hub that has
-  the ... and never answers".
+- Any other call that is no read is `changes:` to `_send` (`_post`, `_put`, `_delete` and `_withFailover` see to
+  it). Lost on its way to a hub that was there it is `unsure` as well, with `ApiException.again`: it may be sent
+  again. `notDone` (`lib/why_not.dart`) words both. A call that makes something new therefore carries an id of the
+  screen's (`MadeOnce`), or is refused the second time with words that say why.
+- What is given longer than the usual wait (`timeout:`) goes only where a hub is, whatever it does: `_there` is the
+  health `_send` asks first in an outage that is known. A read among them says `reading: true` (`_get` and
+  `_getText` do): it is also given up on ten seconds into an outage that begins while it is out (`_whileThere`,
+  `givenUpAfter`).
+- `apps/pos_app/lib/live.dart`: `LiveFeed._lost` is the wait, `steadyAfter` the ten seconds; `_look` with
+  `lookFirst` and `lookMost` is how a hub is looked for while none answers.
+- `apps/pos_app/lib/screens/not_read.dart`: `AsksAgain` asks again by itself, by the `HubLink` that stands over
+  every screen (`lib/main.dart`). Its `onAgain` is called with nobody at the screen, so it reads and never opens
+  a box. It stands in `NotRead` and in the bar of a page that stays up while it cannot be read again (`readBar`),
+  so a new page that is drawn with those two has all of this for nothing. What was lost on its way with the hub
+  there is asked for again after two seconds. **Whether it was lost is said by whoever knows why it is missing**, and
+  nothing else tells it: `NotRead`, `BoxNotRead` and `readBar` are handed an `Unread` (`unread` in `lib/why_not.dart`
+  makes it of the `ApiException`, whose `away` says it), and an `AsksAgain` by itself has to be told `lost:`. How the
+  terminal's other calls ended says nothing of the one that is missing: of five answers a page asks for at once, that
+  one is as missing when the other four are there. It used to be told by that (`callLost`, gone since 29 December 2026),
+  and 23 of the 184 ways to lose one answer on a screen ended at a **Try again** that nobody had to press for the
+  others. `test/one_answer_lost_test.dart` goes over every screen, with another call answered in the very moment the
+  one is lost.
+- **What a page asks for only once, and would do without in silence** (which printer serves a station, the food cost
+  aimed for, what the hub makes of a dish's price), goes through `PosTransport.orOnceMore`: asked for once more at once
+  where its answer was lost with the hub there. So does **the page of a dish that was tapped**, on the menu or on the
+  check, on a device that has no copy of it yet: nobody has to tap it twice. What says itself that it could not be
+  read needs no such thing.
+- A screen that asks at a pace (`SafetyPoll`) says that it missed one (`missed`), and its next read then comes in
+  two seconds, not in thirty: what it reads beside its main read too (Shipday's picture on Deliveries, the book beside
+  the waitlist), and what the home screen keeps for its buttons (`StaleRead(lost:)`, `_lost` in
+  `lib/screens/orders/reads.dart`). What hangs on a check goes with it (`_readLines` in
+  `lib/screens/order/reading.dart`): the customer's note and tags, their calls and texts, the party the host seated.
+  Each read says whether it was given. Lost once, a note that says "peanut allergy" used to stay away for as long as the check was up, and
+  nothing on the screen said that it was missing. The same goes for what a check asks of the location
+  (`_readTerms`): the allergens, without which there is no Allergy button, and for a to-go order the quote times,
+  without which it cannot be made a delivery there and nobody hears what a big order adds, and what a delivery
+  costs, without which it could go out with no fee. The form of a call asks again the same way for who is calling
+  and for the tables booked at that number (`_lookAgain` in `lib/screens/order_details.dart`).
+- Tests: `test/failback_test.dart`, `test/live_test.dart`, `test/lost_call_test.dart`, one test per screen named
+  "a hub that has the ... and never answers", and `test/back_by_itself_test.dart`: every screen of the list in
+  `test/every_look.dart` is opened with no hub answering, and must be there once one does.

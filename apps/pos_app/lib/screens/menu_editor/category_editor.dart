@@ -100,6 +100,7 @@ class CategoryEditor extends StatelessWidget {
           children: [
             for (final a in attached)
               InputChip(
+                key: ValueKey(keyOf('attachment', a)), // (each with a cross of its own: docs/a-second-tap.md)
                 label: Text(nameOf(catalog.get('group', a['group'] as String))),
                 onDeleted: () {
                   catalog.delete('attachment', keyOf('attachment', a));

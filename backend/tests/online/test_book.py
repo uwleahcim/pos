@@ -57,9 +57,10 @@ def test_a_table_booked_with_its_dishes_ordered_ahead_says_so_in_the_book_and_to
         ("Pat", "Example", "Pat Example"),
         ("  Pat ", None, "Pat"),
         (None, "Example", "Example"),
-        ("Christopher", "Montgomery-Smith", "Montgomery-Smith"),  # too long for a name a host calls out
-        ("Maximiliana", "Featherstonehaugh-Cholmondeley", "Maximiliana"),
-        ("Bartholomew-Maximilian-Augustus", "Featherstonehaugh-Cholmondeley", "Bartholomew-Maximilian-A"),
+        ("Christopher", "Montgomery-Smith", "Christopher Montgomery-Smith"),
+        ("Maximiliana", "Featherstonehaugh-Cholmondeley", "Featherstonehaugh-Cholmondeley"),  # too long for the book
+        ("Maximiliana", "Featherstonehaugh-Cholmondeley-Marjoribanks", "Maximiliana"),
+        ("B" * 41, "F" * 41, "B" * 40),
         (None, None, "Online guest"),
         ("", "\n", "Online guest"),
     ],
@@ -141,14 +142,14 @@ def test_the_small_hours_belong_to_the_evening_before():
     assert wanted(small_hours, now_ms=NOW).late is False
     assert wanted(small_hours, now_ms=NOW + 380 * MINUTE).late is False  # 00:21, before its time
     after = wanted(small_hours, now_ms=NOW + 7 * 60 * MINUTE)  # 01:01: past its time, and its day is not over
-    assert after.late and after.said == "it reached the hub after its time (00:30)"
+    assert after.late and after.said == "it reached the hub after its time (12:30 AM)"
 
 
 def test_a_reservation_of_today_that_reaches_the_hub_after_its_time_is_booked_and_said_to_be_late():
     told = reservation(401)  # for 19:30
     assert wanted(told, now_ms=HALF_PAST_SEVEN + 15 * MINUTE).late is False
     want = wanted(told, now_ms=HALF_PAST_SEVEN + 16 * MINUTE)
-    assert want.late and want.said == "it reached the hub after its time (19:30)"
+    assert want.late and want.said == "it reached the hub after its time (7:30 PM)"
 
 
 @pytest.mark.parametrize(

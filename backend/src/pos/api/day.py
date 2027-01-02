@@ -3,7 +3,9 @@
 - `GET /reports/day?day=YYYY-MM-DD` (manager token): the report for that day of service, four in the morning
   to four the next; without `day`, the day that is running. See `day_report` for every figure and how they
   add up. `clock` is the time clock's part where the location uses it (hours worked that day, how many
-  people, shifts nobody clocked out of, and for the running day who is on the clock now), else null.
+  people, shifts nobody clocked out of, and for the running day who is on the clock now), else null. With
+  `recent=true` the running day's `earlier` holds the open checks of these three days, and `left_open` is how
+  many older ones there are (docs/left-open.md): a screen asks for it so, and one from before gets them all.
 - `POST /reports/day/print` `{day, printer}` (manager token): the same figures on paper, at the printer
   asked for, else where the location's bills print. 409 `no_printer` when the location has none.
 
@@ -23,6 +25,7 @@ from pydantic import BaseModel, Field
 from .. import localtime
 from ..identity.tokens import Grant
 from ..orders.day import day_report
+from ..orders.left_open import lately, parted
 from ..printing.day import day_paper
 from ..printing.service import PrintService
 from .answers import gives
@@ -97,9 +100,10 @@ def clock_part(app: FastAPI, since: int, until: int, today: bool) -> dict[str, A
     }
 
 
-def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
+def report_for(app: FastAPI, asked: str | None = None, *, recent: bool = False) -> dict[str, Any]:
     """The day's report as `GET /reports/day` answers it, reckoned now: for the day asked, else the one
-    that is running."""
+    that is running. `recent` leaves the checks nobody touched for days out of `earlier`, unread, and says
+    how many they are (`left_open`)."""
     hub: Needs = app.state
     store = hub.store
     now_ms = store.now_ms()
@@ -110,8 +114,14 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     # and closed the day it was rung), and every order still open. The store cuts at the day's end: asked
     # only for what was touched since the day began, it handed over every order rung since, months of
     # them for a day last spring (docs/sales-report.md, "A year of history").
-    entries = {e.order_id: e for e in store.index(active_since=since, opened_until=until)}
-    for entry in (*store.index(promised=(since, until)), *store.index(status="open")):
+    entries = {e.order_id: e for e in lately(store, since, until)}
+    still_open = store.index(status="open")
+    left = 0
+    if recent:
+        # (none of them is the day's own, whatever day it is: one opened or promised that day came with the others)
+        still_open, older = parted(still_open, now_ms)
+        left = len(older)
+    for entry in (*store.index(promised=(since, until)), *still_open):
         entries.setdefault(entry.order_id, entry)
     picked = [e for e in entries.values() if e.first_ms is not None and e.first_ms < until]
     report = day_report(
@@ -123,6 +133,8 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
         now_ms=now_ms,
     )
     report["clock"] = clock_part(app, since, until, report["today"])
+    if recent and report["today"]:
+        report["left_open"] = left
     return report
 
 
@@ -132,10 +144,13 @@ def add_day_report(app: FastAPI) -> None:
     @app.get("/reports/day", dependencies=[Depends(holder("reports"))], responses=gives(DayReport))
     def read_day(
         day: str | None = Query(None, pattern=DAY, description="the day of service; the running one without it"),
+        recent: bool = Query(False, description="without the checks left open for days: `left_open` counts them"),
     ) -> dict[str, Any]:
         """The day's report: sales, the money taken by how it was paid, the sales by menu and category, by
-        kind of order, by who rang them in and by hour, what came off the checks, and what is still open."""
-        return report_for(app, day)
+        kind of order, by who rang them in and by hour, what came off the checks, and what is still open. With
+        `recent` the running day names no open check that nobody touched for three days of service
+        (`pos.orders.left_open`) and says how many those are, in `left_open`."""
+        return report_for(app, day, recent=recent)
 
     @app.post("/reports/day/print", status_code=202, responses=gives(DayPaperPrinted, 202))
     def print_day(

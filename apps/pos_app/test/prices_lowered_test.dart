@@ -958,7 +958,7 @@ void main() {
       await pumpPrices(tester, AddsHub());
       await openRaise(tester);
       List<String?> kept(String room) => [
-        for (final words in tester.widgetList<Text>(find.descendant(of: key(room), matching: find.byType(Text))))
+        for (final words in tester.widgetList<Text>(find.descendant(of: key(room), matching: find.bySubtype<Text>())))
           words.data,
       ];
       final catalog = optionsMenu();

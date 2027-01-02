@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../delivery_fee.dart';
 import 'fee_lookup.dart';
 import 'menu_panel.dart';
+import 'sheet.dart';
 import 'theme.dart';
 import 'under_a_box.dart';
 
@@ -204,13 +205,10 @@ class _FeePickerState extends State<FeePicker> {
     // a text box, which would bring the keys up again
     _listFocus.requestFocus();
     final found = widget.asker?.found;
-    final tapped = await showModalBottomSheet<_Choice>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final tapped = await showSheet<_Choice>(
+      context,
       // on a tablet the list stays a list: what a price costs is read beside how far it reaches
-      constraints: const BoxConstraints(maxWidth: 440),
+      width: 440,
       builder: (context) {
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
@@ -354,7 +352,8 @@ class _FeePickerState extends State<FeePicker> {
         // a line of the list is as wide as the form, so it always has the room for "Up to"
         final narrow =
             !crowded &&
-            ChoiceTile.grid(constraints.maxWidth).width / MediaQuery.textScalerOf(context).scale(1) < FeePicker.roomy;
+            ChoiceGrid.across(context, constraints.maxWidth).width / MediaQuery.textScalerOf(context).scale(1) <
+                FeePicker.roomy;
         final choices = _choices(narrow ? reachShort : reachWords, narrow: narrow);
         return Column(
           mainAxisSize: MainAxisSize.min,

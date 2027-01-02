@@ -451,6 +451,9 @@ void main() {
         async.flushMicrotasks();
         expect(backends.at(hub2), isNot(contains('POST /orders/o1/bill')));
         expect(failed, isA<ApiException>().having((e) => e.unsure, 'unsure', isTrue));
+        // (words for the staff, on a screen that has none of its own for it; the address is the cause)
+        expect((failed! as ApiException).message, 'The hub took too long to answer');
+        expect('${(failed! as ApiException).cause}', contains(hub));
         expect(
           tookTooLong(failed! as ApiException, may: 'The bill may still have printed', again: 'printing'),
           'The hub took too long to answer. The bill may still have printed: look before printing again.',

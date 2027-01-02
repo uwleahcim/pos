@@ -250,7 +250,7 @@ void main() {
 
     /// The day a date's button says.
     String dayOn(WidgetTester tester, int i) =>
-        tester.widget<Text>(find.descendant(of: key('points-date-day:$i'), matching: find.byType(Text))).data!;
+        tester.widget<Text>(find.descendant(of: key('points-date-day:$i'), matching: find.bySubtype<Text>())).data!;
     String button(WidgetTester tester, String name) => (tester.widget<OutlinedButton>(key(name)).child! as Text).data!;
 
     testWidgets('no date earns more until a manager adds one', (tester) async {
@@ -469,7 +469,7 @@ void main() {
       await tapKey(tester, 'points-save');
       final saved = t.hub.pointsSaves.single;
       expect((saved['slow_on_bill'], (saved['dates'] as List).length, (saved['slow'] as List).length), (true, 3, 1));
-      expect(rowWords(tester), endsWith('on the bill · slow days on the bill'));
+      expect(rowWords(tester), endsWith('· on the bill with slow days'));
       await stop(tester);
     });
 

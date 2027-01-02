@@ -2,10 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/hub_keys.dart';
 import 'package:pos_app/screens/hub_keys_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
+import 'package:pos_app/words.dart' show together;
 
 import 'hub.dart';
 import 'location_rows.dart';
@@ -132,13 +133,6 @@ void main() {
         'Typed in the app by Mike, but on another hub, and this hub cannot read it. Type it again here. '
         "The one from this hub's terminal is used meanwhile · ends in wxyz.",
       );
-    });
-
-    test('the day: today, yesterday, a date, and the year when it is another', () {
-      expect(keyDay(DateTime(2026, 11, 24, 0, 5), now), 'today');
-      expect(keyDay(DateTime(2026, 11, 23, 23, 55), now), 'yesterday');
-      expect(keyDay(DateTime(2026, 11, 2), now), 'Nov 2');
-      expect(keyDay(DateTime(2025, 12, 31), now), 'Dec 31, 2025');
     });
 
     test('the row under Location names which are set and which are not', () {
@@ -751,7 +745,7 @@ void main() {
       TunnelState stands(String state, {bool there = true, int? sinceMs, String? reason, String said = ''}) =>
           TunnelState.fromJson(Hub.tunnelStands(state, there: there, sinceMs: sinceMs, reason: reason, said: said));
       final nine = DateTime(2026, 11, 24, 9, 5).millisecondsSinceEpoch;
-      expect(stands('connected', sinceMs: nine).words(now), 'Connected to Cloudflare since 09:05.');
+      expect(stands('connected', sinceMs: nine).words(now), 'Connected to Cloudflare since 9:05 AM.');
       expect(
         stands('connected', sinceMs: DateTime(2026, 11, 23, 22).millisecondsSinceEpoch).words(now),
         'Connected to Cloudflare since yesterday.',
@@ -1352,7 +1346,10 @@ void main() {
       expect(find.byType(HubKeyDialog), findsNothing);
       expect(t.hub.keysTyped.single.$1, 'texts');
       expect(t.hub.keysTyped.single.$2, {'key': authToken, 'account': sid, 'sender': '781 555 0100', 'key_sid': ''});
-      expect(textOf(tester, 'key-texts-state'), 'Set · sent from 781 555 0100 · typed here by Mike, today');
+      expect(
+        textOf(tester, 'key-texts-state'),
+        'Set · sent from ${together('781 555 0100')} · typed here by Mike, today',
+      );
       expect(
         textOf(tester, 'key-texts-said'),
         'Saved. Texts to customers go out through Twilio from now on. Try it with your own phone.',
@@ -1401,7 +1398,10 @@ void main() {
           },
         ),
       );
-      expect(textOf(tester, 'key-texts-state'), 'Set · sent from +17815550100 · typed here by Mike, today');
+      expect(
+        textOf(tester, 'key-texts-state'),
+        'Set · sent from ${together('781 555 0100')} · typed here by Mike, today',
+      );
       expect(textOf(tester, 'texts-day'), '9 texts in the last 24 hours. 1 did not go.');
       expect(
         textOf(tester, 'texts-failed'),
@@ -1529,7 +1529,9 @@ void main() {
     }
 
     String row(WidgetTester tester) => tester
-        .widget<Text>(find.descendant(of: find.byKey(const ValueKey('hub-keys')), matching: find.byType(Text)).last)
+        .widget<Text>(
+          find.descendant(of: find.byKey(const ValueKey('hub-keys')), matching: find.bySubtype<Text>()).last,
+        )
         .data!;
 
     testWidgets('a manager finds the row, which keys are set, and the page behind it', (tester) async {

@@ -1,8 +1,9 @@
 part of '../order_screen.dart';
 
-/// An app bar button: icon and label on wide screens, or the icon alone below 720dp.
+/// An app bar button: icon and label on wide screens, or the icon alone below 720dp. It goes by its label: Reopen
+/// takes the place of Close, and the second tap of a double tap is not for it (docs/a-second-tap.md).
 class _Action extends StatelessWidget {
-  const _Action(this.label, this.icon, this.onPressed);
+  _Action(this.label, this.icon, this.onPressed) : super(key: ValueKey('action:$label'));
 
   final String label;
   final IconData icon;
@@ -14,8 +15,97 @@ class _Action extends StatelessWidget {
       : TextButton.icon(onPressed: onPressed, icon: Icon(icon), label: Text(label));
 }
 
-/// A bar's title in the longest of its forms that fits the room the bar has for it; the last of them, cut
-/// short, where none does.
+/// The bar's own buttons, what is done to the check. They stand from the first frame as they will stay, and
+/// answer a finger once the check was read ([answers]): nothing about them changes to the eye, and the moment
+/// before is too short for one to look dead.
+class _Offered extends StatelessWidget {
+  const _Offered({required this.answers, required this.actions});
+
+  final bool answers;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !answers,
+    child: ExcludeFocus(
+      excluding: !answers,
+      child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+    ),
+  );
+}
+
+/// A phone's tab of the check: its sum, and how many dishes are on it. The count is known from the first frame and
+/// the sum with the check, so the sum has the room of three digits from the start: the count beside it stands
+/// where it was when the sum comes.
+class _CheckTab extends StatelessWidget {
+  const _CheckTab({required this.total, required this.dishes, required this.landing});
+
+  final String? total;
+  final int dishes;
+  final Arrival? landing; // the tap that rang the last of them
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = DefaultTextStyle.of(context).style.copyWith(fontFeatures: PosTheme.tabular);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final sum = total == null ? null : dollars(total!);
+              // Drawn smaller where the tab has no room for it, and the sum alone where it would be too small to read:
+              // the sum is what the tab is looked at for, and "Check $1,383…" says nothing.
+              return ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: math.min(wordsWide(context, r'Check $000.00', style), box.maxWidth),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    sum == null
+                        ? 'Check'
+                        : firstThatFits(context, ['Check $sum', sum], style, box.maxWidth / OneLine.least),
+                    semanticsLabel: sum == null ? null : 'Check $sum',
+                    maxLines: 1,
+                    style: style,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (dishes > 0) ...[
+          const SizedBox(width: 6),
+          // The dish just rung is on the other tab: its count here jumps once to say so.
+          Landed(
+            landing: landing,
+            id: 'check-tab',
+            child: Container(
+              key: const ValueKey('check-tab-count'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(999)),
+              child: Text(
+                '$dishes',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSecondaryContainer,
+                  fontFeatures: PosTheme.tabular,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A bar's title in the longest of its forms that fits the room the bar has for it; the last of them, drawn
+/// smaller ([OneLine]), where none does.
 class _FitTitle extends StatelessWidget {
   const _FitTitle(this.forms);
 
@@ -25,11 +115,7 @@ class _FitTitle extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final style = DefaultTextStyle.of(context).style;
-      return Text(
-        forms.firstWhere((words) => wordsWide(context, words, style) <= box.maxWidth, orElse: () => forms.last),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
+      return OneLine(firstThatFits(context, forms, style, box.maxWidth));
     },
   );
 }
@@ -173,7 +259,16 @@ class _FireMenu extends StatelessWidget {
             ),
           ),
         if (held.isNotEmpty) const PopupMenuDivider(),
-        PopupMenuItem(value: ('*', false), child: Text(everything)),
+        PopupMenuItem(
+          value: ('*', false),
+          child: Row(
+            children: [
+              const Icon(Icons.local_fire_department, size: 18),
+              const SizedBox(width: 8),
+              Flexible(child: Text(everything, overflow: TextOverflow.ellipsis)),
+            ],
+          ),
+        ),
         PopupMenuItem(
           key: const ValueKey('fire-and-leave'),
           value: ('*', true),
@@ -263,11 +358,23 @@ class _FireMenu extends StatelessWidget {
   }
 }
 
-/// "#42 Linda · 18:05" for the app bar of a to-go order; the hub gives the number when the create lands.
-/// [readyAt] is when it will be ready as the screen works it out (a big order not sent yet takes longer).
-/// An order the customer named a time for says its day too, when that is not today ("Sat 21 Nov 12:00").
-String _takeoutTitle(Order order, int? readyAt) => [
-  '#${order.orderNo ?? '…'} ${order.customerName.isEmpty ? 'To go' : order.customerName}',
-  if (readyAt != null) order.forLater ? whenFor(readyAt, DateTime.now()) : clockTime(readyAt),
-  if (!order.isOpen) order.status,
-].join(' · ');
+/// The bar of a to-go order in each of its forms, the longest first ([_FitTitle] takes the first that fits):
+/// "#42 Linda Chen · 6:05 PM", then "#42 Linda C · 6:05 PM", then "#42 · 6:05 PM": the name stands in the line
+/// under the bar, and the time nowhere else. The hub gives the number when the create lands; until then the order
+/// is "To go" where a number would stand alone. [readyAt] is when it will be ready as the screen works it out (a
+/// big order not sent yet takes longer).
+///
+/// An order the customer named a time for says its day too, when that is not today ("Sat, Nov 21, 12:00 PM"), and
+/// gives that up before the name: the line under the bar says it. One that is closed says so in every form.
+List<String> _takeoutTitles(Order order, int? readyAt) {
+  final number = '#${order.orderNo ?? '…'}', alone = order.orderNo == null ? 'To go' : number;
+  final status = order.isOpen ? '' : ' · ${order.status}';
+  final names = order.customerName.isEmpty ? {'To go'} : {order.customerName, shortName(order.customerName)};
+  final when = readyAt == null ? '' : ' · ${order.forLater ? whenFor(readyAt, DateTime.now()) : clockTime(readyAt)}';
+  return [
+    for (final name in names) '$number $name$when$status',
+    if (when.isNotEmpty)
+      if (order.isOpen && !order.forLater) '$alone$when' else for (final name in names) '$number $name$status',
+    '$alone$status',
+  ];
+}

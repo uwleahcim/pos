@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +15,7 @@ import 'package:pos_app/api.dart';
 import 'package:pos_app/cache.dart';
 import 'package:pos_app/desk_phone_watcher.dart';
 import 'package:pos_app/main.dart';
+import 'package:pos_app/menu.dart';
 import 'package:pos_app/mishaps.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/phone.dart';
@@ -353,6 +355,197 @@ void main() {
       session.value++;
       await tester.pump();
       expect(tester.binding.hasScheduledFrame, isFalse, reason: 'an animation would ask for the next frame');
+    });
+  });
+
+  // On bad Wi-Fi the first tap on a dish with choices stood there for up to two seconds with nothing to see, and
+  // whoever tapped again had the dish twice. The device has had every dish of the menu all along.
+  group('a dish the hub takes its time over comes from this device', () {
+    late Directory folder;
+    setUp(() => folder = Directory.systemTemp.createTempSync('pos_dishes'));
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    late LiveHub live;
+    late ReadCache cache;
+    late PosApi api;
+    Completer<void>? gate;
+    late bool gone;
+
+    /// What the hub is asked for a dish waits from now on, until [answer].
+    void hold() => gate = Completer<void>();
+    void answer() {
+      gate?.complete();
+      gate = null;
+    }
+
+    /// A dish as a hub gives it, called [name].
+    Map<String, dynamic> dish(String name) => {...fixture('item_gtc'), 'name': name};
+
+    /// A terminal that shows the menu of revision 3 and has its dishes saved, as they were [saved]; the hub calls the
+    /// dish "The hub's" since. A call is out for a minute before it is given up: one that was would hand over the
+    /// saved dish too, and is not what these are about. With [saved] null it has the dish from being opened once, and
+    /// has read no menu yet.
+    Future<void> device({int? saved = 3}) async {
+      final (hub, _, settings) = await bench();
+      hub
+        ..revision = 3
+        ..items['GTC'] = dish("The hub's");
+      live = LiveHub(hub);
+      gone = false;
+      cache = await ReadCache.open(folder);
+      const name = 'item:GTC|dinner:87:en';
+      final own = jsonEncode(dish("The device's"));
+      saved == null ? cache.keepText(name, own) : await cache.saveItems({name: own}, revision: saved);
+      api = PosApi(
+        settings,
+        client: MockClient.streaming((request, body) async {
+          if (request.url.path.startsWith('/menu/items/')) {
+            await gate?.future;
+            if (gone) return http.StreamedResponse(Stream.value(utf8.encode('{"detail":"Not Found"}')), 404);
+          }
+          return live.handle(request, body);
+        }),
+        cache: cache,
+        timeout: const Duration(minutes: 1),
+      );
+      if (saved != null) await api.menus();
+      addTearDown(() async {
+        answer();
+        await settle();
+        await cache.settled();
+        live.close();
+        api.dispose();
+      });
+    }
+
+    Future<ItemDetail> tapped() => api.item('GTC', entryId: 'dinner:87');
+
+    /// A dish [asked] for is not here before the hub has answered, and then as the hub has it.
+    Future<void> waitsForTheHub(Future<ItemDetail> Function() asked) async {
+      hold();
+      ItemDetail? got;
+      unawaited(asked().then((detail) => got = detail));
+      await Future<void>.delayed(PosTransport.tapPatience * 2);
+      expect(got, isNull);
+      answer();
+      await settle();
+      expect(got!.name, "The hub's");
+    }
+
+    test('a moment after the tap, though the hub has said nothing yet', () async {
+      await device();
+      hold();
+      expect((await tapped()).name, "The device's");
+    });
+
+    test('and what the hub says then is what the device has from then on', () async {
+      await device();
+      hold();
+      await tapped();
+      answer();
+      await settle();
+      expect((await cache.get('item:GTC|dinner:87:en'))!['name'], "The hub's");
+      hold();
+      expect((await tapped()).name, "The hub's");
+    });
+
+    test('and a hub that turns the dish down then is nobody\'s trouble: the line is what it will turn down', () async {
+      await device();
+      hold();
+      expect((await tapped()).name, "The device's");
+      gone = true;
+      answer();
+      await settle();
+    });
+
+    test('a hub that answers in time is the one heard', () async {
+      await device();
+      expect((await tapped()).name, "The hub's");
+      gone = true;
+      await expectLater(tapped(), throwsA(isA<ApiException>().having((err) => err.status, 'status', 404)));
+    });
+
+    test('dishes saved of another menu are not this one: the hub is waited for', () async {
+      await device(saved: 2);
+      await waitsForTheHub(tapped);
+    });
+
+    test('and where no menu was read yet nobody can tell of which one a saved dish is', () async {
+      await device(saved: null);
+      await waitsForTheHub(tapped);
+    });
+
+    test('and so it is for a dish this device never saved', () async {
+      await device();
+      await waitsForTheHub(() => api.item('GTC', entryId: 'lunch:12'));
+    });
+
+    test('a saved copy this app can make nothing of is no copy', () async {
+      await device();
+      cache.keepText('item:GTC|dinner:87:en', '{"item": 7}');
+      await waitsForTheHub(tapped);
+    });
+
+    // Kept as if the hub had said it, the device's own copy was what every tap had until the menu changed again: a
+    // choice sold out since the menu was saved was offered all evening.
+    test('one that the hub failed on is asked for again at the next tap', () async {
+      await device();
+      live.hub.failsOn.add('/menu/items/GTC');
+      expect((await tapped()).name, "The device's");
+      live.hub.failsOn.clear();
+      expect((await tapped()).name, "The hub's");
+      hold();
+      expect((await tapped()).name, "The hub's", reason: 'and that one is kept');
+    });
+
+    test('one whose answer was lost on its way is asked for again at once', () async {
+      await device();
+      api.live.start();
+      await api.health();
+      await settle();
+      live.hello(heartbeat: 600);
+      await settle();
+      expect(api.live.isLive, isTrue);
+      live.cut.add('/menu/items/GTC');
+      expect((await tapped()).name, "The hub's");
+      expect(live.cut, isEmpty, reason: 'it was lost, and nobody saw it');
+    });
+  });
+
+  // (what every tap that asks first goes through: a dish, a comp, a void, the bag, the bill's printer)
+  group('a tap is answered by whoever is there first', () {
+    /// What is heard, and how often the device was asked, where the hub takes [hub] ms and the device [device].
+    (Object?, int) heard({required int hub, int device = 0, String? saved = 'device', bool lost = false}) =>
+        fakeAsync((async) {
+          var asked = 0;
+          Object? got;
+          PosTransport.soonest<String>(
+            Future.delayed(Duration(milliseconds: hub), () => lost ? throw ApiException(hubAway) : 'hub'),
+            () {
+              asked++;
+              return Future.delayed(Duration(milliseconds: device), () => saved);
+            },
+          ).then<void>((value) => got = value, onError: (Object err) => got = err.runtimeType);
+          async.elapse(const Duration(seconds: 3));
+          expect(async.pendingTimers, isEmpty);
+          return (got, asked);
+        });
+
+    test('the hub, where it takes no longer than a tap waits, and the device is not read for it', () {
+      expect(heard(hub: 140), ('hub', 0));
+      expect(heard(hub: 140, lost: true), (ApiException, 0));
+    });
+
+    test('the device after that, whatever becomes of the call then', () {
+      expect(heard(hub: 1900), ('device', 1));
+      expect(heard(hub: 1900, lost: true), ('device', 1));
+    });
+
+    test('the hub, where it answers while the device is still being read, or the device has nothing', () {
+      expect(heard(hub: 200, device: 100), ('hub', 1));
+      expect(heard(hub: 200, device: 100, lost: true), (ApiException, 1));
+      expect(heard(hub: 1900, saved: null), ('hub', 1));
+      expect(heard(hub: 1900, saved: null, lost: true), (ApiException, 1));
     });
   });
 
@@ -718,6 +911,7 @@ void main() {
             'last': '2026-12-0${1 + i % 9}',
           },
       ],
+      'totals': {'guests': count},
       'days': 365,
     });
 

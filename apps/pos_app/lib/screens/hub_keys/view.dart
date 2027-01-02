@@ -71,7 +71,7 @@ mixin _HubKeysView on _HubKeysCore, _HubKeysAccounts, _HubKeysCard {
     final scheme = theme.colorScheme;
     final known = [for (final name in hubKeyInfo.keys) ?_keys.named(name)];
     return Scaffold(
-      appBar: AppBar(title: const Text('Keys and connections')),
+      appBar: AppBar(title: const OneLine('Keys and connections')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),

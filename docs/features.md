@@ -65,6 +65,9 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Finding a check (a search box on the list of checks: name, phone, table, order number or server, open
   and closed; another day's checks for a manager; the check of a table whose party the host seated from
   the book or the waitlist says the party's name in the list and is found by it): `docs/finding-checks.md`
+- Checks nobody closed (the lists keep to the open checks of the last three days and say how many are older;
+  Older checks lists those by day, with what is owed, and a manager closes them in one go with one PIN: no
+  sale is voided, and what nobody paid stays in the report of its day): `docs/left-open.md`
 - Customers remembered by their phone number (who is calling on the to-go form, how often they ordered, one
   note line, the tags a manager put on them, their past orders with Same again at today's menu):
   `docs/customers.md`

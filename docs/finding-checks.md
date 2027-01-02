@@ -9,7 +9,8 @@ says **Find a check**).
 The box takes the place of the row of chips, and the list narrows as the words are typed.
 
 - **What it looks through.** Every open check, however old, and every check that was opened or changed in
-  the last 24 hours: closed and voided ones too.
+  the last 24 hours: closed and voided ones too. (The list itself keeps to the open checks of the last three
+  days and says how many are older: `left-open.md`.)
 - **What finds a check.** Every word typed has to be somewhere on it, in any order, capitals or not:
   - the customer's name, the table, or the server's name;
   - the name of a party the host seated at the table, from its reservation or the waitlist
@@ -21,7 +22,7 @@ The box takes the place of the row of chips, and the list narrows as the words a
   - `tab`: any bar tab that has not sat down (`bar-tabs.md`). A tab is also found by the name on it, before
     and after it is given a table.
 - **What a row says.** Besides what the list always says, a check that is looked for starts with when it
-  was opened ("19:42", "yesterday 19:42", "14 Nov 19:42") and ends with its server's name.
+  was opened ("7:42 PM", "yesterday 7:42 PM", "Nov 14, 7:42 PM") and ends with its server's name.
 - **Leaving.** The cross at the end of the row, or Escape, closes the box: the list is the open checks
   again.
 
@@ -81,6 +82,9 @@ A list of checks is of one of three things, and the call says which:
 | `status=open` | the open checks, however old |
 | `hours=24` | the checks that changed in the last 24 hours, and the open ones (with a `status`, only those of it) |
 | `day=2026-11-14` | the checks opened during that day's service |
+
+With `recent=true` the first two leave out the open checks nobody touched for three days, and say how many
+those are in `left_open` (`left-open.md`). The app asks so for its lists and not for its search.
 
 A call that says none of the three (`GET /orders`, or `status=closed` or `status=void` by itself) is
 refused: 422 `bad_window`, with a sentence that names the three. Before the audit of 2026-12-24 it was

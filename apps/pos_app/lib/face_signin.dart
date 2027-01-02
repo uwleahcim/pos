@@ -7,6 +7,7 @@ import 'camera.dart';
 import 'faces.dart';
 import 'session.dart';
 import 'settings.dart';
+import 'why_not.dart';
 
 /// Where the face sign-in stands, for the sign-in screen.
 enum FaceState {
@@ -194,13 +195,11 @@ class FaceSignIn extends ChangeNotifier {
   /// Someone the hub is sure of, by face or by tag: signed in when nobody is, switched to when someone else
   /// is and the location switches hands-free, left alone otherwise (or when it is the person signed in).
   /// Whether the session changed.
-  bool arrive(Map<String, dynamic> signedIn) {
-    final id = signedIn['staff_id'] as String?;
-    if (id == null) return false;
+  bool arrive(SignedIn signedIn) {
     final current = session.staff?.staffId;
-    if (current == id) {
+    if (current == signedIn.staff.staffId) {
       _seenAt = clock();
-      if (signedIn['method'] == 'face') _recognised = true;
+      if (signedIn.staff.method == 'face') _recognised = true;
       return false;
     }
     if (current != null && !switching) return false;
@@ -214,9 +213,9 @@ class FaceSignIn extends ChangeNotifier {
   Future<void> tag(String uid) async {
     if (held || _disposed) return;
     try {
-      final json = await api.signIn(device: settings.device, tagUid: uid);
+      final signedIn = await api.signIn(device: settings.device, tagUid: uid);
       if (_disposed) return; // closed while the hub was asked: nobody is signed in behind its back
-      if (!arrive(json) && session.staff?.staffId != json['staff_id']) {
+      if (!arrive(signedIn) && session.staff?.staffId != signedIn.staff.staffId) {
         _notify('Switching is off here: sign out first');
       }
     } on ApiException catch (err) {
@@ -224,7 +223,7 @@ class FaceSignIn extends ChangeNotifier {
       _notify(switch (err.status) {
         401 => 'Unknown tag',
         423 => tooManyTries(err),
-        _ => err.message,
+        _ => whyNot(err),
       });
     }
   }
@@ -451,7 +450,7 @@ class FaceSignIn extends ChangeNotifier {
         if (!signedIn) _become(FaceState.looking, 'Come closer');
       case 'unknown':
         unknownInARow += 1;
-        if (!signedIn) _become(FaceState.unknown, unknownInARow >= 3 ? 'Not recognised: tap your PIN' : 'Looking…');
+        if (!signedIn) _become(FaceState.unknown, unknownInARow >= 3 ? 'Not recognized: tap your PIN' : 'Looking…');
       default: // no_face, or someone else the switch is off for
         unknownInARow = 0;
         if (!signedIn) _become(FaceState.looking, 'Look at the camera, or tap your PIN');

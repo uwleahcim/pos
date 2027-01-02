@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../kitchen_notes.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// The one-tap notes to the kitchen a manager lists for the location (docs/kitchen-notes.md): short words,
@@ -73,7 +74,7 @@ class _KitchenNotesDialogState extends State<KitchenNotesDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -85,11 +86,10 @@ class _KitchenNotesDialogState extends State<KitchenNotesDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('Kitchen notes'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

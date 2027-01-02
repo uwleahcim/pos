@@ -17,8 +17,7 @@ mixin _PrintLayoutsSaving on _PrintLayoutsCore, _PrintLayoutsLoading {
           .say(const SnackBar(content: Text('Layouts saved: the next ticket or bill prints by them')));
     } on ApiException catch (err) {
       if (!mounted) return;
-      final text = err.detail?['message'] as String? ?? err.message;
-      setState(() => _problems = [(about: null, text: text)]);
+      setState(() => _problems = [(about: null, text: notDone(err, 'nothing was saved'))]);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -30,10 +29,8 @@ mixin _PrintLayoutsSaving on _PrintLayoutsCore, _PrintLayoutsLoading {
     if (profile == null || loaded == null || _sampling) return;
     String? chosenPrinter;
     if (loaded.printers.length > 1) {
-      chosenPrinter = await showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true, // as tall as its printers, on a phone held sideways too
-        useSafeArea: true,
+      chosenPrinter = await showSheet<String>(
+        context,
         builder: (context) => SafeArea(
           child: SingleChildScrollView(
             child: Column(
@@ -78,8 +75,10 @@ mixin _PrintLayoutsSaving on _PrintLayoutsCore, _PrintLayoutsLoading {
           .say(SnackBar(content: Text('Sample "${profile.name}" is printing at ${at.isEmpty ? 'the printer' : at}')));
     } on ApiException catch (err) {
       if (!mounted) return;
-      final msg = err.detail?['message'] as String? ?? err.message;
-      ScaffoldMessenger.of(context).say(SnackBar(content: Text(msg)));
+      final said =
+          tookTooLong(err, may: 'The sample may still have printed', again: 'printing') ??
+          notDone(err, 'nothing was printed');
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text(said)));
     } finally {
       if (mounted) setState(() => _sampling = false);
     }

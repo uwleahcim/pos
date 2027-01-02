@@ -13,6 +13,7 @@
   "DELETE /timeclock/shifts/{shift_id}": "ClockShift",
   "GET /admin/menu": "MenuRead",
   "GET /admin/menu/audit": "MenuAudit",
+  "GET /admin/menu/history": "MenuHistory",
   "GET /admin/menu/price-changes": "PriceChanges",
   "GET /admin/menu/prices-ahead": "PricesAhead",
   "GET /admin/staff": "StaffEnrollment",
@@ -51,6 +52,7 @@
   "GET /orders/ahead": "OrdersAhead",
   "GET /orders/ahead/prep": "PrepList",
   "GET /orders/last": "LastOrder",
+  "GET /orders/left-open": "LeftOpen",
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/again": "SameAgain",
   "GET /orders/{order_id}/calls": "OrderCalls",
@@ -176,6 +178,7 @@
   "POST /online/push": "OnlinePushTaken",
   "POST /online/seen": "OnlineStatus",
   "POST /orders/ahead/prep/print": "DayPaperPrinted",
+  "POST /orders/left-open/close": "LeftOpenClosed",
   "POST /orders/{order_id}/bag-labels": "BagLabelsPrinted",
   "POST /orders/{order_id}/bill": "BillPrinted",
   "POST /orders/{order_id}/ops": "Appended",
@@ -4294,6 +4297,9 @@
     },
     "later": {
      "$ref": "#/components/schemas/DayCount"
+    },
+    "left_open": {
+     "type": "integer"
     },
     "menus": {
      "items": {
@@ -11177,6 +11183,83 @@
    ],
    "type": "object"
   },
+  "LeftOpen": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/LeftOpenDay"
+     },
+     "type": "array"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "since": {
+     "type": "string"
+    },
+    "unpaid": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "since",
+    "count",
+    "unpaid",
+    "due",
+    "days"
+   ],
+   "type": "object"
+  },
+  "LeftOpenClosed": {
+   "properties": {
+    "closed": {
+     "type": "integer"
+    },
+    "left": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "closed",
+    "left"
+   ],
+   "type": "object"
+  },
+  "LeftOpenDay": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "orders": {
+     "items": {
+      "$ref": "#/components/schemas/DayCheck"
+     },
+     "type": "array"
+    },
+    "unpaid": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "count",
+    "unpaid",
+    "due",
+    "orders"
+   ],
+   "type": "object"
+  },
   "LineCook": {
    "properties": {
     "code": {
@@ -12469,6 +12552,24 @@
    ],
    "type": "object"
   },
+  "MenuHistory": {
+   "properties": {
+    "older": {
+     "type": "boolean"
+    },
+    "saves": {
+     "items": {
+      "$ref": "#/components/schemas/MenuSave"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "saves",
+    "older"
+   ],
+   "type": "object"
+  },
   "MenuHit": {
    "properties": {
     "entry_id": {
@@ -12580,6 +12681,117 @@
    },
    "required": [
     "revision"
+   ],
+   "type": "object"
+  },
+  "MenuSave": {
+   "properties": {
+    "ahead": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_back_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_changed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_changed_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_early": {
+     "type": "boolean"
+    },
+    "ahead_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/MenuSaveLine"
+     },
+     "type": "array"
+    },
+    "more": {
+     "type": "integer"
+    },
+    "save": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "save",
+    "at",
+    "ahead",
+    "ahead_changed",
+    "ahead_changed_by",
+    "ahead_back_from",
+    "ahead_early",
+    "ahead_name",
+    "by",
+    "lines",
+    "more"
+   ],
+   "type": "object"
+  },
+  "MenuSaveLine": {
+   "properties": {
+    "did": {
+     "type": "string"
+    },
+    "says": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "what",
+    "did",
+    "says"
    ],
    "type": "object"
   },
@@ -14890,6 +15102,9 @@
     "cursor": {
      "type": "integer"
     },
+    "left_open": {
+     "type": "integer"
+    },
     "orders": {
      "anyOf": [
       {
@@ -14920,6 +15135,9 @@
       "$ref": "#/components/schemas/AheadDay"
      },
      "type": "array"
+    },
+    "left_open": {
+     "type": "integer"
     },
     "today": {
      "type": "string"
@@ -17982,8 +18200,8 @@
     "ahead_back_from",
     "ahead_early",
     "ahead_name",
-    "ends",
     "by",
+    "ends",
     "up",
     "down",
     "sizes",
@@ -29051,6 +29269,9 @@
     },
     "later": {
      "$ref": "#/components/schemas/DayCount"
+    },
+    "left_open": {
+     "type": "integer"
     },
     "menus": {
      "items": {

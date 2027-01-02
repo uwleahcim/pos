@@ -153,6 +153,7 @@ from .keys import (
     watch_keys,
 )
 from .kitchen import add_kitchen
+from .left_open import add_left_open
 from .limits import BodyCap
 from .machine import add_machine
 from .menu import add_menu
@@ -842,6 +843,7 @@ def create_app(
     add_machine(app)
     add_screens(app)
     add_order_log(app)
+    add_left_open(app)  # before one order by its id: `left-open` is none
     add_orders(app)
     add_customers(app)
     add_bills(app)

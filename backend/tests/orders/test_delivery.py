@@ -134,14 +134,15 @@ def test_a_delivery_pushed_back_is_told_when_it_comes_and_one_just_made_a_delive
     takeout(c, "o1", 0, channel="phone", phone="+16175551234", handover="delivery", address=ELM, promised_at=soon)
     answer = c.post("/orders/o1/ops", json=[payload("d1", "set_field", 2, promised_at=later)]).json()
     assert [m["kind"] for m in answer["texts"]] == ["delayed"]
-    at = f"{datetime.fromtimestamp(later / 1000, localtime.zone()):%H:%M}"
+    at = localtime.time_words(later)
     assert (
         messenger.sent[-1].body
         == f"Hi Linda, order #1 from China Sky will be with you around {at}. Sorry for the wait."
     )
-    # in their language
+    # in their language, and its time as that language writes one
     takeout(c, "o2", 10, channel="phone", phone="+16175551234", locale="zh", handover="delivery", promised_at=soon)
     c.post("/orders/o2/ops", json=[payload("d2", "set_field", 12, "o2", promised_at=later)])
+    at = f"{datetime.fromtimestamp(later / 1000, localtime.zone()):%H:%M}"
     assert messenger.sent[-1].body == f"Linda您好，China Sky的订单 #2 预计{at}送到，请见谅。"
     # an order for the counter that is now to be brought: it takes longer because they asked, so no "sorry"
     takeout(c, "o3", 20, channel="phone", phone="+16175551234", promised_at=soon)

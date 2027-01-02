@@ -86,8 +86,9 @@ Future<void> over(WidgetTester tester, Terminal t) async {
 String? feeRow(WidgetTester tester) {
   final row = key('charge-fee:delivery');
   if (row.evaluate().isEmpty) return null;
-  return [for (final text in tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))) text.data]
-      .join(' ');
+  return [
+    for (final text in tester.widgetList<Text>(find.descendant(of: row, matching: find.bySubtype<Text>()))) text.data,
+  ].join(' ');
 }
 
 /// A terminal that read Linda's delivery, its check and the prices, and has lost the hub since.

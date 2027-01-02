@@ -10,7 +10,8 @@
   before the first); `hours`, each hour of the night with the dishes rung in it on both days (`now`,
   `before`), in the order a night runs; and `open`, the checks open at this moment added up (`count`, what
   they come to in `total`, what is not paid on them in `due`), tonight's and any left open from an earlier
-  day.
+  day. With `recent=true` a check nobody touched for days is in neither: `day.left_open` says how many those
+  are (docs/left-open.md).
 - `food_cost`, only where the location or a category of it aims for a food cost and something sold in
   those days has a cost (docs/food-cost-aim.md): the seven whole days before today, the days "7 days"
   reads in Dishes sold, as `pos.orders.dishes.food_cost_of` says them: their food cost, how many
@@ -33,10 +34,10 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Protocol
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 
 from .. import localtime
-from ..orders.day import ZERO
+from ..orders.day import ZERO, place_of
 from ..orders.dishes import dishes_report, food_cost_of
 from ..orders.food_cost import food_cost_aims, food_cost_dishes
 from ..orders.sales import comparison, sales_reports, span_ms
@@ -64,15 +65,11 @@ def hours_beside(now: list[dict[str, Any]], before: list[dict[str, Any]]) -> lis
     """The hours either day sold anything in, in the order a night runs (as a span's `hours` come: from the
     hour the night ends round to the hour before it, dishes with no time kept last), each with what the
     dishes rung in it sell for on both days."""
-
-    def place(hour: int | None) -> int:
-        return 24 if hour is None else (hour - localtime.NIGHT_ENDS.hour) % 24
-
     sold = {row["hour"]: row["amount"] for row in now}
     then = {row["hour"]: row["amount"] for row in before}
     return [
         {"hour": hour, "now": sold.get(hour, "0.00"), "before": then.get(hour, "0.00")}
-        for hour in sorted({*sold, *then}, key=place)
+        for hour in sorted({*sold, *then}, key=place_of)
     ]
 
 
@@ -123,12 +120,15 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         return {} if said is None else {"food_cost": said}
 
     @app.get("/reports/today", dependencies=[Depends(holder("reports"))], responses=gives(Today))
-    def read_today() -> dict[str, Any]:
+    def read_today(
+        recent: bool = Query(False, description="without the checks left open for days: `day.left_open` counts them"),
+    ) -> dict[str, Any]:
         """The day so far beside the same weekday a week ago: the day's report, that day's sales, and how
-        far each had come by this time of day."""
+        far each had come by this time of day. `recent` is the day's report's own: no open check that nobody
+        touched for days is named or added up, and `day.left_open` says how many those are."""
         store = hub.store
         taxes, rules = hub.taxes, hub.pricing
-        today = report_for(app)
+        today = report_for(app, recent=recent)
         now_ms = today["now_ms"]
         day = localtime.service_day_of(now_ms)
         earlier = comparison(day, day)[0]

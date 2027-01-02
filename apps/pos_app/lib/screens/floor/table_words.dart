@@ -76,6 +76,19 @@ class _TableWords extends StatelessWidget {
   double _room(double top, double high, double inset) =>
       place.roomAt(top + high * 0.16, top + high * 0.9, inset: inset);
 
+  /// How near a name may come to the edge of a table that is too small for it as it is written.
+  static const _air = 0.75;
+
+  /// How wide the name of a table is drawn that stands on it alone and is too large for it, [high] and [wide] as it is
+  /// written: letters that are drawn smaller are lower too, and stand where a round table and one turned on its corner
+  /// are wider.
+  double _alone(double high, double wide, double inset) {
+    for (var size = 1.0; size > 0.4; size -= 0.02) {
+      if (_room(-high * size / 2, high * size, inset) >= wide * size) return wide * size;
+    }
+    return 0;
+  }
+
   /// How much larger than written the reader has type set: it counts, as far as a table can give it.
   static double larger(BuildContext context) => (MediaQuery.textScalerOf(context).scale(100) / 100).clamp(1.0, 1.3);
 
@@ -128,7 +141,8 @@ class _TableWords extends StatelessWidget {
     final check = checks.firstOrNull;
     final (fill, border, ink) = _stageStyle(colors, check?.stage);
     final name = nameSize(place.side) * larger, word = wordSize(place.side) * larger;
-    final inset = check == null ? _TableTile.edge(place.side, busy: false) + 2 : _Ring.reach(place.side) + 1.5;
+    final edge = check == null ? _TableTile.edge(place.side, busy: false) : _Ring.reach(place.side);
+    final inset = edge + (check == null ? 2 : 1.5);
     final server = shortName(check?.server);
     final tagged = guests.any((party) => party.tags.isNotEmpty);
     final more = checks.length > 1 ? ' +${checks.length - 1}' : '';
@@ -166,7 +180,7 @@ class _TableWords extends StatelessWidget {
           ? word * 1.7
           : math.max(
               _wide(
-                    '${look!.hold.isHere ? 'here' : look.hold.time}${look.more > 0 ? ' +${look.more}' : ''}',
+                    '${look!.hold.isHere ? 'here' : look.hold.clockBrief}${look.more > 0 ? ' +${look.more}' : ''}',
                     word * 0.92,
                   ) +
                   word * 1.9,
@@ -254,9 +268,9 @@ class _TableWords extends StatelessWidget {
         _Part(
           5,
           word * 1.26,
-          _wide('\$$total', word * 0.95),
+          _wide(dollars(total), word * 0.95),
           Text(
-            '\$$total',
+            dollars(total),
             style: words(FontWeight.w600, color: ink.withValues(alpha: 0.86), size: word * 0.95),
           ),
         ),
@@ -320,6 +334,9 @@ class _TableWords extends StatelessWidget {
     for (final part in stack) {
       said.add((part, _room(y, part.high, inset)));
       y += part.high;
+    }
+    if (said case [(final only, final room)] when room < only.wide) {
+      said[0] = (only, math.max(room, _alone(only.high, only.wide, edge + _air)));
     }
     return (
       said: said,

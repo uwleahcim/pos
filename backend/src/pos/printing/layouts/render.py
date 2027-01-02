@@ -16,12 +16,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+from ...localtime import clock_words
 from ...menu.kitchen_names import CHINESE, ENGLISH
 from ...money import cents, round_ups, rule_of
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
 from .. import barcodes
-from ..bill import ZERO, Bill, clock_words, day_words, render_bill
+from ..bill import ZERO, Bill, date_words, render_bill
 from ..escpos import Builder
 from ..labels import BagLabels, render_labels
 from ..pack import HANDOVER_WORDS, PackSheet, how_many, render_pack
@@ -364,7 +365,7 @@ def render_ticket_layout(
             b.line(header_map.get(ticket.kind, ticket.station).upper(), bold=bold, invert=inv, size=sz, align=al)
             if ticket.late:
                 b.line(
-                    f"taken {ticket.late.strftime('%H:%M')} offline, printed {ticket.at.strftime('%H:%M')}",
+                    f"taken {clock_words(ticket.late)} offline, printed {clock_words(ticket.at)}",
                     center=True,
                     bold=True,
                 )
@@ -381,7 +382,7 @@ def render_ticket_layout(
             if ticket.order_type:
                 b.line(ticket.order_type, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "ticket_time":
-            b.line(ticket.at.strftime("%H:%M"), bold=bold, invert=inv, size=sz, align=al)
+            b.line(clock_words(ticket.at), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "order_number":
             if not ticket.tab and ticket.order_no is not None:
                 b.line(f"#{ticket.order_no}", bold=bold, invert=inv, size=sz, align=al)
@@ -397,7 +398,8 @@ def render_ticket_layout(
                     if ticket.promised.date() == ticket.at.date()
                     else f"  {ticket.promised:%a %b} {ticket.promised.day}"
                 )
-                b.line(f"READY BY {ticket.promised:%H:%M}{day.upper()}", bold=bold, invert=inv, size=sz, align=al)
+                ready = f"READY BY {clock_words(ticket.promised)}{day.upper()}"
+                b.line(ready, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "payment_status":
             if ticket.money is not None:
                 hi = opts.get("highlight_unpaid", True) is not False
@@ -628,7 +630,7 @@ def render_bill_layout(
             if bill_srv:
                 b.line(bill_srv, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "check_date":
-            b.line(day_words(bill.at), bold=bold, invert=inv, size=sz, align=al)
+            b.line(date_words(bill.at), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "split_note":
             if bill.note:
                 b.line(bill.note, bold=bold, invert=inv, size=sz, align=al)
@@ -803,7 +805,7 @@ def render_pack_layout(
         elif fname == "promised_time":
             if sheet.promised is not None:
                 b.line(
-                    f"FOR {sheet.promised:%H:%M}  {sheet.promised:%a %b} {sheet.promised.day}".upper(),
+                    f"FOR {clock_words(sheet.promised)}  {sheet.promised:%a %b} {sheet.promised.day}".upper(),
                     bold=bold,
                     invert=inv,
                     size=sz,
@@ -950,7 +952,7 @@ def render_labels_layout(
                 if labels.promised is not None:
                     p = labels.promised
                     day = "" if p.date() == labels.at.date() else f"  {p:%a %b} {p.day}".upper()
-                    b.line(f"READY BY {p:%H:%M}{day}", bold=bold, invert=inv, size=sz, align=al)
+                    b.line(f"READY BY {clock_words(p)}{day}", bold=bold, invert=inv, size=sz, align=al)
             elif fname == "order_id_stamp":
                 b.line(labels.order_id[-8:], bold=bold, invert=inv, size=sz, align=al)
             elif fname == "print_timestamp":

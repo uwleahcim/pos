@@ -142,7 +142,7 @@ double seen(WidgetTester tester, String table) {
 
 /// How many tables the pill at the end of the bar says need a look.
 int needALook(WidgetTester tester) => tester
-    .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('attention')), matching: find.byType(Text)))
+    .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('attention')), matching: find.bySubtype<Text>()))
     .fold(0, (sum, text) => sum + int.parse(text.data!));
 
 void main() {

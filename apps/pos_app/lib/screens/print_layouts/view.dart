@@ -17,6 +17,8 @@ mixin _PrintLayoutsView
     final loaded = _loaded;
     final profile = _activeProfile;
     final wide = MediaQuery.sizeOf(context).width >= 840;
+    final read = loaded != null && profile != null;
+    final prints = read && loaded.printers.isNotEmpty && !_sampling;
 
     return SaveBarScaffold(
       saveKey: const ValueKey('layouts-save'),
@@ -27,58 +29,59 @@ mixin _PrintLayoutsView
       unsaved: 'Your ticket and bill layout changes are not saved.',
       maxWidth: wide ? 1120 : 640,
       appBar: AppBar(
-        title: const Text('Ticket and bill layouts'),
+        title: const OneLine('Ticket and bill layouts', shorter: 'Layouts'),
+        // (both there from the first frame, and pressed once the layouts are: the name beside them is as large as its
+        // room allows, and shrank as they came)
         actions: [
-          if (loaded != null && profile != null) ...[
-            if (wide)
-              TextButton.icon(
-                key: const ValueKey('layout-sample'),
-                onPressed: _sampling || loaded.printers.isEmpty ? null : _printSample,
-                icon: const Icon(Icons.print_outlined),
-                label: const Text('Print a sample'),
-              )
-            else
-              IconButton(
-                key: const ValueKey('layout-sample'),
-                tooltip: 'Print a sample',
-                onPressed: _sampling || loaded.printers.isEmpty ? null : _printSample,
-                icon: const Icon(Icons.print_outlined),
-              ),
-            PopupMenuButton<String>(
-              key: const ValueKey('layout-profile-menu'),
-              tooltip: 'Profile actions',
-              onSelected: (action) {
-                switch (action) {
-                  case 'duplicate':
-                    _duplicateProfile(profile);
-                  case 'rename':
-                    _renameProfile(profile);
-                  case 'earlier':
-                    _moveProfilePriority(profile, -1);
-                  case 'later':
-                    _moveProfilePriority(profile, 1);
-                  case 'reset':
-                    _resetProfile(profile);
-                  case 'delete':
-                    _deleteProfile(profile);
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'duplicate', child: Text('Duplicate profile')),
-                const PopupMenuItem(value: 'rename', child: Text('Rename profile…')),
-                if (!profile.isDefault) ...[
-                  const PopupMenuItem(value: 'earlier', child: Text('Higher matching priority')),
-                  const PopupMenuItem(value: 'later', child: Text('Lower matching priority')),
-                ],
-                const PopupMenuItem(value: 'reset', child: Text('Reset fields to standard')),
-                if (!profile.isDefault) const PopupMenuItem(value: 'delete', child: Text('Delete profile')),
-              ],
+          if (wide)
+            TextButton.icon(
+              key: const ValueKey('layout-sample'),
+              onPressed: prints ? _printSample : null,
+              icon: const Icon(Icons.print_outlined),
+              label: const Text('Print a sample'),
+            )
+          else
+            IconButton(
+              key: const ValueKey('layout-sample'),
+              tooltip: 'Print a sample',
+              onPressed: prints ? _printSample : null,
+              icon: const Icon(Icons.print_outlined),
             ),
-          ],
+          PopupMenuButton<String>(
+            key: const ValueKey('layout-profile-menu'),
+            enabled: read,
+            tooltip: 'Profile actions',
+            onSelected: (action) {
+              switch (action) {
+                case 'duplicate':
+                  _duplicateProfile(profile!);
+                case 'rename':
+                  _renameProfile(profile!);
+                case 'earlier':
+                  _moveProfilePriority(profile!, -1);
+                case 'later':
+                  _moveProfilePriority(profile!, 1);
+                case 'reset':
+                  _resetProfile(profile!);
+                case 'delete':
+                  _deleteProfile(profile!);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'duplicate', child: Text('Duplicate profile')),
+              const PopupMenuItem(value: 'rename', child: Text('Rename profile…')),
+              if (!profile!.isDefault) ...[
+                const PopupMenuItem(value: 'earlier', child: Text('Higher matching priority')),
+                const PopupMenuItem(value: 'later', child: Text('Lower matching priority')),
+              ],
+              const PopupMenuItem(value: 'reset', child: Text('Reset fields to standard')),
+              if (!profile.isDefault) const PopupMenuItem(value: 'delete', child: Text('Delete profile')),
+            ],
+          ),
         ],
       ),
       child: _loadError != null
-          ? NotRead(words: _loadError!, wordsKey: const ValueKey('layouts-error'), onAgain: _load)
+          ? NotRead.because(_loadError!, wordsKey: const ValueKey('layouts-error'), onAgain: _load)
           : loaded == null || profile == null
           ? const Center(child: ExpressiveLoadingIndicator())
           : wide

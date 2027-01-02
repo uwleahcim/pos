@@ -65,8 +65,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('List of checks'));
     await tester.pumpAndSettle();
-    expect(find.text('1 items · open · fired · MGR'), findsOneWidget);
-    expect(find.text('1 items · open · fired'), findsOneWidget); // a check opened here says it as before
+    expect(find.text('1 item · open · fired · MGR'), findsOneWidget);
+    expect(find.text('1 item · open · fired'), findsOneWidget); // a check opened here says it as before
     // and the row of the old POS's check is marked "DOS"; no other is
     expect(find.descendant(of: find.byKey(const ValueKey('old-pos-o1')), matching: find.text('DOS')), findsOne);
     expect(find.byKey(const ValueKey('old-pos-o2')), findsNothing);

@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'words.dart' show together;
+
 /// The most lines the address or the hours take, and the longest line of any detail, as the hub holds them.
 const maxRestaurantLines = 8;
 const maxRestaurantLine = 64;
@@ -39,12 +41,12 @@ class RestaurantDetails {
 
   factory RestaurantDetails.fromJson(Map<String, dynamic> json) => RestaurantDetails(
     name: json['name'] as String? ?? '',
-    address: [for (final line in json['address'] as List? ?? const []) line.toString()],
+    address: [for (final line in json['address'] as List) line.toString()],
     phone: json['phone'] as String? ?? '',
     fax: json['fax'] as String? ?? '',
     email: json['email'] as String? ?? '',
     website: json['website'] as String? ?? '',
-    hours: [for (final line in json['hours'] as List? ?? const []) line.toString()],
+    hours: [for (final line in json['hours'] as List) line.toString()],
     saved: json['saved'] as bool? ?? true,
     madeUp: json['made_up'] as bool? ?? false,
   );
@@ -115,7 +117,7 @@ class RestaurantDetails {
 
   /// One line on the details for the row that opens them: the name, the street and the phone number.
   String get line {
-    final said = [name, address.where((line) => line.isNotEmpty).firstOrNull ?? '', phone];
+    final said = [name, address.where((line) => line.isNotEmpty).firstOrNull ?? '', together(phone)];
     final known = said.where((part) => part.isNotEmpty).join(' · ');
     return known.isEmpty ? 'Nothing typed yet: the bill has no heading' : known;
   }

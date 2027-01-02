@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,9 @@ import 'pad_key.dart';
 ///
 /// Either way a PIN that is refused empties the box, says why under it, and leaves the keyboard in it: the
 /// next try is typed at once.
+///
+/// It has keys of its own, as tall as a finger needs, so on an iPad, a phone and an Android tablet the device's
+/// own keyboard stays down: it would show the same digits once more, over half of the screen.
 class PinPrompt extends StatefulWidget {
   const PinPrompt({
     super.key,
@@ -154,9 +158,22 @@ class _PinPromptState extends State<PinPrompt> {
     _pin.clear();
   }
 
-  /// The box's pad, of the sign-in's keys (`pad_key.dart`), each [high]. They take no keyboard focus: the
-  /// line keeps the keyboard while the pad is tapped, and Tab goes from the line to Cancel.
-  Widget _pad({required double high, required bool auto}) => Column(
+  /// What the line asks the device for: no keyboard where one would rise from the foot of the screen. One on a
+  /// cable or paired, and a badge reader, type into the line all the same.
+  static TextInputType get _keyboard => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.android => TextInputType.none,
+    _ => TextInputType.number,
+  };
+
+  /// How tall a key is: more than a finger needs where the screen has the room, and as much as it needs on a small
+  /// phone and on a phone on its side, so that all twelve are in sight with the sentence and the line. On a Mac,
+  /// where a pointer points, a little lower.
+  double get _keyTall =>
+      (MediaQuery.sizeOf(context).height >= 640 ? 52.0 : 44.0) + Theme.of(context).visualDensity.baseSizeAdjustment.dy;
+
+  /// The box's pad, of the sign-in's keys (`pad_key.dart`), a little lower. They take no keyboard focus: the line
+  /// keeps the keyboard while the pad is tapped, and Tab goes from the line to Cancel.
+  Widget _pad({required bool auto}) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       for (final (i, row) in const [
@@ -172,7 +189,7 @@ class _PinPromptState extends State<PinPrompt> {
               if (i > 0) const SizedBox(width: 6),
               Expanded(
                 child: SizedBox(
-                  height: high,
+                  height: _keyTall,
                   child: ExcludeFocus(
                     child: PadKey(
                       label: label,
@@ -210,7 +227,7 @@ class _PinPromptState extends State<PinPrompt> {
             focusNode: _focus,
             autofocus: true,
             obscureText: true,
-            keyboardType: TextInputType.number,
+            keyboardType: _keyboard,
             // sent on its last digit, a PIN is digits and no longer than one
             inputFormatters: [
               _watch,
@@ -218,13 +235,7 @@ class _PinPromptState extends State<PinPrompt> {
             ],
             // The line under the box is there from the start, empty: "Wrong PIN" is said in it and goes
             // from it at the next digit, and neither makes the box taller or moves its buttons.
-            decoration: InputDecoration(
-              isDense: true,
-              labelText: widget.label,
-              helperText: ' ',
-              errorText: _message,
-              errorMaxLines: 3,
-            ),
+            decoration: InputDecoration(isDense: true, labelText: widget.label, helperText: ' ', errorText: _message),
             onChanged: _typed,
             // (not onSubmitted, which would give the keyboard up: a refused PIN is typed again)
             onEditingComplete: _entered,
@@ -233,8 +244,12 @@ class _PinPromptState extends State<PinPrompt> {
       );
       // On a phone held sideways the pad stands beside the line: under it, its last row was off the screen.
       final beside = onItsSide(context);
+      // (one and the same box either way, or a turn of the phone would start its line anew)
+      final held = KeyedSubtree(
+        key: _line,
+        child: SizedBox(width: beside ? 260 : null, child: line),
+      );
       return AlertDialog(
-        insetPadding: boxInset(context, vertical: 16),
         titlePadding: boxTitle(context, const EdgeInsets.fromLTRB(24, 16, 24, 0)),
         contentPadding: boxInside(context, const EdgeInsets.fromLTRB(24, 12, 24, 6)),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -247,15 +262,12 @@ class _PinPromptState extends State<PinPrompt> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                KeyedSubtree(
-                  key: _line,
-                  child: SizedBox(width: beside ? 260 : null, child: line),
-                ),
+                // (on a small phone it gives way to the keys, which stay as wide as a finger needs)
+                if (beside) Flexible(child: held) else held,
                 beside ? const SizedBox(width: 20) : const SizedBox(height: 4),
-                // half as high as the sign-in's where a phone is held upright: a keyboard has to fit over the box
                 SizedBox(
                   width: beside ? 220 : null,
-                  child: _pad(high: beside ? 44 : PadKey.low, auto: auto),
+                  child: _pad(auto: auto),
                 ),
               ],
             ),

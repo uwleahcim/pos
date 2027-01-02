@@ -89,7 +89,14 @@ def most_first(row: dict[str, Any]) -> Any:
     return (-row["amount"], str(row.get("name") or ""))
 
 
-def _oldest_first(row: dict[str, Any]) -> Any:
+def place_of(hour: int | None) -> int:
+    """Where an hour of the clock stands in the order a night runs: from the hour the night ends round to the
+    one before it, and dishes that say no time last. A dish rung on another day, for an order of this one,
+    counts in its hour with the others."""
+    return 24 if hour is None else (hour - localtime.NIGHT_ENDS.hour) % 24
+
+
+def oldest_first(row: dict[str, Any]) -> Any:
     return (row["opened_ms"] or 0, row["order_id"])
 
 
@@ -123,7 +130,7 @@ def guests_of(state: OrderState) -> int:
     return guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else 0
 
 
-def _about(state: OrderState, check: Mapping[str, Any]) -> dict[str, Any]:
+def about(state: OrderState, check: Mapping[str, Any]) -> dict[str, Any]:
     """A check as a list of open ones names it: by what its ticket and its bill call it (`table_in_words`,
     `whole_number` and `in_words` of `pos.sync.oplog`), and by nothing where they would say nothing."""
     unsent = sum(1 for line in state.lines.values() if line.active and line.fired_at is None and not line.arrived_sent)
@@ -250,7 +257,7 @@ def day_report(
             continue
         if not mine:
             if state.status == "open" and its_day < day and today:
-                earlier.append({**_about(state, check), "day": its_day.isoformat()})
+                earlier.append({**about(state, check), "day": its_day.isoformat()})
             elif its_day > day and state.first is not None and since <= state.first.wall_ms < until:
                 off["later"]["count"] += 1
                 off["later"]["amount"] += Decimal(check["total"])
@@ -272,11 +279,11 @@ def day_report(
         money["due"] += Decimal(check["due"])
         if paid > total:
             money["over"] += paid - total
-            paid_over.append({**_about(state, check), "over": str(paid - total)})
+            paid_over.append({**about(state, check), "over": str(paid - total)})
         if check.get("tax_exempt"):
             said = check["tax_exempt"]
             who = {name: said[name] for name in ("organisation", "certificate", "approved_by", "by", "tax")}
-            exempt.append({**_about(state, check), **who})
+            exempt.append({**about(state, check), **who})
 
         kind = kind_of(state, check)
         kinds.add(kind, ZERO, kind=kind, guests=0)
@@ -291,16 +298,15 @@ def day_report(
             )
             kinds.rows[kind]["amount"] += amount
             staff.add(line.by_id or line.by, amount, row["qty"], name=line.by, staff_id=line.by_id)
+            hour = None
             if line.added_at is not None:
-                at = datetime.fromtimestamp(line.added_at.wall_ms / 1000, localtime.zone())
-                hours.add((at.date(), at.hour), amount, row["qty"], hour=at.hour, place=at.toordinal() * 24 + at.hour)
-            else:
-                hours.add(None, amount, row["qty"], hour=None, place=None)
+                hour = datetime.fromtimestamp(line.added_at.wall_ms / 1000, localtime.zone()).hour
+            hours.add(hour, amount, row["qty"], hour=hour)
 
         if state.status == "open":
-            open_now.append(_about(state, check))
+            open_now.append(about(state, check))
         elif Decimal(check["due"]) > ZERO:
-            unpaid.append({**_about(state, check), "closed_with": closed_with(state.closed_with)})
+            unpaid.append({**about(state, check), "closed_with": closed_with(state.closed_with)})
 
     methods = {name: i for i, name in enumerate(METHODS)}
     net = sums["gross"] - sums["discounts"]
@@ -325,10 +331,7 @@ def day_report(
         "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
         "kinds": kinds.listed(most_first),
         "staff": staff.listed(most_first),
-        "hours": [
-            {k: v for k, v in row.items() if k != "place"}
-            for row in hours.listed(lambda row: (row["place"] is None, row["place"] or 0))
-        ],
+        "hours": hours.listed(lambda row: place_of(row["hour"])),
         "discounts": discounts.listed(most_first),
         **{name: {"count": row["count"], "amount": str(row["amount"])} for name, row in off.items()},
         "money": {
@@ -341,11 +344,11 @@ def day_report(
             "count": len(exempt),
             "sales": str(sum((Decimal(row["total"]) for row in exempt), ZERO)),
             "tax": str(sum((Decimal(row["tax"]) for row in exempt), ZERO)),
-            "checks": sorted(exempt, key=_oldest_first),
+            "checks": sorted(exempt, key=oldest_first),
         },
-        "open": sorted(open_now, key=_oldest_first),
-        "unpaid": sorted(unpaid, key=_oldest_first),
-        "paid_over": sorted(paid_over, key=_oldest_first),
-        "earlier": sorted(earlier, key=_oldest_first),
+        "open": sorted(open_now, key=oldest_first),
+        "unpaid": sorted(unpaid, key=oldest_first),
+        "paid_over": sorted(paid_over, key=oldest_first),
+        "earlier": sorted(earlier, key=oldest_first),
         "unsent": sum(row["unsent"] for row in open_now) + sum(row["unsent"] for row in earlier),
     }

@@ -66,7 +66,20 @@ from ..sync.oplog import COST, OPTION_COSTS, OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import POINTS, check_for
-from .day import METHODS, PAID_AS, ZERO, MenuPlaces, Tally, guests_of, how_paid, kind_of, most_first, order_day
+from .closed import seen_closed
+from .day import (
+    METHODS,
+    PAID_AS,
+    ZERO,
+    MenuPlaces,
+    Tally,
+    guests_of,
+    how_paid,
+    kind_of,
+    most_first,
+    order_day,
+    place_of,
+)
 from .memo import OrderMemo
 from .voids import void_rows
 
@@ -318,8 +331,9 @@ def sale_of(
     # a tab emptied onto a table's check sat nowhere, and neither did a table's check emptied onto another's:
     # that party's time is the joined check's
     at_table = kind == "dine_in" and not is_tab(state.fields) and not state.fields.get("merged_into")
-    if at_table and state.status == "closed" and state.closed_at is not None and state.first is not None:
-        stood = state.closed_at.wall_ms - state.first.wall_ms
+    closed = seen_closed(state)
+    if at_table and closed is not None and state.first is not None:
+        stood = closed.wall_ms - state.first.wall_ms
     return Sale(
         its_day,
         False,
@@ -706,9 +720,7 @@ class _Span:
             categories.add(
                 (menu_code, category_code), amount, qty, menu=menu_code, code=category_code, name=category_name
             )
-            # in the order a night runs: from the hour it begins, round to the hour before it
-            place = 24 if hour is None else (hour - localtime.NIGHT_ENDS.hour) % 24
-            hours.add(hour, amount, qty, hour=hour, place=place)
+            hours.add(hour, amount, qty, hour=hour)
         methods = {name: i for i, name in enumerate(METHODS)}
         sums = self.sums
         net = sums["gross"] - sums["discounts"]
@@ -757,7 +769,7 @@ class _Span:
                 }
                 for day, row in self.days.items()
             ],
-            "hours": [{k: v for k, v in row.items() if k != "place"} for row in hours.listed(lambda row: row["place"])],
+            "hours": hours.listed(lambda row: place_of(row["hour"])),
             "menus": menus.listed(most_first),
             "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
             "kinds": self.kinds.listed(lambda row: (-row["amount"], row["kind"])),

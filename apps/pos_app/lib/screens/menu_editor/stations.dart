@@ -10,7 +10,7 @@ String _stationName(MenuCatalog catalog, String? code) => code == null ? 'none' 
 
 /// One line under the station: whether a printer serves it, as the hub says; nothing when it did not.
 String _printsAtLine(MenuCatalog catalog, String? station, StationList? stations) {
-  if (station == null) return 'No station: this dish prints no kitchen ticket.';
+  if (station == null) return 'No station: it prints on the first printer in the list.';
   final name = _stationName(catalog, station);
   final info = stations?.byCode(station);
   if (stations == null) return 'Prints at $name.';
@@ -103,12 +103,12 @@ class _RouteDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = Theme.of(context), side = boxSide(context);
     return SimpleDialog(
       title: Text('"$option" also prints the dish at'),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          padding: EdgeInsets.fromLTRB(side, 0, side, 8),
           child: Text(
             'The dish, with its choices, prints at that station as well as its own: "Take out" sends it to the '
             'takeout counter to be bagged.',
@@ -117,6 +117,7 @@ class _RouteDialog extends StatelessWidget {
         ),
         ListTile(
           key: const ValueKey('route:nowhere'),
+          contentPadding: EdgeInsets.symmetric(horizontal: side),
           leading: Icon(current == null ? Icons.radio_button_checked : Icons.radio_button_off),
           title: const Text('Nowhere else'),
           onTap: () => Navigator.of(context).pop(_nowhere),
@@ -124,6 +125,7 @@ class _RouteDialog extends StatelessWidget {
         for (final s in stations)
           ListTile(
             key: ValueKey('route:${s['code']}'),
+            contentPadding: EdgeInsets.symmetric(horizontal: side),
             leading: Icon(current == s['code'] ? Icons.radio_button_checked : Icons.radio_button_off),
             title: Text(nameOf(s)),
             subtitle: switch (served?.byCode(s['code'] as String)) {

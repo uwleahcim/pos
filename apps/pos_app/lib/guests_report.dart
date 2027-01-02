@@ -401,7 +401,7 @@ class TagBox {
   });
 
   factory TagBox.fromJson(Map<String, dynamic> json) => TagBox(
-    tags: [for (final row in _rows(json['tags'])) GuestTag.fromJson(row)],
+    tags: [for (final row in _rows(json['tags'] as List)) GuestTag.fromJson(row)],
     tagMax: json['tag_max'] is num ? _i(json['tag_max']) : 24,
     tagsMost: json['tags_most'] is num ? _i(json['tags_most']) : 6,
     phone: _s(json['phone']),
@@ -525,10 +525,10 @@ class GuestsReport {
       lapsedDays: json['lapsed_days'] is num ? _i(json['lapsed_days']) : 60,
       newDays: json['new_days'] is num ? _i(json['new_days']) : 30,
       nowMs: _i(json['now_ms']),
-      guests: [for (final row in _rows(json['guests'])) Guest.fromJson(row)],
+      guests: [for (final row in _rows(json['guests'] as List)) Guest.fromJson(row)],
       tagged: tagged,
       before: before,
-      totals: GuestTotals.fromJson((json['totals'] as Map?)?.cast<String, dynamic>() ?? const {}),
+      totals: GuestTotals.fromJson((json['totals'] as Map).cast<String, dynamic>()),
       tags: _mostFirst([
         for (final row in _rows(json['tags']))
           if (_s(row['tag']).isNotEmpty)
@@ -868,12 +868,12 @@ class GuestDetail {
   });
 
   factory GuestDetail.fromJson(Map<String, dynamic> json) => GuestDetail(
-    guest: Guest.fromJson((json['guest'] as Map?)?.cast<String, dynamic>() ?? const {}),
+    guest: Guest.fromJson((json['guest'] as Map).cast<String, dynamic>()),
     noteBy: _s(json['note_by']),
     noteMs: json['note_ms'] is num ? _i(json['note_ms']) : null,
     tagsBy: _s(json['tags_by']),
     tagsMs: json['tags_ms'] is num ? _i(json['tags_ms']) : null,
-    latest: [for (final row in _rows(json['latest'])) GuestVisit.fromJson(row)],
+    latest: [for (final row in _rows(json['latest'] as List)) GuestVisit.fromJson(row)],
     pointsNext: PointsNext.of(json['points_next']),
     pointsChanges: [for (final row in _rows(json['points_changes'])) HandChange.fromJson(row)],
     reached: GuestReached.of(json),
