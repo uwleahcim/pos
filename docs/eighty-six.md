@@ -69,7 +69,8 @@ for a size that no tile has: the small General Tso's of a combination is not the
 - **In a sheet or a tray that is open at the time**, at whatever screen it was marked: what was picked stays
   lit and has the `86` on it, so that it is clear what has to change. The dish cannot be added with it, and an
   extra that ran out is not in the price under it. A tap takes it off, and another is picked. Brought back, it
-  is there again at once.
+  is there again at once. Where the last one of a number was sold meanwhile the sheet says so as the number
+  ("No General Tso's Chicken (Quart) left").
 - **On a check already**, sent to the kitchen or not, the dish stays as it was rung in and keeps its price. Its
   note can be changed, and there can be fewer of it. One more of it, or the same dish made another way with the
   brown rice still on it, would need brown rice: the sheet says "Brown Rice is sold out", and so does the hub.
@@ -88,9 +89,9 @@ for a size that no tile has: the small General Tso's of a combination is not the
   voided. The number never goes above the one that was typed.
 - **A void gives the dish back even if the kitchen had already made it.** If that one went in the bin, type
   the number again.
-- Changing a dish that was already sent (its choices, its note) takes nothing, even when it was the last
-  one and the tile already says 86. Asking for more of it than there are is refused, and the check stays as
-  it was.
+- Changing a dish that is on a check (its choices, its note) takes nothing, even when it was the last one and
+  the tile already says 86: it gives its own back first. So it can be changed while no hub answers, too.
+  Asking for more of it than there are is refused, and the check stays as it was.
 - A dish that was on a check before the number was typed is not part of the number: taking it off gives
   nothing back beyond the number typed.
 
@@ -194,6 +195,8 @@ the dish itself was saved before it ran out.
   the hub was started again.)
 - The menu's problem code for a counted dish at zero is `none_left` (a hand 86 stays `sold_out`). The price
   preview (`POST /menu/price`) leaves it out, since the dish being previewed may be the last one, already
-  on the check.
+  on the check. The app knows which it is: its sheet says it of a new dish, also once the hub has answered,
+  and not of a line that is opened again (`localPrice` in `apps/pos_app/lib/local_order.dart`: `allSold`, what
+  the menus read last have at zero, and `rung`).
 - A line that takes the place of another with the same choices, and no more of it, keeps its price whatever
   the menu says against it (`same_choices`, `voids.md`). The app's sheet goes by the same rule (`sameDish`).

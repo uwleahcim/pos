@@ -42,6 +42,21 @@ Map<String, dynamic> makiMenu() {
   return menu;
 }
 
+/// The sample menu on a night with a number on the pints and the quarts of General Tso's: three of the one are left,
+/// and the last of the other is sold.
+Map<String, dynamic> lastQuartSold() {
+  final menu = fixture('menu');
+  for (final section in (menu['menus'] as List).expand((each) => (each as Map)['sections'] as List)) {
+    for (final entry in (section as Map)['entries'] as List) {
+      if ((entry as Map)['item'] != 'GTC') continue;
+      final [pint, quart] = entry['variants'] as List;
+      (pint as Map).addAll(<String, dynamic>{'left': 3, 'until': Hub.nightOver});
+      (quart as Map).addAll(<String, dynamic>{'status': 'sold_out', 'left': 0, 'until': Hub.nightOver});
+    }
+  }
+  return menu;
+}
+
 /// The combination plate as a maki combination: two rolls of the sushi bar, the same one twice if need be, and the
 /// California roll asks for its sauce.
 Map<String, dynamic> maki() => {
@@ -400,6 +415,57 @@ void main() {
         [rice, sauce],
         [rice],
       ]);
+      await finish(tester);
+    });
+
+    // The hub's price says nothing of a number that is at zero: it may be asked for the line that has the last one.
+    testWidgets('that the last one is sold stays there once the hub has answered, until there is one again', (
+      tester,
+    ) async {
+      await menuTold(tester, "Chef's Specials");
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      await tapKey(tester, 'size:GTC:quart');
+      t.hub.allSold.add('GTC:quart');
+      await told(tester, {});
+      const none = 'No $gtc (Quart) left';
+      expect(await around(tester, 'choice:spice:mild@0'), [
+        [none],
+        [none],
+      ]);
+      expect(add(tester), isNull);
+      // beside what the hub does say
+      t.hub.marks['addons:sauce'] = null;
+      t.hub.wrong = ['Extra sauce is sold out'];
+      await tapKey(tester, 'choice:addons:sauce@0');
+      await told(tester, {'addons:sauce': null});
+      expect(waits(), [none, 'Extra sauce is sold out']);
+      t.hub.wrong = null;
+      t.hub.allSold.clear();
+      await told(tester, {});
+      expect(waits(), isEmpty);
+      expect(add(tester), isNotNull);
+      await finish(tester);
+    });
+
+    testWidgets('and so it does of a dish that was chosen on it', (tester) async {
+      await menuTold(tester, 'Combination Plates');
+      t.hub
+        ..menu = makiMenu()
+        ..items['C5'] = maki();
+      await tester.longPress(find.text('Combination Plate'));
+      await settled(tester);
+      await tapKey(tester, 'choice:roll:SPTUNA@0');
+      await tapKey(tester, 'choice:roll:SPTUNA@0');
+      expect(waits(), isEmpty);
+      t.hub.allSold.add('SPTUNA:roll');
+      await told(tester, {});
+      expect(waits(), ['No Spicy tuna roll left']);
+      expect(add(tester), isNull);
+      // marked by hand it is the hub's to say
+      t.hub.allSold.clear();
+      await told(tester, {'SPTUNA:roll': null});
+      expect(waits(), isEmpty);
       await finish(tester);
     });
 
@@ -844,6 +910,113 @@ void main() {
       await stop(tester);
     });
 
+    // The last one of a dish is on this very check. Changed, it gives itself back first, and the hub takes it; its tile
+    // says 86 all the same.
+    group('that has the last one of a dish', () {
+      /// What stands under the total: what is wrong with the line, or nothing.
+      List<String> waits() => [
+        for (final words in keyed('price-waits-for').evaluate()) ...(words.widget as Text).data!.split('\n'),
+      ];
+
+      /// Another rice: nothing is wrong with the line, neither in the first frame nor once the hub has answered, or has
+      /// not; and then it goes.
+      Future<Map<String, dynamic>> changed(WidgetTester tester, Terminal t) async {
+        expect([...waits(), updates(tester)], [true]);
+        await tester.ensureVisible(keyed('choice:rice:white@0'));
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('choice:rice:white@0'));
+        await tester.pump();
+        expect([...waits(), updates(tester)], [true]);
+        await settled(tester);
+        expect([...waits(), updates(tester)], [true]);
+        await tester.tap(update());
+        await tester.pumpAndSettle();
+        final ops = [...t.hub.opsFor('o1'), ...t.outbox.pendingOps];
+        expect([for (final op in ops) op['kind']], ['void_line', 'add_line']);
+        return dataOf(ops.last);
+      }
+
+      List<Object?> picked(Map<String, dynamic> line) => [
+        for (final pick in (line['request'] as Map)['selections'] as List) (pick as Map)['option_id'],
+      ];
+
+      testWidgets('it can be made another way', (tester) async {
+        final t = await pumpLine(tester, marks: const {}, hub: (hub) => hub.allSold.add('GTC:quart'));
+        expect(tile(tester, 'size:GTC:quart').available, isFalse);
+        final again = await changed(tester, t);
+        expect([again['replaces'], ...picked(again)], ['L1', 'addons:shrimp', 'rice:white', 'spice:medium']);
+        await stop(tester);
+      });
+
+      /// The dish with its quart out, by the [left] it says: null as a device saved it before there was a number.
+      Map<String, dynamic> dish(int? left) {
+        final dish = fixture('item_gtc');
+        ((dish['variants'] as List)[1] as Map)
+          ..['status'] = 'sold_out'
+          ..['left'] = left;
+        return dish;
+      }
+
+      for (final (how, menu, left) in [
+        ('', lastQuartSold, 0),
+        (', where the dish was saved before there was a number', lastQuartSold, null),
+        (', where the menus were read before it was sold', () => fixture('menu'), 0),
+      ]) {
+        testWidgets('and so it can with no hub in reach$how', (tester) async {
+          final t = await pumpLine(
+            tester,
+            marks: const {},
+            hub: (hub) => hub
+              ..menu = menu()
+              ..items['GTC'] = dish(left),
+          );
+          t.hub.down = true;
+          final again = await changed(tester, t);
+          expect([again['replaces'], ...picked(again)], ['L1', 'addons:shrimp', 'rice:white', 'spice:medium']);
+          await stop(tester);
+          t.outbox.dispose();
+        });
+      }
+
+      testWidgets('of a dish that was chosen on it too', (tester) async {
+        final asked = [...maki()['groups'] as List, (fixture('item_gtc')['groups'] as List)[1]]; // and a rice with it
+        final t = await pumpLine(
+          tester,
+          marks: const {},
+          sold: {
+            ...line(qty: 1),
+            'item': 'Combination Plate',
+            'request': {
+              'variant_id': 'C5:regular',
+              'selections': [
+                {'group_id': 'roll', 'option_id': 'roll:SPTUNA', 'qty': 2},
+                {'group_id': 'rice', 'option_id': 'rice:brown'},
+              ],
+            },
+            'priced': {'item': 'C5', 'variant_id': 'C5:regular', 'name': 'Combination Plate', 'unit_price': '14.50'},
+          },
+          hub: (hub) => hub
+            ..menu = makiMenu()
+            ..items['C5'] = {...maki(), 'groups': asked}
+            ..allSold.add('SPTUNA:roll'),
+        );
+        expect(tile(tester, 'choice:roll:SPTUNA@0').available, isFalse);
+        t.hub.down = true;
+        expect(picked(await changed(tester, t)), ['roll:SPTUNA', 'rice:white']);
+        await stop(tester);
+        t.outbox.dispose();
+      });
+
+      testWidgets('but not one that somebody marked', (tester) async {
+        final t = await pumpLine(tester, marks: {'GTC:quart': Hub.nightOver});
+        t.hub.down = true;
+        await tapKey(tester, 'choice:rice:white@0');
+        expect([...waits(), updates(tester)], ['$gtc (Quart) is sold out', false]);
+        await stop(tester);
+        t.outbox.dispose();
+      });
+    });
+
     testWidgets('a line whose choices are all there goes at the price of today, as it did', (tester) async {
       final t = await pumpLine(tester, marks: const {});
       expect(inSheet('53.90'), findsOneWidget);
@@ -937,8 +1110,8 @@ void main() {
     });
 
     test('a dish laid over with what ran out keeps everything else it was read with', () {
-      // A dish is copied to be marked, field by field. The picks a group gives free came to the one class while the copy
-      // was written beside it, and three extras with two of them free cost all three on every dish that had been copied.
+      // A dish is copied to be marked, field by field. The picks a group gives free came to the one class while the
+      // copy was written beside it, and three extras with two of them free cost all three on every dish copied.
       final read = File('lib/menu.dart').readAsStringSync(), copied = File('lib/eighty_six.dart').readAsStringSync();
       for (final name in const ['VariantOffer', 'OptionDetail', 'GroupDetail', 'ItemDetail']) {
         final takes = RegExp('  const $name\\(\\{(.*?)\\}\\);', dotAll: true).firstMatch(read)!.group(1)!;
@@ -992,6 +1165,52 @@ void main() {
       request.nested['entree_slot:gtc']!.selections['rice'] = [];
       expect(choicesMissing(plate.groups, request), ["Choose rice for $gtc"]);
       expect(choicesWrong(plate.groups, request), ["Choose rice for $gtc"]);
+    });
+
+    test('and of the last one sold, however deep it was chosen, as a new dish has it and a line that has that one', () {
+      final soup = {...(maki()['groups'] as List).single as Map<String, dynamic>, 'min_select': 1, 'name': 'Side'};
+      final inside = {
+        'item': 'PUPU',
+        'name': 'Pu pu platter',
+        'variants': maki()['variants'],
+        'groups': [
+          {
+            'group_id': 'part',
+            'name': 'Part',
+            'min_select': 1,
+            'options': [
+              {
+                'option_id': 'part:c5',
+                'name': 'Combination Plate',
+                'linked_item': 'C5',
+                'linked_variant': 'C5:regular',
+                'groups': [soup],
+              },
+            ],
+          },
+        ],
+      };
+      final platter = markedDish(ItemDetail.fromJson(inside), {'SPTUNA:roll': false});
+      final request = LineRequest(
+        variantId: 'C5:regular',
+        selections: {
+          'part': ['part:c5'],
+        },
+        nested: {
+          'part:c5': Choices(
+            selections: {
+              'roll': ['roll:SPTUNA'],
+            },
+          ),
+        },
+      );
+      List<String> said(Set<String> allSold, {required bool rung}) =>
+          localPrice('Platter', platter.variants, platter, request, allSold: allSold, rung: rung).problems;
+      expect(said({'SPTUNA:roll'}, rung: false), ['No Spicy tuna roll left']);
+      expect(said({'SPTUNA:roll'}, rung: true), isEmpty);
+      for (final rung in [false, true]) {
+        expect(said({'CALROLL:roll'}, rung: rung), ['Spicy tuna roll is sold out']);
+      }
     });
 
     /// A device with its own copies, whose hub answers until [down]: [clock] is the hub's.
@@ -1066,6 +1285,36 @@ void main() {
       await api.menus();
       expect(brown(await api.item('GTC', entryId: 'dinner:87')), isTrue);
       expect(brown(await api.item('GTC', entryId: 'lunch:87')), isTrue);
+    });
+
+    test('of what the last one is sold it knows from the menus too, until the night is over', () async {
+      final over = DateTime.parse(Hub.nightOver);
+      final (api, at) = await device(lastQuartSold);
+      at(over.subtract(const Duration(hours: 5)));
+      expect(api.allSold, isEmpty);
+      await api.item('GTC', entryId: 'dinner:87');
+      await api.menus();
+      expect(api.allSold, {'GTC:quart'});
+
+      at(over.subtract(const Duration(hours: 1)), down: true);
+      await api.menus();
+      expect(api.allSold, {'GTC:quart'});
+      // the dish as it was saved says nothing of a number
+      final dish = await api.item('GTC', entryId: 'dinner:87');
+      expect((dish.variants[1].available, dish.variants[1].left), (false, null));
+      final quart = LineRequest(
+        variantId: 'GTC:quart',
+        selections: {
+          'rice': ['rice:white'],
+        },
+      );
+      String said({required bool rung}) =>
+          localPrice(gtc, dish.variants, dish, quart, allSold: api.allSold, rung: rung).problems.join();
+      expect((said(rung: false), said(rung: true)), ('No $gtc left', ''));
+
+      at(over, down: true);
+      await api.menus();
+      expect(api.allSold, isEmpty);
     });
   });
 }

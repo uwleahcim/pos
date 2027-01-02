@@ -162,7 +162,12 @@ class _ItemSheetState extends State<ItemSheet> with _HearsMarks {
   }
 
   /// The dish as this screen prices it, and what is wrong with it as far as this screen knows.
-  Priced get _here => localPrice(_lineName, _sizes, _detail, _request);
+  Priced get _here => _asPriced(rung: widget.initial != null);
+
+  /// Of a dish of which the last one is sold the hub's price says nothing, since it may be priced for a line that has
+  /// that one; whether there is one is settled when the line arrives. With [rung] it reads here as the hub has it.
+  Priced _asPriced({required bool rung}) =>
+      localPrice(_lineName, _sizes, _detail, _request, allSold: widget.api.allSold, rung: rung);
 
   /// Something was picked or typed: priced here at once, and by the hub a moment after the last of it.
   void _reprice() {
@@ -192,16 +197,17 @@ class _ItemSheetState extends State<ItemSheet> with _HearsMarks {
     });
   }
 
-  /// What the hub said, and with what it says is wrong what this sheet still waits for: of a question whose answers were
-  /// all taken off the hub is told nothing, and it priced the platter with the six things it comes with. They stand as
-  /// this screen had them a moment before. What is sold out is the hub's to say.
+  /// What the hub said, and with what it says is wrong what it was not told, or leaves out: of a question whose answers
+  /// were all taken off it is told nothing, and it priced the platter with the six things it comes with; and that the
+  /// last one is sold is not in a price ([_asPriced]), so a new dish could be added here and was refused on the check.
+  /// Both stand as this screen had them a moment before. What somebody marked is the hub's to say.
   Priced? _withWhatIsOpen(Priced? priced) {
+    if (priced == null) return null;
     final open = choicesMissing(_detail?.groups ?? const <GroupDetail>[], _request);
-    if (priced == null || open.isEmpty) return priced;
-    final said = priced.problems;
+    final said = priced.problems, inAPrice = _asPriced(rung: true).problems;
     final known = [
       for (final words in _here.problems)
-        if (open.contains(words) || said.contains(words)) words,
+        if (open.contains(words) || said.contains(words) || !inAPrice.contains(words)) words,
     ];
     return Priced(
       name: priced.name,

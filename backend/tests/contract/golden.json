@@ -4831,7 +4831,8 @@
     "problems": [],
     "out": [
      "rice:none"
-    ]
+    ],
+    "rung": []
    },
    {
     "name": "two extras, the later one on the menu picked first",
@@ -4881,6 +4882,10 @@
     "out": [
      "addons:shrimp",
      "addons:sauce"
+    ],
+    "rung": [
+     "Extra sauce is sold out",
+     "Add shrimp is sold out"
     ]
    },
    {
@@ -4930,6 +4935,9 @@
     ],
     "out": [
      "addons:sauce"
+    ],
+    "rung": [
+     "Extra sauce is sold out"
     ]
    },
    {
@@ -4977,7 +4985,8 @@
     "problems": [],
     "out": [
      "addons:shrimp"
-    ]
+    ],
+    "rung": []
    },
    {
     "name": "an extra, with the rice still to pick",
@@ -5018,6 +5027,10 @@
     ],
     "out": [
      "addons:shrimp"
+    ],
+    "rung": [
+     "Add shrimp is sold out",
+     "Choose rice"
     ]
    },
    {
@@ -5058,6 +5071,9 @@
     ],
     "out": [
      "rice:white"
+    ],
+    "rung": [
+     "White rice is sold out"
     ]
    },
    {
@@ -5089,6 +5105,10 @@
     ],
     "out": [
      "WINGS:6pc"
+    ],
+    "rung": [
+     "Pick two sides",
+     "Chicken wings is sold out"
     ]
    },
    {
@@ -5124,6 +5144,10 @@
     ],
     "out": [
      "WINGS:6pc"
+    ],
+    "rung": [
+     "Chicken wings is sold out",
+     "Choose spice level for Chicken wings"
     ]
    },
    {
@@ -5166,6 +5190,10 @@
     "out": [
      "SPRINGROLL:regular",
      "WINGS:6pc"
+    ],
+    "rung": [
+     "Chicken wings is sold out",
+     "Spring roll is sold out"
     ]
    },
    {
@@ -5193,7 +5221,11 @@
      "Choose spice level for Chicken wings",
      "Choose sauce for Spring roll"
     ],
-    "out": []
+    "out": [],
+    "rung": [
+     "Choose spice level for Chicken wings",
+     "Choose sauce for Spring roll"
+    ]
    },
    {
     "name": "what is on a side",
@@ -5233,6 +5265,9 @@
     ],
     "out": [
      "sauce:soy"
+    ],
+    "rung": [
+     "Soy sauce is sold out"
     ]
    },
    {
@@ -5278,6 +5313,12 @@
      "GTC:quart",
      "addons:shrimp",
      "SPRINGROLL:regular"
+    ],
+    "rung": [
+     "General Tso's Chicken (Quart) is sold out",
+     "Add shrimp is sold out",
+     "Choose rice",
+     "Spring roll is sold out"
     ]
    },
    {
@@ -5316,7 +5357,13 @@
     "problems": [
      "No General Tso's Chicken (Quart) left"
     ],
-    "out": [],
+    "out": [
+     "GTC:quart"
+    ],
+    "rung": [],
+    "all_sold": [
+     "GTC:quart"
+    ],
     "variants": [
      {
       "variant_id": "GTC:pint",
@@ -5335,6 +5382,70 @@
       "status": "sold_out",
       "left": 0,
       "until": "2026-10-29T04:00:00-04:00"
+     }
+    ]
+   },
+   {
+    "name": "the last one of a side",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "No Chicken wings left"
+    ],
+    "out": [
+     "WINGS:6pc"
+    ],
+    "rung": [],
+    "all_sold": [
+     "WINGS:6pc"
+    ],
+    "variants": [
+     {
+      "variant_id": "GTC:pint",
+      "name": "Pint",
+      "price": "13.95",
+      "price_source": "variant_base",
+      "status": "available",
+      "left": null,
+      "until": null
+     },
+     {
+      "variant_id": "GTC:quart",
+      "name": "Quart",
+      "price": "24.95",
+      "price_source": "variant_base",
+      "status": "available",
+      "left": null,
+      "until": null
      }
     ]
    }

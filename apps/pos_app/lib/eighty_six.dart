@@ -173,6 +173,14 @@ class Menus extends UnmodifiableListView<Menu> {
     for (final entry in _entries)
       for (final size in entry.variants) size.variantId: size.available,
   };
+
+  /// The sizes that are out because the last one is sold, and not because somebody marked them: the number left that
+  /// was typed is at zero. A line that has one can still be changed, since it gives its own back first.
+  late final Set<String> allSold = {
+    for (final entry in _entries)
+      for (final size in entry.variants)
+        if (size.left == 0) size.variantId,
+  };
 }
 
 /// [groups] with what was marked since they were read: [onSale] says by id whether a size or a choice can be sold

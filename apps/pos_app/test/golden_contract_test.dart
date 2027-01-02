@@ -213,8 +213,18 @@ void main() {
         final request = LineRequest.fromJson(part(c, 'request'));
         final now = markedDish(read, {for (final id in c['out'] as List) id as String: false});
         final size = now.variants.singleWhere((size) => size.variantId == request.variantId);
-        final here = localPrice('${now.name} (${size.name})', now.variants, now, request);
-        expect((here.unitPrice, '${here.problems}'), (c['unit_price'], '${c['problems']}'));
+        // as a new dish, and as the line rung in before that has the last one of what ran down to none
+        for (final (rung, said) in [(false, c['problems']), (true, c['rung'])]) {
+          final here = localPrice(
+            '${now.name} (${size.name})',
+            now.variants,
+            now,
+            request,
+            allSold: {...?c['all_sold'] as List?},
+            rung: rung,
+          );
+          expect((here.unitPrice, '${here.problems}'), (c['unit_price'], '$said'), reason: 'rung: $rung');
+        }
       });
     }
 

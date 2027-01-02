@@ -22,6 +22,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from pos.api.ops import COUNTED_OUT
 from pos.menu.defs import Attachment, Group, Option
 from pos.menu.engine import MenuEngine, all_problems
 from pos.menu.fixtures.example import build_example
@@ -534,24 +535,31 @@ def ran_out_cases() -> dict[str, Any]:
     ]
     menu = MenuService(defs, now=lambda: DINNER_TIME)
 
-    def case(name: str, selections: list[dict[str, Any]]) -> dict[str, Any]:
-        request = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": selections}
-        priced = menu.priced(request)
-        assert {problem["code"] for problem in priced["problems"]} <= {"too_few", "sold_out", "none_left"}, name
-        problems = [problem["message"] for problem in priced["problems"]]
-        return {"name": name, "request": request, "unit_price": priced["unit_price"], "problems": problems}
-
-    dish, cases = menu.item("GTC", "dinner:87"), []
-    for name, out, selections in RAN_OUT:
+    def case(name: str, out: list[str], selections: list[dict[str, Any]], *, all_sold: bool = False) -> dict[str, Any]:
         for target in out:
-            menu.set_availability(target, "sold_out")
-        cases.append({**case(name, selections), "out": out})
+            menu.set_availability(target, "available" if all_sold else "sold_out", remaining=0 if all_sold else None)
+        request = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": selections}
+        priced, sizes = menu.priced(request), menu.item("GTC", "dinner:87")["variants"]
         for target in out:
             menu.set_availability(target, "available")
-    # a number left that is at zero is said as the number: the dish as it is read then says it
-    menu.set_availability("GTC:quart", "available", remaining=0)
-    none_left = case("the last one of the size", [WINGS_MILD, ROLL_WITH_SOY, WHITE])
-    cases.append({**none_left, "out": [], "variants": menu.item("GTC", "dinner:87")["variants"]})
+        said = [(problem["code"], problem["message"]) for problem in priced["problems"]]
+        assert {code for code, _ in said} <= {"too_few", "sold_out", COUNTED_OUT}, name
+        return {
+            "name": name,
+            "request": request,
+            "unit_price": priced["unit_price"],
+            "problems": [words for _, words in said],
+            "out": out,
+            # what the price says that a screen asks for (`price_line`), and the screen of a line rung in before: the
+            # last one of a dish may be the one that line has, and changed it gives that back first
+            "rung": [words for code, words in said if code != COUNTED_OUT],
+            **({"all_sold": out, "variants": sizes} if all_sold else {}),
+        }
+
+    dish = menu.item("GTC", "dinner:87")
+    cases = [case(name, out, selections) for name, out, selections in RAN_OUT]
+    for name, target in (("the last one of the size", "GTC:quart"), ("the last one of a side", "WINGS:6pc")):
+        cases.append(case(name, [target], [WINGS_MILD, ROLL_WITH_SOY, WHITE], all_sold=True))
     return {"dish": dish, "cases": cases}
 
 

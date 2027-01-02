@@ -37,6 +37,9 @@ mixin _MenuApi on PosTransport {
   (int, Menus)? menusHeld({String channel = 'pos', String locale = 'en'}) =>
       _held('/menu?${Uri(queryParameters: {'channel': channel, 'locale': locale}).query}');
 
+  /// The sizes of which the last one is sold ([Menus.allSold]), by the menus as this device read them last.
+  Set<String> get allSold => _menusLast?.$2.allSold ?? const {};
+
   /// Moves whenever a manager saves the menu: a screen showing the menu reloads when it does.
   Future<int> menuRevision() => _get('/menu/revision').read((json) => json['revision'] as int? ?? 0);
 

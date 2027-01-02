@@ -4900,19 +4900,31 @@ class Hub {
   /// also takes the row off the board when it brings the dish back with no number. [marks] is what was marked sold
   /// out at it, by id, with when it is back by itself (null: when somebody brings it back): the menu, and a dish
   /// that is asked for, say so wherever they have that size or that choice, as the real hub does.
+  ///
+  /// [allSold] are the sizes whose number left is at zero: out as well, and a size says the number. Of these the price
+  /// it gives says nothing, as the real hub's does not.
   List<Map<String, dynamic>> board = [];
   final boardChanges = <Map<String, dynamic>>[];
   final marks = <String, String?>{};
+  final allSold = <String>{};
 
   /// When the night is over at it: what is marked for today is back then.
   static const nightOver = '2026-11-16T09:00:00+00:00';
 
-  Object? _asMarked(Object? said) => switch (said) {
-    final List<dynamic> list => [for (final one in list) _asMarked(one)],
+  Object? _asMarked(Object? said) => marks.isEmpty && allSold.isEmpty ? said : _markedAll(said);
+
+  Object? _markedAll(Object? said) => switch (said) {
+    final List<dynamic> list => [for (final one in list) _markedAll(one)],
     final Map<String, dynamic> map => {
-      for (final MapEntry(:key, :value) in map.entries) key: _asMarked(value),
+      for (final MapEntry(:key, :value) in map.entries) key: _markedAll(value),
       for (final id in [map['variant_id'], map['option_id'], map['linked_variant']])
-        if (marks.containsKey(id)) ...{'status': 'sold_out', if (map.containsKey('until')) 'until': marks[id]},
+        if (marks.containsKey(id)) ...{
+          'status': 'sold_out',
+          if (map.containsKey('until')) 'until': marks[id],
+        } else if (allSold.contains(id)) ...{
+          'status': 'sold_out',
+          if (id == map['variant_id']) 'left': 0,
+        },
     },
     _ => said,
   };
@@ -8138,7 +8150,7 @@ class Hub {
     if (path.startsWith('/menu/items/')) {
       final code = path.split('/').last;
       final dish = items[code] ?? fixture('item_${code.toLowerCase()}');
-      return json(marks.isEmpty ? dish : _asMarked(dish)!);
+      return json(_asMarked(dish)!);
     }
     if (_prefs.hasMatch(path) && request.method == 'PUT') {
       final id = _prefs.firstMatch(path)!.group(1)!;
@@ -9677,7 +9689,7 @@ class Hub {
         return json({'turn': turn});
       case '/menu':
         final said = {...menu ?? fixture('menu'), if (revision != 0) 'revision': revision};
-        return json(marks.isEmpty ? said : _asMarked(said)!);
+        return json(_asMarked(said)!);
       case '/menu/revision':
         return json({'revision': revision});
       case '/menu/86':

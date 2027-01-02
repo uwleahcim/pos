@@ -147,6 +147,7 @@ PosApi.adminMenu: Future<MenuCatalog> adminMenu(String token)
 PosApi.adminSession: Future<BackOffice> adminSession({required String device, required String pin, String? power})
 PosApi.adminStaff: Future<List<StaffEntry>> adminStaff(String token)
 PosApi.again: Future<Again> again(String orderId)
+PosApi.allSold: Set<String> get allSold
 PosApi.allergens: Future<List<Allergen>?> allergens()
 PosApi.allergensHeld: List<Allergen>? get allergensHeld
 PosApi.answeredCalls: Future<AnsweredCalls> answeredCalls({required String device, int after = 0, Duration hold = Duration.zero, DateTime Function() clock = DateTime.now})
