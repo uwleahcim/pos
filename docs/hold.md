@@ -85,6 +85,9 @@ forgotten it. So a dish kept back and then forgotten turns its table amber, then
   fire would print it again. So the hub leaves `on_hold` out of a `set_line` that arrives for a dish it
   already has as sent (`backend/src/pos/orders/on_hold.py`); the rest of the operation is kept and nothing
   is refused. A batch with a hold or a fire in it is taken one at a time for the same reason.
+- **One tap that fires two courses holds again in between.** The first fire ends every hold, so the second
+  would send what is on hold in its course. The one tap there is ("Same round again" of drinks that went in two
+  courses, `round-again.md`) puts such a dish on hold again before the second: `_OrderRounds._firesOf`.
 - **A new word for a hold on a screen takes no room of its own.** The mark stands on the quantity box.
   Do not add a line under the dish for it: another screen's fire ends a hold, and the dishes below would
   move by themselves.

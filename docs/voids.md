@@ -322,6 +322,7 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
   does not come back onto the floor map with nothing owed. What is still on the check of such a batch
   opens it, and the check's history names that dish.
 - **A voided check** takes no dish at all, as before, and is never opened.
+- **A check that was closed on an earlier day stays closed** (the next heading).
 - **It goes by when the step reaches the hub**, not by the time written on it. A dish rung in on a
   handheld before the close, which reaches the hub after it, opens the check all the same.
 - **Whoever closes a check with the dish on it has closed it.** A handheld out of reach on which a dish
@@ -340,6 +341,35 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
   was printed before says what was true when it was printed.
 - **A guest's points** for the check go while it is open and come back when it is closed again, as for a
   check a manager opened (`points.md`).
+
+### A check of an earlier day stays closed
+
+A handheld was switched off on Thursday with a roll for table A4 not sent, and somebody switches it on again
+on Sunday. Thursday's check used to come back onto Sunday's floor map, at a table where another party sits,
+and the kitchen had a ticket for guests who went home on Thursday. Now:
+
+- **The roll is on Thursday's check**, as everything a screen did is, and the check stays closed. It is on no
+  floor map and in no list of open checks.
+- **Thursday's report shows what is owed for it**, among the checks closed and not paid in full
+  (`day-report.md`).
+- **Nothing of it is cooked.** No ticket prints for a check that was closed on an earlier day. So the screens
+  of an evening without a hub, which send it all the next morning, print no heap of tickets for food that was
+  eaten either. What was not closed yet prints, headed LATE, as before.
+- **The screen that sent it says so**, in the line that stays until somebody dismisses it: "Table A4: this
+  check was closed on Thursday, January 14, and stays closed. What was added is on it and in that day's
+  report. Nothing went to the kitchen."
+- **A manager opens it** like any closed check, to take the roll off or the money for it.
+- **A day ends at four in the morning**, as in the reports: a check closed at ten to twelve that takes a dish
+  at ten past opens again.
+- **An order for today or a day to come** opens again however long ago somebody closed it: the kitchen has not
+  made it yet.
+- **A check the hub still held open** is another thing: there it is the close that comes days late, and a dish
+  rung in since keeps the check open, as above.
+
+This way round is the recommendation of the shift test of 2026-12-25, and it is a choice: `over` in
+`backend/src/pos/orders/closed.py` is the one place that says which checks are done with.
+
+### What says so
 
 The check's history says it: "Reopened the check", by **Hub**, at the moment the dish arrived
 (`check-history.md`). The answer to the screen that sent the dish says it too (`reopened`, below), and
@@ -368,8 +398,9 @@ batch: `device` is `hub`, `by` is `Hub`, and `after` says the step it came after
 `close` the check holds, so every replay opens the check there, on this hub after a restart and on a hub
 that takes over. The replay is not changed, and only the hub writes `after`: from a screen it is dropped.
 `closing` is the lock held from that question until the batch is stored. `POST /orders/{id}/ops` answers
-`reopened` when it happened, a list of `{order_id, op_id, after, message}`; the key is not there
-otherwise. `backend/tests/orders/test_closed_check_reopens.py`.
+`reopened` when it happened, a list of `{order_id, op_id, after, message}`, and `stays_closed` for a check of
+an earlier day, a list of `{order_id, after, message}`; neither key is there otherwise. `PrintService.on_ops`
+asks `over` too. `backend/tests/orders/test_closed_check_reopens.py`, `apps/pos_app/test/opened_again_test.dart`.
 
 ## Closing a check with money owed
 
@@ -397,6 +428,8 @@ where nobody paid, Close asks first how the check was paid.
 - **A part of it.** Type less into **Amount taken now** and that much is taken; the check stays open for
   the rest, and the box says so before you tap ("$25.01 due: the check stays open"). A table that pays
   half in cash and half by card is two taps on Close.
+- **A table that pays on several checks** lists them first. Each guest pays their own, one after the other, and
+  the last one closes the table (`split.md`, "Paying").
 - **Cancel**, here or at the PIN, leaves the check as it was.
 - **Tapped twice, it asks once**, and the button that takes the place of Close takes no tap with it. The box
   comes after 0.15 seconds at the latest: where the hub is slower than that, its reasons are those this
@@ -446,8 +479,6 @@ to wait, since nobody can check a PIN, and the box says so.
 
 ### Not in this
 
-- Taking the payment for one of the checks a table is split into: Close asks about the table as a whole
-  (`split.md`).
 - Charging a card. "Paid elsewhere" writes down what the card machine took.
 - What the hub closes by itself (a delivery Shipday says was delivered).
 
@@ -468,3 +499,64 @@ to wait, since nobody can check a PIN, and the box says so.
   (`lib/voids.dart`: null on a hub from before this, which closes a check as it always did),
   `lib/screens/void_rules_dialog.dart`.
 - Tests: `backend/tests/orders/test_unpaid_close.py`, `apps/pos_app/test/close_check_test.dart`.
+
+## A check that is paid already
+
+Two people can take the money for one table. Amy closes A4 as paid in cash, and Ben, whose screen shows A4
+as it was for a moment more, writes the same $6.96 down again. The hub took both until December 2026 (the
+shift test of 2026-12-25): the check read as paid twice, **Money taken** counted twice what was in the
+drawer, and both screens said it was done.
+
+**A check that owes nothing takes no more money.** The hub refuses the second payment and Ben's screen says
+so: "Not added to Table A4: This check is paid already: $6.96 in cash, taken by Amy." It names the payment
+that was written down last, so whoever is holding the other money knows whom to ask. The rest of what his
+screen sent is kept: a close that came with it finds the check closed, and a to-go order still goes to the
+kitchen.
+
+**One of the checks a table is split into** (`split.md`, "Paying") is held to the same while the table still
+owes for the others: "Check 2 is paid already: $15.00 in cash, taken by Amy." That goes by the money that names
+the check. What somebody wrote down for the table as a whole fills its first checks and makes room when one of
+those is paid by itself.
+
+**The change box says it too.** It comes at the tap on Pay and waits for no hub. When the hub says that the
+check was paid already, "Change $13.04" turns into **"Give back $20.00"**, with the hub's words under it: the
+guest has paid Amy, so all of it goes back. The box stands still as its words change (`nothing-shifts.md`).
+Its **Done** is the word of somebody who read it: the line at the foot of the screen that says the same goes
+with it, and so does the cloud's red mark. A tap beside the box leaves both.
+
+**The hub still takes** the money that was really handed over:
+
+- **What was taken while no hub answered.** The guest may have paid two people, and what each of them wrote
+  down is all there is to say so.
+- **More than is left, where something is owed**: a dish went to another table as the money was taken, or
+  each of two people took a part.
+- **A payment on a check it cannot reckon**: a dish on it has no price yet.
+
+### A check paid over
+
+So a check can still have more paid on it than it comes to. The common way there is a dish that comes off
+after the guest has paid. Its foot read "Due 0.00", like that of any paid check, and the day's report said
+"Paid over $10.00" and not on which check, so nobody could find whose money it was.
+
+- **The check** says **"Paid over"** and how much, in red, where it says what is due (since December 2026).
+- **The day's report** names each such check with how much, under **Still open**, whether it is open or
+  closed, on the screen and on paper; a tap opens its history (`day-report.md`). **Today** says how many
+  there are and points to it (`today.md`).
+
+Nothing gives the money back by itself, and there is no refund to write down yet: payments at the table are
+parked. The check stays on the list, so the line says what happened that night.
+
+### For developers
+
+- The hub: `backend/src/pos/orders/paid_once.py` (`paid_ops`), called inside `closing` in
+  `backend/src/pos/api/ops.py`. A batch with a `pay` holds that lock from reading what is owed until the
+  batch is stored, so two screens in the same instant are judged one after the other. The operations before a
+  payment in its batch count.
+- It is answered as `invalid_payment` with the problem `paid_already`, or `nothing_owed` where nobody paid
+  and the check comes to nothing. A `payment_id` the check holds is that payment sent again.
+- The app: `showChange` in `lib/screens/change_box.dart`, wherever cash is taken. It listens to the
+  outbox's `notAdded` for its own `payment_id` (`paymentNotAdded` in `lib/not_added.dart`).
+- Paid over: `paid_over` in `backend/src/pos/orders/day.py`, `Check.over` in `lib/menu.dart` (worked out on
+  the screen from what the check comes to and what was paid, so it is there while no hub answers too).
+- Tests: `backend/tests/orders/test_paid_once.py`, `apps/pos_app/test/change_box_test.dart`,
+  `apps/pos_app/test/paid_over_test.dart`.

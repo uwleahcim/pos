@@ -197,8 +197,13 @@ final questions = <Scene>[
       (context) => unawaited(
         showChange(
           context,
-          const PayChoice(method: 'cash', tendered: '2000.00'),
-          due: '710.71',
+          outbox: t.outbox,
+          paid: payOp(
+            const PayChoice(method: 'cash', tendered: '2000.00'),
+            paymentId: 'p1',
+            due: '710.71',
+            by: 'Amy',
+          ),
         ),
       ),
     ),

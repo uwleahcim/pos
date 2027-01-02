@@ -5,8 +5,10 @@
 library;
 
 import 'api.dart';
-import 'local_order.dart';
+import 'bags.dart';
 import 'menu.dart';
+import 'money.dart';
+import 'takeout.dart' show ToPay;
 
 /// An operation to append to the order: its kind and its data.
 typedef SplitOp = (String, Map<String, dynamic>);
@@ -68,6 +70,95 @@ int checksOf(Order order) {
   final placed = placedOn(order);
   return placed.isSplit ? placed.numbers.length : 1;
 }
+
+/// What each of a split table's checks has paid and still owes, by the [payments] this screen knows of: the
+/// ones taken here count at the tap. The hub's rule (`_paid` in pos.orders.split), held to the same examples
+/// (golden.json): a payment that names a check is that check's, up to what it comes to. What is over there,
+/// and one that names none or a check no longer there, goes to the checks in order, each up to what it still
+/// owes. So what they owe adds up to what the table owes. More than the whole table comes to stays with the
+/// check it was paid on, or with the first.
+List<CheckPart> paidParts(List<CheckPart> parts, List<Payment> payments) {
+  if (parts.isEmpty) return parts;
+  final at = {for (final (i, part) in parts.indexed) part.number: i};
+  final owed = [for (final part in parts) cents(part.total)];
+  final paid = [for (final _ in parts) 0];
+  final left = [for (final payment in payments) cents(payment.amount)];
+  void put(int payment, int check) {
+    final take = left[payment] < owed[check] ? left[payment] : owed[check];
+    paid[check] += take;
+    owed[check] -= take;
+    left[payment] -= take;
+  }
+
+  for (final (i, payment) in payments.indexed) {
+    if (at[payment.check] case final own?) put(i, own); // each check's own money first
+  }
+  for (final (i, payment) in payments.indexed) {
+    for (final check in at.values) {
+      put(i, check);
+    }
+    paid[at[payment.check] ?? 0] += left[i];
+  }
+  return [for (final (i, part) in parts.indexed) part.withPaid(paid: money(paid[i]), due: money(owed[i]))];
+}
+
+/// What check [number] comes to, once the hub has reckoned the same dishes on it as this screen shows
+/// ([placed]); null until then.
+CheckPart? reckoned(Check? check, Placed placed, int number) {
+  final part = check?.part(number);
+  if (check == null || part == null || check.estimated) return null;
+  final mine = {
+    for (final MapEntry(key: id, value: on) in placed.on.entries)
+      if (on.contains(number)) id: on.where((n) => n != number).join(','),
+  };
+  final hubs = {for (final line in part.lines) line.lineId: line.shared.join(',')};
+  if (mine.length != hubs.length || mine.entries.any((e) => hubs[e.key] != e.value)) return null;
+  return part;
+}
+
+/// The checks of a split table as they stand on this screen: what each comes to, has paid and still owes.
+/// Empty for a table on one check, and for the moment until the hub has reckoned a dish that was rung in or
+/// changed checks. The parts of an even split are one sum on both sides, so they need no hub.
+List<CheckPart> partsNow(Check? check, Order order) {
+  if (check == null) return const [];
+  final mode = splitOf(order);
+  if (mode.isEven) {
+    return paidParts([
+      for (final (i, part) in equalParts(cents(check.total), mode.ways).indexed)
+        CheckPart(number: i + 1, total: money(part)),
+    ], order.payments);
+  }
+  final placed = placedOn(order);
+  if (!placed.isSplit) return const [];
+  final parts = [for (final number in placed.numbers) ?reckoned(check, placed, number)];
+  return parts.length == placed.numbers.length ? paidParts(parts, order.payments) : const [];
+}
+
+/// Whether the order is paid a check a bag (docs/bags.md): a to-go order in bags, split the way By bag splits
+/// it, where a dish's seat is its bag.
+bool paidByBag(Order order) => takesBags(order) && splitOf(order).by == 'seat' && placedOn(order).isSplit;
+
+/// What check [number] of a split table is called. The check of a bag goes by the bag, with what that is
+/// called: "Bag 2 · Office". A part of an even split is "Part 2", and any other check its number, one made by
+/// hand beside the bags' among them.
+String partName(Order order, int number) => splitOf(order).isEven
+    ? 'Part $number'
+    : paidByBag(order) && number <= bagsOn(order)
+    ? bagLabel(number, bagNamesOf(order.fields))
+    : 'Check $number';
+
+/// What the checks are checks of, in a sentence: the table, the tab, or a to-go order.
+String wholeName(Order order) => order.isTakeout
+    ? 'order'
+    : order.isTab
+    ? 'tab'
+    : 'table';
+
+/// The checks of a split table that still owe something, as the box that takes the money lists them.
+List<ToPay> checksOwing(Check? check, Order order) => [
+  for (final part in partsNow(check, order))
+    if (cents(part.due) > 0) (check: part.number, name: partName(order, part.number), due: part.due),
+];
 
 /// [amount] cents in [n] equal parts that add up to it, the odd cents on the first parts: the hub's `parts`.
 List<int> equalParts(int amount, int n) => [for (var i = 0; i < n; i++) amount ~/ n + (i < amount % n ? 1 : 0)];

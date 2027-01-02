@@ -31,9 +31,9 @@ from typing import Any
 
 from .. import localtime
 from ..money import read
-from ..orders.bags import bag_names, bag_words
+from ..orders.bags import bag_names, bag_words, bags_check
 from ..restaurant import Restaurant
-from ..sync.oplog import in_words, is_delivery, is_tab, is_to_go, table_in_words, whole_number
+from ..sync.oplog import in_words, is_delivery, is_tab, table_in_words, whole_number
 from .printers import PRINTER_ID
 from .ticket import builder
 
@@ -205,7 +205,7 @@ def bill_for(
     note, share = "", None
     if part is not None and even:
         share = (f"Part {part['check']} of {len(parts)}", _amount(part.get("total")))
-    elif part is not None and _bags_check(check, fields, part["check"]):
+    elif part is not None and bags_check(check, fields, part["check"]):
         # A to-go order paid a check a bag (`pos.orders.bags`: its dish's seat is its bag, so a check "by
         # seat" is a bag's): the bill is called by its bag, with what the bag is called.
         words = bag_words(part["check"], bag_names(fields))
@@ -272,15 +272,6 @@ def bill_for(
         taxes=tuple(tax_rows),
         place=place,
     )
-
-
-def _bags_check(check: Mapping[str, Any], fields: Mapping[str, Any], number: Any) -> bool:
-    """Whether check `number` of this order is a bag's: a to-go order split "by seat", where a dish's seat is
-    the bag it leaves in, and a bag by that number (one a dish is in, or one that was given a name). A check
-    somebody made by hand beside the bags' is a number like any other."""
-    if (check.get("split") or {}).get("by") != "seat" or not is_to_go(fields):
-        return False
-    return number in bag_names(fields) or any(row.get("seat") == number for row in check.get("lines") or ())
 
 
 def render_bill(bill: Bill, *, dots: int = 576, font: str | None = None, dialect: str = "escpos") -> bytes:

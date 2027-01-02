@@ -96,6 +96,8 @@ cards above, and the card says this in their place:
 
 - The queue drains by itself; the hub prices every line and prints every ticket that was due, each
   headed LATE with the time the order was taken. Check with the kitchen before firing anything again.
+- When it comes back only the next day, checks that were closed the evening before print no tickets: that food
+  was eaten (`voids.md`, "A check of an earlier day stays closed").
 - Checks taken offline show their real totals once the hub has priced them; the "estimated" mark goes.
 - Everything taken offline is flagged in the order log, so it can be listed afterwards.
 - If the status card (the cloud icon) says "the hub did not take, kept here", nothing is lost: the hub is

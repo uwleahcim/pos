@@ -51,6 +51,16 @@ that `close` arrives and the check holds something from the list above that anot
 it, with no `close` stamped later still, whoever closed it could not have seen that: the check is opened
 again the same way. What the closing screen rang in itself does not count: a screen has what it took.
 
+**A check that was closed on an earlier day stays closed** (`over`). A handheld that was switched off with a
+dish not sent, and is switched on three days later, opened Thursday's check on Sunday's floor map, at a table
+where another party sits, and the kitchen had a ticket for guests who went home on Thursday (the shift test
+of 2026-12-25). Now what arrives is on the check, as everything a screen did is; the check stays closed and
+stands in its own day's report as not fully paid (`pos.orders.day`); nothing of it is cooked
+(`PrintService.on_ops` asks `over` too); and the screen that sent it is told so (`stays_closed` in the answer).
+A day ends at four in the morning (`pos.localtime`), so ten to twelve and ten past are one evening. An order
+for today or for a day to come is still to be made, however long ago somebody closed it, and opens again. So
+does a check the hub held open until now, whose `close` is what came late.
+
 Two steps for one check that arrive in the same instant (the `close` and the dish, or two dishes) are
 judged and stored one after the other: `closing` is held from reading whether the check is closed until
 the batch is stored, like the other locks of `pos.api.ops` (`pos.orders.on_hold.holding`).
@@ -63,8 +73,9 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from ..localtime import service_day, service_day_of
 from ..sync.hlc import HLC
-from ..sync.oplog import Op, OpStore, OrderState, apply
+from ..sync.oplog import Op, OpStore, OrderState, apply, promised_ms
 from .history import dish_name
 
 if TYPE_CHECKING:
@@ -79,6 +90,20 @@ ARRIVED_CLOSED = "This check was already closed. It is open again, with what is 
 CLOSED_LATE = "Something was added at another screen meanwhile. This check is open again, with what is owed."
 """What the screen that sent the batch is told (`reopened` in the answer): the one whose dish landed on a
 closed check, and the one whose `close` came after a dish it could not have seen."""
+STAYS_CLOSED = (
+    "This check was closed on {day}, and stays closed. What was added is on it and in that day's report. "
+    "Nothing went to the kitchen."
+)
+"""And what it is told of a check that was closed on an earlier day (`stays_closed` in the answer)."""
+
+
+def over(state: OrderState, now_ms: int) -> bool:
+    """Whether a check is closed and done with: it was closed before the service of the day it is now began
+    (four in the morning, `pos.localtime.service_day`), and it is no order for today or a day to come."""
+    if state.status != "closed" or state.closed_at is None:
+        return False
+    today, _ = service_day(service_day_of(now_ms))
+    return max(state.closed_at.wall_ms, promised_ms(state.fields.get("promised_at")) or 0) < today
 
 
 @dataclass(frozen=True)
@@ -111,33 +136,44 @@ def _may_land(op: Op) -> bool:
 
 
 def closing(lock: AbstractContextManager[Any], ops: Sequence[Op]) -> AbstractContextManager[Any]:
-    """`lock` where these operations close a check or could open a closed one again, and nothing otherwise:
-    it is held from reading whether the check is closed until the batch is stored, so a dish cannot land in
-    between on a check that is being closed, and two dishes for one closed check open it once."""
-    return lock if any(op.kind == "close" or _may_land(op) for op in ops) else nullcontext()
+    """`lock` where these operations pay a check, close it or could open a closed one again, and nothing
+    otherwise: it is held from reading how the check stands until the batch is stored, so a dish cannot land
+    in between on a check that is being closed, two dishes for one closed check open it once, and two screens
+    cannot both take the money for one check (`pos.orders.paid_once`)."""
+    return lock if any(op.kind in ("close", "pay") or _may_land(op) for op in ops) else nullcontext()
 
 
-def reopen_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
+def reopen_ops(
+    store: OpStore | PgOpStore, ops: list[Op]
+) -> tuple[list[Op], list[dict[str, Any]], list[dict[str, Any]]]:
     """`ops` with the hub's own `reopen` for every check they would leave closed with something new on it
-    (see the head of this file), and what the screen is told of each: `order_id`, `op_id` (the hub's
-    `reopen`), `after` (the step it came after) and `message`. `ops` are what the other rules left of the
+    (see the head of this file), and what the screen is told: of each check that opens again `order_id`,
+    `op_id` (the hub's `reopen`), `after` (the step it came after) and `message`, and of each that was closed
+    on an earlier day and stays closed the same without `op_id`. `ops` are what the other rules left of the
     batch, in the order of their stamps. Nothing is read for a batch that neither closes a check nor could
     put anything on one, and one index row is all that is read for a check that is open and stays so."""
     if not any(op.kind == "close" or _may_land(op) for op in ops):
-        return ops, []
+        return ops, [], []
     out = list(ops)
-    told: list[dict[str, Any]] = []
+    reopened: list[dict[str, Any]] = []
+    stay: list[dict[str, Any]] = []
     for order_id in dict.fromkeys(op.order_id for op in ops):
-        made = _reopening(store, order_id, [op for op in ops if op.order_id == order_id])
-        if made is not None:
-            out.append(made[0])
-            told.append({"order_id": order_id, "op_id": made[0].op_id, "after": made[1], "message": made[2]})
-    return out, told
+        judged = _reopening(store, order_id, [op for op in ops if op.order_id == order_id])
+        if judged is None:
+            continue
+        opening, after, message = judged
+        if opening is None:
+            stay.append({"order_id": order_id, "after": after, "message": message})
+        else:
+            out.append(opening)
+            reopened.append({"order_id": order_id, "op_id": opening.op_id, "after": after, "message": message})
+    return out, reopened, stay
 
 
-def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tuple[Op, str, str] | None:
-    """The hub's `reopen` for one check, the id of the step it comes after and the words for the screen;
-    None where the batch leaves the check as it should be."""
+def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tuple[Op | None, str, str] | None:
+    """The hub's `reopen` for one check, the id of the step it comes after and the words for the screen; no
+    `reopen` for a check that was closed on an earlier day (`over`). None where the batch leaves the check as
+    it should be."""
     closes = any(op.kind == "close" for op in batch)
     if not closes and not any(_may_land(op) for op in batch):
         return None
@@ -188,6 +224,9 @@ def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tu
         return None
 
     now = store.now_ms()
+    if held_status == "closed" and state.closed_at is not None and over(state, now):
+        day = service_day_of(state.closed_at.wall_ms)
+        return None, trigger.op_id, STAYS_CLOSED.format(day=f"{day:%A}, {day:%B} {day.day}")
     seen = max([last_close, *(op.hlc for op in [*held, *batch] if op.hlc.wall_ms <= now)])
     # A check closed at a time this hub's clock no longer reaches (its clock was put back) is opened all the
     # same. The stamp is then that close's millisecond, counted up, and the log takes a stamp no later than
@@ -247,4 +286,4 @@ def _who(op: Op) -> dict[str, Any]:
     return {"by": str(by or ""), "by_id": by_id if isinstance(by_id, str) and by_id else None}
 
 
-__all__ = ["BY", "DEVICE", "closing", "reopen_ops"]
+__all__ = ["BY", "DEVICE", "closing", "over", "reopen_ops"]

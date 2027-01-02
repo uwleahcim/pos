@@ -173,14 +173,15 @@ class PricingRules:
         """What is wrong with a `discount`, `charge` or `remove_charge` operation before it is stored: an
         unknown reason, a kind or scope the reason does not allow, a value over its cap, a discount that
         does not stack on one already taking from the same lines (`existing` holds the active discounts'
-        `reason` and `line_id`), or a manager's approval missing. Empty when it may go on the check."""
+        `reason` and `line_id`), a percentage that is charged already (`existing` holds the `code` of each
+        charge on the check), or a manager's approval missing. Empty when it may go on the check."""
         if kind == "discount":
             return self._discount_problems(data, approved=approved, existing=list(existing))
         if kind == "charge":
             rule = self.charges.get(str(data.get("code", "")))
             if rule is None:
                 return [{"code": "unknown_charge", "message": f"no charge called {data.get('code')!r}"}]
-            return []
+            return _charge_problems(rule, existing)
         if kind == "remove_charge":
             rule = self.charges.get(str(data.get("charge_id", "")))
             if rule is not None and rule.automatic and rule.removal == "manager" and not approved:
@@ -224,6 +225,15 @@ class PricingRules:
         if rule.approval == "manager" and not approved:
             out.append({"code": "needs_approval", "message": f"{rule.name} needs a manager's PIN"})
         return out
+
+
+def _charge_problems(rule: ChargeRule, existing: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """Why staff may not put this charge on a check with the charges `existing` on it. A percentage goes on
+    once, and so does what the hub puts on by itself: two screens that both added 18% charged the table 36%.
+    A fixed amount goes on as often as somebody puts it on (corkage, by the bottle)."""
+    if (rule.automatic or rule.kind == "percent") and any(charge.get("code") == rule.code for charge in existing):
+        return [{"code": "already_on", "message": f"{rule.name} is on this check already."}]
+    return []
 
 
 def default_rules() -> PricingRules:

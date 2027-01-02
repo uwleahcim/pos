@@ -71,7 +71,6 @@ party, a table moved onto a seated one. None of those says `free`, and each is s
 | a new check that comes alone, by a tap on a table the map showed free, when the table has an open check | the same check sent together with what was rung in on it (a screen that had no hub for a while): the table has two checks, and the map says so |
 | | a check the hub has heard of already |
 | | a to-go order and a bar tab, which are at no table |
-| | the check of a party seated from the waitlist or the reservation book: the list is told where the party sat, and that check is theirs |
 | | any check that does not say `free`: an app from before this change says it of none |
 
 **The screen shows the check the table has** in place of the one it made. Whoever tapped sees the table's
@@ -92,6 +91,35 @@ words are said the way every operation the hub does not take is said: "Not added
 already has an open check." in the line at the foot of the screen, and in the status window until it is
 dismissed (`docs/outbox.md`, "What a hub did not add").
 
+### A party from the list
+
+A party seated from the waitlist or the reservation book at a table the map shows free says `free` too. When
+the hub answers that the table has a check already, whoever seats the party is asked what a table that is
+seated always asks:
+
+> **A8 was just seated**
+> Does Garcia, party of 2, join the table? Its check then counts 4 guests. For a table of their own, tap a
+> free one.
+
+**Join A8** adds the guests to that table's check, as many as they turned out to be at the door. **Cancel**
+leaves the party being seated: the map now shows A8 seated, and the next table tapped is theirs. Until this
+was built (after the shift test of 2026-12-25) two hosts who seated two parties at one table in the same
+moment got two checks there, and neither was told.
+
+- **The list hears that a party sat down once the hub has taken their check**, not before: a party that is
+  being asked about is still waiting.
+- **A host who gives the table to a server** sees the table outlined until the hub has answered, then
+  "A8 is Amy's" or the question. With no hub in reach nothing is waited for: the table is said to be Amy's at
+  once, as before, and what a hub says of it later is said in the line at the foot of the screen.
+- **A server who takes the table** has its check on the screen at once, and it gives way to the question.
+  With something rung in on it already, or something open over it, it is opened after all, as the table's
+  second, and the list is told that the party sits there.
+- A tab that sits down, and a table moved to another, ask nothing in that moment: both land there, and the map
+  shows two checks.
+
+(`_seatPartyAt`, `_seatedMeanwhile` and `_joins` in `lib/screens/orders/seating.dart`;
+`test/party_table_taken_test.dart`.)
+
 **Older hubs and older apps.** A hub from before this change does not know `free`, leaves it out and opens
 the check, as it always did. An app from before this change never says `free`, and the hub opens whatever
 it sends. So the order of updating does not matter, and the rule holds once both are updated.
@@ -108,8 +136,8 @@ have a check for the table once they do, as before ([architecture.html](architec
   as before.
 - `test/repeat_taps_test.dart` has a pretend hub behind a slow wire (`Wire`), and counts the checks made and
   the screens up, the ones under another screen too (`checkScreens`).
-- Only a walk-in's tap on a table **the map shows free** says `free` (`_tapped` in
-  `lib/screens/orders/tables.dart`).
+- Only a tap on a table **the map shows free** says `free`: a walk-in's (`_tapped` in
+  `lib/screens/orders/tables.dart`) and a party's off a list (`_seatPartyAt`).
   A new way to open a check at a table that somebody chose to have a second check at says nothing of it.
   The pretend hub refuses as a hub does once a test says which check a table has (`Hub.seatedSince` in
   `test/hub.dart`); `test/table_taken_test.dart` has each of the moments above, and

@@ -30,7 +30,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [New prices that start on a day](docs/prices-ahead.md),
   [How the menu editor looks](docs/menu-editor-look.md)
 - **Orders and checks:** [Orders that open with nothing asked](docs/order-details.md),
-  [Holding a dish back](docs/hold.md), [When a dish was sent](docs/time-sent.md),
+  [Holding a dish back](docs/hold.md), [The same round again](docs/round-again.md),
+  [When a dish was sent](docs/time-sent.md),
   [One-tap notes to the kitchen](docs/kitchen-notes.md), [Splitting a check](docs/split.md),
   [Moving tables, merging checks, moving dishes](docs/moves.md),
   [Discounts, comps and service charges](docs/discounts.md), [Voids of sent dishes](docs/voids.md),

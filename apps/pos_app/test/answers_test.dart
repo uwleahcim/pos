@@ -714,8 +714,9 @@ final Map<String, String> unnamed = {
   for (final day in ['DayReport', 'Today.day']) ...{
     for (final split in _notOfEverySplit.entries)
       for (final key in split.value) '$day.${split.key}[].$key': _alsoEverySplit,
-    for (final list in ['open', 'unpaid', 'tax_exempt.checks']) '$day.$list[].day': _alsoEarlier,
-    for (final list in ['open', 'earlier', 'tax_exempt.checks']) '$day.$list[].closed_with': _alsoUnpaid,
+    for (final list in ['open', 'unpaid', 'paid_over', 'tax_exempt.checks']) '$day.$list[].day': _alsoEarlier,
+    for (final list in ['open', 'earlier', 'paid_over', 'tax_exempt.checks']) '$day.$list[].closed_with': _alsoUnpaid,
+    for (final list in ['open', 'unpaid', 'earlier', 'tax_exempt.checks']) '$day.$list[].over': _alsoPaidOver,
   },
   'DayReport.clock.net_per_hour': _alsoTodaysClock,
   // a span of sales: the two the sales report holds, and the week-ago one of Today
@@ -1066,6 +1067,10 @@ const _alsoTheDaysExempt =
 const _alsoEarlier =
     'DayCheck.fromJson reads a check left open from an earlier day too, and only that list says which day; '
     'the model takes a check without it';
+
+const _alsoPaidOver =
+    'DayCheck.fromJson reads a check of every list of the report; only the list of those paid over says by how '
+    'much, and the model reads 0.00 for the others';
 
 const _alsoUnpaid =
     'DayCheck.fromJson reads a check of every list of the report; only one that was closed with money still '

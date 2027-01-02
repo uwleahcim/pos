@@ -5,6 +5,7 @@ import '../takeout.dart';
 import '../voids.dart' show VoidReason;
 import 'compact.dart';
 import 'menu_panel.dart' show ChoiceGrid, ChoiceTile;
+import 'one_line.dart';
 import 'theme.dart';
 
 /// Counter mode pays before the kitchen sees the order (architecture section 12, "Fast tender"): exact
@@ -15,6 +16,8 @@ import 'theme.dart';
 /// day, with the rest still due. The same dialog takes money alone on an order ([sends] false), and asks
 /// for what is still due as an order is handed over ([handover]), and how a check was paid that somebody
 /// closes ([unpaid]; docs/voids.md, "Closing a check with money owed").
+///
+/// A table that pays on several checks says first which of them pays ([checks]; docs/split.md, "Paying").
 class PayDialog extends StatefulWidget {
   const PayDialog({
     super.key,
@@ -26,8 +29,12 @@ class PayDialog extends StatefulWidget {
     this.handover = false,
     this.delivery = false,
     this.unpaid,
+    this.checks = const [],
+    this.check,
+    this.whole = 'table',
   });
 
+  /// What is still owed in all: by the table, where it pays on several checks.
   final String due;
   final String channel;
 
@@ -53,6 +60,16 @@ class PayDialog extends StatefulWidget {
   /// cash into the day's money for every hasty tap. Null everywhere else.
   final List<VoidReason>? unpaid;
 
+  /// The checks of a split table that still owe: each is paid by itself, or all of them at once. Empty where
+  /// there is one check.
+  final List<ToPay> checks;
+
+  /// Which of [checks] to begin with; the first of them where it is not there.
+  final int? check;
+
+  /// What the checks are checks of, in a sentence: "table", "tab" or "order".
+  final String whole;
+
   @override
   State<PayDialog> createState() => _PayDialogState();
 }
@@ -61,6 +78,13 @@ class _PayDialogState extends State<PayDialog> {
   /// How it is paid; null while a check is closed and nobody has said how yet.
   late String? _method = widget.unpaid == null ? 'cash' : null;
   VoidReason? _why; // why nobody paid
+
+  /// The check that pays, of [PayDialog.checks]; null is all that is owed.
+  late int? _check = _of(widget.check)?.check ?? widget.checks.firstOrNull?.check;
+  ToPay? _of(int? check) => widget.checks.where((c) => c.check == check).firstOrNull;
+
+  /// What the check that pays owes, or all of it.
+  String get _due => _of(_check)?.due ?? widget.due;
   final _tendered = TextEditingController();
   final _note = TextEditingController();
   final _amount = TextEditingController();
@@ -68,8 +92,8 @@ class _PayDialogState extends State<PayDialog> {
   @override
   void initState() {
     super.initState();
-    _tendered.text = widget.due;
-    _amount.text = widget.due;
+    _tendered.text = _due;
+    _amount.text = _due;
   }
 
   @override
@@ -83,7 +107,7 @@ class _PayDialogState extends State<PayDialog> {
   /// What is taken now, in cents: the whole of what is due, or the part typed. Null while what is typed is
   /// no amount (read as the hub reads one: dollars and cents, nothing finer), nothing, or more than is due.
   int? get _taking {
-    final whole = cents(widget.due);
+    final whole = cents(_due);
     if (!widget.partial) return whole;
     final taking = typedCents(_amount.text);
     return taking != null && taking > 0 && taking <= whole ? taking : null;
@@ -91,7 +115,7 @@ class _PayDialogState extends State<PayDialog> {
 
   /// Exact, then the next bill up for each note in the drawer: 10.71 due offers 10.71, 15, 20, 50, 100.
   List<int> get _bills {
-    final due = _taking ?? cents(widget.due);
+    final due = _taking ?? cents(_due);
     final out = <int>[due];
     for (final bill in [500, 1000, 2000, 5000, 10000]) {
       final up = (due + bill - 1) ~/ bill * bill;
@@ -117,11 +141,30 @@ class _PayDialogState extends State<PayDialog> {
     _ => false,
   };
 
+  /// Which check pays, or all of them (null): the amounts start again at what that owes. A check picked after
+  /// "Not paid" is one that pays, so how is asked again.
+  void _pays(int? check) => setState(() {
+    _check = check;
+    _amount.text = _tendered.text = _due;
+    if (check != null && _method == 'unpaid') _method = null;
+  });
+
+  /// How it is paid. That nobody paid is said of all that is owed: it closes the table.
+  void _paidBy(String method) {
+    if (method == 'unpaid' && _check != null) _pays(null);
+    setState(() => _method = method);
+  }
+
   void _done() {
-    final amount = money(_taking ?? cents(widget.due));
+    final amount = money(_taking ?? cents(_due));
     Navigator.of(context).pop(switch (_method) {
-      'cash' => PayChoice(method: 'cash', amount: amount, tendered: money(typedCents(_tendered.text) ?? 0)),
-      'elsewhere' => PayChoice(method: 'elsewhere', amount: amount, note: _note.text.trim()),
+      'cash' => PayChoice(
+        method: 'cash',
+        amount: amount,
+        tendered: money(typedCents(_tendered.text) ?? 0),
+        check: _check,
+      ),
+      'elsewhere' => PayChoice(method: 'elsewhere', amount: amount, note: _note.text.trim(), check: _check),
       'unpaid' => PayChoice(unpaid: _why),
       _ => const PayChoice(),
     });
@@ -153,9 +196,41 @@ class _PayDialogState extends State<PayDialog> {
   String _leaves(int? taking, int whole) {
     if (taking == null) return ' ';
     final left = dollars(money(whole - taking));
-    if (widget.unpaid == null) return taking < whole ? 'A deposit: $left stays due' : ' ';
-    return taking < whole ? '$left due: the check stays open' : 'Paid in full: the check closes';
+    final closes = widget.unpaid != null; // asked as somebody closes it
+    if (widget.checks.isEmpty) {
+      if (!closes) return taking < whole ? 'A deposit: $left stays due' : ' ';
+      return taking < whole ? '$left due: the check stays open' : 'Paid in full: the check closes';
+    }
+    final open = closes ? ': the ${widget.whole} stays open' : '';
+    if (taking < whole) return _check == null ? '$left due$open' : '$left of it stays due$open';
+    final others = cents(widget.due) - whole;
+    if (others > 0) return '${dollars(money(others))} due on the others$open';
+    return closes ? 'Paid in full: the ${widget.whole} closes' : 'Paid in full';
   }
+
+  /// Which of the table's checks pays: each that still owes, with what it owes, and all of it.
+  List<Widget> _whichCheck(ThemeData theme) => [
+    Text('Which check?', style: theme.textTheme.titleSmall),
+    const SizedBox(height: 8),
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (:check, :name, :due) in [
+          ...widget.checks,
+          if (widget.checks.length > 1) (check: null, name: 'The whole ${widget.whole}', due: widget.due),
+        ])
+          ChoiceChip(
+            key: ValueKey('pay-check:${check ?? 'all'}'),
+            label: OnAChip('$name  ${dollars(due)}', style: const TextStyle(fontFeatures: PosTheme.tabular)),
+            selected: _check == check,
+            showCheckmark: false,
+            onSelected: (_) => _pays(check),
+          ),
+      ],
+    ),
+    const SizedBox(height: 14),
+  ];
 
   /// Nobody paid: why, as the location's own reasons, laid out like those of a void.
   List<Widget> _whyUnpaid(ThemeData theme, List<VoidReason> reasons) => [
@@ -198,12 +273,12 @@ class _PayDialogState extends State<PayDialog> {
     final scheme = theme.colorScheme;
     final change = _change;
     final taking = _taking;
-    final whole = cents(widget.due);
+    final whole = cents(_due);
     return AlertDialog(
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text(
-        'Due ${dollars(widget.due)}',
+        'Due ${dollars(_due)}',
         style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular),
       ),
       content: SizedBox(
@@ -214,6 +289,7 @@ class _PayDialogState extends State<PayDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.checks.isNotEmpty) ..._whichCheck(theme),
               if (widget.unpaid != null) ...[
                 Text('How was it paid?', style: theme.textTheme.titleSmall),
                 const SizedBox(height: 8),
@@ -233,7 +309,7 @@ class _PayDialogState extends State<PayDialog> {
                       label: Text(label, key: ValueKey('pay:$method')),
                       selected: _method == method,
                       showCheckmark: false,
-                      onSelected: (_) => setState(() => _method = method),
+                      onSelected: (_) => _paidBy(method),
                     ),
                 ],
               ),
@@ -248,7 +324,7 @@ class _PayDialogState extends State<PayDialog> {
                   decoration: InputDecoration(
                     labelText: 'Amount taken now',
                     prefixText: '\$ ',
-                    errorText: taking == null ? 'From \$0.01 to ${dollars(widget.due)}' : null,
+                    errorText: taking == null ? 'From \$0.01 to ${dollars(_due)}' : null,
                     helperText: _leaves(taking, whole),
                   ),
                   onChanged: _amountChanged,
@@ -335,19 +411,4 @@ class _PayDialogState extends State<PayDialog> {
       ],
     );
   }
-}
-
-/// The change to hand back, where more cash was handed over than was taken: it stands there until whoever is at the
-/// counter has counted it out. [due] is what was owed, and what was taken where [paid] names no amount.
-Future<void> showChange(BuildContext context, PayChoice paid, {required String due}) async {
-  final tendered = paid.tendered;
-  final change = tendered == null ? 0 : cents(tendered) - cents(paid.amount ?? due);
-  if (change <= 0) return;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Change ${dollars(money(change))}', key: const ValueKey('change-due')),
-      actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
-    ),
-  );
 }

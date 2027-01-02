@@ -1213,6 +1213,9 @@ class CheckPart {
   final List<({String lineId, List<int> shared, String total})> lines;
   final String paid;
   final String due;
+
+  CheckPart withPaid({required String paid, required String due}) =>
+      CheckPart(number: number, total: total, lines: lines, paid: paid, due: due);
 }
 
 /// What the hub does for a check beside what every hub does. It says so with each check it gives, and one older than
@@ -1346,6 +1349,10 @@ class Check {
   final String paid;
   final String due;
 
+  /// How much more was paid than the check comes to, or null: a dish that came off after it was paid for,
+  /// or a payment two people took (docs/voids.md, "A check that is paid already").
+  String? get over => summed && cents(paid) > cents(total) ? money(cents(paid) - cents(total)) : null;
+
   /// Worked out on this device for lines the backend has not priced yet; replaced by its next answer.
   final bool estimated;
 
@@ -1376,6 +1383,33 @@ class Check {
   /// The rule a part of a cent is rounded by on this check, since it was opened (the hub's `cent_rule`,
   /// docs/rounding.md): what [estimateCheck] rounds by. The standard one from a hub that does not say.
   final CentRule centRule;
+
+  /// This check with other money paid on it. What it comes to is not in question, and neither is what each of
+  /// a split table's checks comes to.
+  Check withPaid({required String paid, required String due}) => Check(
+    lines: lines,
+    subtotal: subtotal,
+    discounts: discounts,
+    discountTotal: discountTotal,
+    charges: charges,
+    chargeTotal: chargeTotal,
+    own: own,
+    taxLines: taxLines,
+    tax: tax,
+    taxRatePct: taxRatePct,
+    total: total,
+    payments: payments,
+    paid: paid,
+    due: due,
+    estimated: estimated,
+    summed: summed,
+    split: split,
+    parts: parts,
+    does: does,
+    exempt: exempt,
+    taxTable: taxTable,
+    centRule: centRule,
+  );
 
   CheckPart? part(int number) {
     for (final p in parts) {

@@ -6,6 +6,7 @@ import '../order_fields.dart';
 import '../order_ops.dart';
 import '../outbox.dart';
 import '../takeout.dart';
+import 'change_box.dart';
 import 'pay_dialog.dart';
 
 /// A to-go order's next step, from whichever screen it is tapped on (the list of checks, the deliveries):
@@ -22,11 +23,10 @@ Future<bool> setToGoStage(
   required String stage,
   String? by,
 }) async {
-  PayChoice? paying;
   Op? paid;
   final due = order.due;
   if (stage == 'picked_up' && due != null && cents(due) > 0) {
-    paying = await showDialog<PayChoice>(
+    final paying = await showDialog<PayChoice>(
       context: context,
       builder: (_) => PayDialog(due: due, channel: order.channel, payAtPickup: true, sends: false, handover: true),
     );
@@ -38,6 +38,6 @@ Future<bool> setToGoStage(
     fieldsOp(Changed([Fields.stage(stage)])),
     if (stage == 'picked_up') closeOp(),
   ]);
-  if (paying != null && due != null && context.mounted) await showChange(context, paying, due: due);
+  if (paid != null && context.mounted) await showChange(context, outbox: outbox, paid: paid);
   return true;
 }

@@ -162,9 +162,10 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
       ),
     );
     if (choice == null || !mounted) return;
-    await _sendAll(order, [if (choice.takesMoney) _payOp(choice, sums.due)]);
+    final paid = choice.takesMoney ? _payOp(choice, sums.due) : null;
+    await _sendAll(order, [?paid]);
     if (!mounted) return;
-    await showChange(context, choice, due: sums.due);
+    if (paid != null) await showChange(context, outbox: widget.outbox, paid: paid);
     if (mounted) Navigator.of(context).pop();
   });
 
@@ -173,19 +174,29 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
 
   /// Money taken on a to-go order and nothing else (docs/catering.md): a deposit on an order for a later
   /// day before it is sent, or what is still due on one the kitchen already has. Any part of what is due
-  /// can be taken; the screen stays on the order. With no [check] a hub is asked once more what it comes to.
-  Future<void> _pay(Order order, Check? check) => _oneTap('pay', () async {
-    final due = (check ?? await _sumsNow())?.due;
+  /// can be taken; the screen stays on the order. With no [check] a hub is asked once more what it comes to. One
+  /// that is paid a check a bag asks for one of them at a time, [only] first (docs/split.md, "Paying").
+  Future<void> _pay(Order order, Check? check, {int? only}) => _oneTap('pay', () async {
+    final sums = check ?? await _sumsNow(), due = sums?.due;
     if (!mounted) return;
     if (due == null || cents(due) <= 0) {
       return _say(due == null ? '$_noSums Nothing was taken.' : 'Nothing is due on it any more.');
     }
     final choice = await showDialog<PayChoice>(
       context: context,
-      builder: (_) => PayDialog(due: due, channel: order.channel, partial: true, sends: false),
+      builder: (_) => PayDialog(
+        due: due,
+        channel: order.channel,
+        partial: true,
+        sends: false,
+        checks: checksOwing(sums, order),
+        check: only,
+        whole: wholeName(order),
+      ),
     );
     if (choice == null || !choice.takesMoney || !mounted) return;
-    await _appendAll([_payOp(choice, due)]);
-    if (mounted) await showChange(context, choice, due: due);
+    final paid = _payOp(choice, due);
+    await _append(paid);
+    if (mounted) await showChange(context, outbox: widget.outbox, paid: paid);
   });
 }

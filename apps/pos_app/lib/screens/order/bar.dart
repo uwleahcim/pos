@@ -169,12 +169,30 @@ class _WentOut extends StatelessWidget {
 /// A dish kept back on hold (docs/hold.md) is none of them: no fire sends it, so it is not counted, a
 /// course with nothing else to send is not offered, and the menu's first line says how many stay back.
 /// Once the dishes on hold are all that is left, the button counts them and the menu sends them.
+///
+/// The menu's last line has the last round of drinks again (docs/round-again.md), and names them. It stands there
+/// once drinks went out to the check.
 class _FireMenu extends StatelessWidget {
-  const _FireMenu({required this.order, required this.coursing, required this.onFire, this.signsOut = false});
+  const _FireMenu({
+    required this.order,
+    required this.coursing,
+    required this.onFire,
+    required this.lastRound,
+    required this.onRound,
+    required this.onOpened,
+    this.signsOut = false,
+  });
 
   final Order order;
   final Coursing coursing;
   final void Function(String course, {bool leave, bool onHold}) onFire;
+
+  /// The last round in words ("2 × Tsingtao, Mai Tai"), asked for as the menu opens; null while there was none.
+  final String? Function() lastRound;
+  final VoidCallback onRound;
+
+  /// The menu is up: what its last line leads to is read again meanwhile.
+  final VoidCallback onOpened;
 
   /// Whether leaving after a send signs the person out here (a shared screen): the last choice says so.
   final bool signsOut;
@@ -206,6 +224,7 @@ class _FireMenu extends StatelessWidget {
     final everything = onlyKept ? 'Fire the $kept on hold' : 'Fire everything';
     return PopupMenuButton<(String, bool)>(
       tooltip: 'Fire',
+      onOpened: onOpened,
       onSelected: (choice) => onFire(choice.$1, leave: choice.$2, onHold: onlyKept),
       itemBuilder: (_) => [
         // said, not offered: the dishes on hold stay back from whatever is picked below
@@ -263,6 +282,38 @@ class _FireMenu extends StatelessWidget {
             ],
           ),
         ),
+        if (lastRound() case final round?) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            key: const ValueKey('round-again'),
+            onTap: onRound,
+            child: Row(
+              children: [
+                const Icon(Icons.replay, size: 18),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Same round again', overflow: TextOverflow.ellipsis),
+                        Text(
+                          round,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
       child: narrow
           ? ConstrainedBox(

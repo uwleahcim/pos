@@ -255,6 +255,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
               tendered: data['tendered']?.toString(),
               note: data['note'] as String? ?? '',
               by: data['by'] as String? ?? '',
+              check: data['check'] is int ? data['check'] as int : null,
               pending: waits,
             ),
           );
@@ -430,9 +431,14 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local, {bo
       active.any((l) => known[l.lineId]?.qty != l.qty) ||
       known.keys.any((id) => !active.any((l) => l.lineId == id)) ||
       (own ?? const []).indexed.any((c) => c.$2.stands != check!.own![c.$1].stands) ||
-      !identical(fee, hadFee) ||
-      order.payments.length != (check?.payments.length ?? 0);
-  if (check != null && !changed && whole) return check;
+      !identical(fee, hadFee);
+  final paid = order.payments.fold(0, (sum, p) => sum + cents(p.amount));
+  if (check != null && !changed && whole) {
+    if (order.payments.length == check.payments.length) return check;
+    // money taken here and nothing else: what the check comes to stands, and so do a split table's checks
+    final due = check.summed ? money(math.max(0, cents(check.total) - paid)) : notKnown;
+    return check.withPaid(paid: money(paid), due: due);
+  }
 
   final rule = check?.centRule ?? CentRule.standard;
   final lines = <CheckLine>[];
@@ -560,7 +566,6 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local, {bo
     tax = exempt != null ? 0 : rates.fold(0, (sum, rate) => sum + percentOf(taxed, rate, rule));
   }
   final total = discounted + chargeTotal + tax;
-  final paid = order.payments.fold(0, (sum, p) => sum + cents(p.amount));
   return Check(
     lines: [
       for (final l in lines)

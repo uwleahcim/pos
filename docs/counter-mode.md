@@ -69,6 +69,8 @@ it asks whether the order goes unpaid ([through-an-outage.md](through-an-outage.
 Where the order may go with money still to collect (a phone order, a catering order), a part of it can be
 taken instead of the whole: a deposit. And once the kitchen has an order, **Pay** beside what is due takes
 the rest, so an order that pays at pickup can be paid at pickup (`catering.md`, "A deposit, and the rest").
+Where the order is on several checks, one for each bag for instance, Pay asks which one pays (`split.md`,
+"Paying").
 
 **Close** on an order nobody has handed over yet asks how it was paid, as it asks for a table; one that was
 handed over closes with nothing asked, since its money was asked about then (`voids.md`, "Closing a check
@@ -264,8 +266,9 @@ so the bench can see what would have gone out. `POS_LOCATION` names the restaura
 - A big order's first send is one batch: `set_field` with `quoted_minutes` and (unless the time was named)
   `promised_at`, then `fire`.
 - `pay` carries `payment_id`, `method` (`cash`, `elsewhere` or `card`), `amount`, for cash `tendered`
-  (at least the amount), and `note` and `by`. A bad one is refused as `invalid_payment` with its
-  problems. The first `pay` with a given id wins, so a retry cannot pay twice.
+  (at least the amount), and `note` and `by`; `check` for one of the checks a table is split into
+  (`split.md`). A bad one is refused as `invalid_payment` with its problems. The first `pay` with a given id
+  wins, so a retry cannot pay twice.
 - `set_field` moves `stage`: `new`, `ready`, `picked_up`.
 - The check carries `payments`, `paid` and `due`.
 - A future order's tickets are not made until its time (`printing.md`, "Orders sent ahead"). Until then

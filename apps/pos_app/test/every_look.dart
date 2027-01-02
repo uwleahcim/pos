@@ -92,6 +92,7 @@ import 'print_log_test.dart' as prints show evening;
 import 'printer_tickets_test.dart' as tickets show restaurant;
 import 'reservations_test.dart' as book show five, week;
 import 'restaurant_details_test.dart' as details show sky;
+import 'round_again_test.dart' as rounds show barMenus, dish, table12;
 import 'runs_test.dart' as runs show evening, monday;
 import 'sales_report_test.dart' as sales show theWeek, today, week;
 import 'shift_notes_test.dart' as notes show entry, fiveEntries, note;
@@ -608,6 +609,54 @@ void cooking(Hub hub) {
     ];
 }
 
+/// A table of six on its second round: names, choices and notes as long as they come, a beer that is sold out, and
+/// egg rolls that wait in the drinks' course and would go along.
+void drinking(Hub hub) {
+  const umbrellas = ['Extra spicy rim', 'Half the sugar', 'In the glass with the dragon on it'];
+  Map<String, dynamic> priced(String id, String en, String zh, String total, {int qty = 1, List<String>? mods}) => {
+    'line_id': id,
+    'item': id,
+    'name': en,
+    'names': {'en': en, 'zh': zh},
+    'qty': qty,
+    'seat': 1,
+    'total': total,
+    'discount': '0.00',
+    'modifiers': mods ?? <String>[],
+    'tax_class': 'prepared_food',
+  };
+  Map<String, dynamic> long(int ago, {String note = ''}) =>
+      rounds.dish('ZOMBIE', longDish, zh: longDishZh, ago: ago, qty: 12, seat: 1, course: 'drinks', note: note);
+  hub
+    ..menu = {
+      'menus': [
+        ...longMenu()['menus'] as List,
+        (rounds.barMenus(out: {'TSING'})['menus'] as List).last,
+      ],
+    }
+    ..orders.add(
+      rounds.table12([
+        long(62),
+        rounds.dish('TSING', 'Tsingtao', ago: 62, seat: 2, course: 'drinks'),
+        long(25, note: 'light ice, no umbrella, and the cherry on the side'),
+        rounds.dish('TSING', 'Tsingtao', ago: 25, seat: 2, course: 'drinks'),
+        rounds.dish('COKE', 'Coke', ago: 25, seat: 6, course: 'drinks'),
+        rounds.dish('EGGROLL', 'Egg Roll', qty: 24, course: 'drinks'),
+      ]),
+    )
+    ..check = {
+      ...longCheck(),
+      'lines': [
+        priced('L1', longDish, longDishZh, '144.00', qty: 12),
+        priced('L2', 'Tsingtao', '青岛啤酒', '6.50'),
+        priced('L3', longDish, longDishZh, '144.00', qty: 12, mods: umbrellas),
+        priced('L4', 'Tsingtao', '青岛啤酒', '6.50'),
+        priced('L5', 'Coke', '可乐', '3.50'),
+        priced('L6', 'Egg Roll', '蛋卷', '84.00', qty: 24),
+      ],
+    };
+}
+
 Widget theOrders(Terminal t) => OrdersScreen(
   api: t.api,
   outbox: t.outbox,
@@ -822,6 +871,17 @@ final scenes = <Scene>[
   Scene('a check whose guests nobody counted', theCheck, fill: _tappedOpen, service: true, then: checkTab),
   Scene('a check read in Chinese', theCheck, fill: evening, service: true, chinese: true, then: checkTab),
   Scene('the menu read in Chinese', theCheck, fill: evening, service: true, chinese: true),
+  Scene(
+    'the same round of drinks again',
+    theCheck,
+    fill: drinking,
+    service: true,
+    shows: 'Tap again for one more.',
+    then: (tester) async {
+      await tapFirst(tester, find.byTooltip('Fire'));
+      await tapFirst(tester, find.byKey(const ValueKey('round-again')));
+    },
+  ),
   Scene(
     'pay',
     (t) => opensBox((_) => const PayDialog(due: longTotal, channel: 'counter')),

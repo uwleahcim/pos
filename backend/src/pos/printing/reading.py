@@ -5,9 +5,9 @@ printer, no queue and no log of prints: every function here takes an order as it
 and stands, and says something a paper needs.
 
 - **What the kitchen has to hear of** between two readings of an order: the dishes sent and the dishes
-  taken off (`kitchen_changes`), food on its way whose table changed or whose tab sat down
-  (`table_changes`, `tab_changes`), and bags that changed for dishes already on paper (`bags_said`,
-  `bags_moved`, `bag_changes`).
+  taken off (`kitchen_changes`), which of the sent ones are a change to a dish it has (`changes_of`), food on
+  its way whose table changed or whose tab sat down (`table_changes`, `tab_changes`), and bags that changed
+  for dishes already on paper (`bags_said`, `bags_moved`, `bag_changes`).
 - **When** an order sent ahead of its time prints (`starts_ms`, `lead_delay`), and whether a batch was
   taken while the hub could not be reached (`taken_offline`).
 - **The words a ticket carries besides its dishes**: what is paid and what is still to collect
@@ -24,7 +24,7 @@ of 2026-12-08, "Files that do several jobs"). The stations' screens are made fro
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -35,7 +35,8 @@ from ..menu.kitchen_names import ALONE, CHINESE, ENGLISH, ENGLISH_FIRST
 from ..orders.bags import bag_names, bag_number, in_bags
 from ..orders.coursed import is_coursed
 from ..orders.seated import says_seat
-from ..sync.oplog import Line, Op, OrderState, in_words, is_delivery, table_in_words, whole_number
+from ..orders.voids import counts_as_sent
+from ..sync.oplog import KITCHEN_FIELDS, Line, Op, OrderState, in_words, is_delivery, table_in_words, whole_number
 from .ticket import Money, Ticket, TicketLine, Words, kind_in_words
 
 LATE_AFTER_MS = 10 * 60 * 1000
@@ -65,6 +66,35 @@ def kitchen_changes(before: OrderState | None, after: OrderState) -> tuple[list[
         elif not line.active and was is not None and was.active and was.fired_at is not None and not line.moved:
             voided.append(line)
     return sent, voided
+
+
+def changes_of(state: OrderState, lines: Iterable[Line], *, had_ms: int = 0) -> frozenset[str]:
+    """Which of these dishes are a change to one the kitchen has, by line id: what a ticket marks `CHG` and a
+    kitchen screen CHANGED. A dish is one when it went in the place of a dish that had gone (a change takes the
+    old dish off and puts the new one in its place, `pos.orders.voids.counts_as_sent`), and when its quantity
+    or its note was changed after it went.
+
+    A dish that only came late is none: the next round of a tab, one more of a dish on the table, an entree
+    rung in after the entrees went. The cook has never had it, and it stands on a ticket of its own; a word
+    that says "changed" would send them looking for what it was before. That it came late is said on the check
+    (`Line.modified_after_fire`), to whoever stands at the table.
+
+    `had_ms` is since when the kitchen has them, where that is later than they were sent: an order sent ahead
+    of its time. It had nothing of the order until then, so only what changed since is a change to it. (Paper
+    takes the mark off the dishes of such an order itself, as it prints them.)"""
+    out = set()
+    for line in lines:
+        went = line.fired_at
+        if went is None or not line.modified_after_fire:
+            continue
+        said = [line.stamps.get(name, went) for name in KITCHEN_FIELDS - {"course"}]
+        if had_ms > went.wall_ms:
+            changed = any(stamp.wall_ms >= had_ms for stamp in said)
+        else:
+            changed = any(stamp > went for stamp in said) or counts_as_sent(state, replace(line, fired_at=None))
+        if changed:
+            out.add(line.line_id)
+    return frozenset(out)
 
 
 MOVED_SLIP_MS = 45 * 60 * 1000
@@ -321,7 +351,7 @@ def ticket_for(
     seats = says_seat(state.fields)
     lines = [
         *ticket_lines(voided or [], routes, void=True, allergies=by_seat, seats=seats),
-        *ticket_lines(sent, routes, void=False, allergies=by_seat, seats=seats),
+        *ticket_lines(sent, routes, void=False, allergies=by_seat, seats=seats, changed=changes_of(state, sent)),
     ]
     if not lines and kind != "bag":
         return None
@@ -439,10 +469,11 @@ def ticket_lines(
     void: bool,
     allergies: Mapping[int, str] | None = None,
     seats: bool = True,
+    changed: Collection[str] = (),
 ) -> list[TicketLine]:
     """`allergies` is what was told for each seat, in words: it prints under that seat's dishes. `seats` off
     (a bar tab, `says_seat`), no line says the seat its dish carries; an allergy told for it stands all the
-    same."""
+    same. `changed` is the dishes that are a change to one the kitchen has (`changes_of`), which say so."""
     out = []
     for line in lines:
         kitchen = (line.priced or {}).get("kitchen")
@@ -480,7 +511,7 @@ def ticket_lines(
                     note=" · ".join(str(n) for n in (k.get("note"), line.note) if n),
                     seat=line.seat if seats else None,
                     void=void,
-                    changed=not void and line.modified_after_fire,
+                    changed=not void and line.line_id in changed,
                     header=k.get("header") or None,
                     allergy=(allergies or {}).get(line.seat, "") if line.seat else "",
                     stations=tuple(cooked),

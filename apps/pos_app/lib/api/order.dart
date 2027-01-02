@@ -463,6 +463,7 @@ class Payment {
     this.tendered,
     this.note = '',
     this.by = '',
+    this.check,
     this.pending = false,
   });
 
@@ -473,6 +474,7 @@ class Payment {
     tendered: json['tendered']?.toString(),
     note: json['note'] as String? ?? '',
     by: json['by'] as String? ?? '',
+    check: json['check'] is int ? json['check'] as int : null,
   );
 
   final String paymentId;
@@ -481,6 +483,9 @@ class Payment {
   final String? tendered;
   final String note;
   final String by;
+
+  /// The one of a split table's checks it was for (docs/split.md, "Paying"); null where it was the table's.
+  final int? check;
   final bool pending;
 }
 
@@ -490,11 +495,18 @@ class AppendResult {
     this.refused = const {},
     this.elsewhere = const {},
     this.reopened = const {},
+    this.staysClosed = const {},
   });
 
   /// What the hub answers to a batch of operations (`POST /orders/{id}/ops`).
   factory AppendResult.fromJson(Map<String, dynamic> json) {
     final refused = [for (final r in json['refused'] as List? ?? const []) r as Map<String, dynamic>];
+    Map<String, String> wordsOf(Object? checks) => {
+      if (checks case final List<Object?> checks)
+        for (final check in checks)
+          if (check case {'order_id': final String id, 'message': final String words} when words.trim().isNotEmpty)
+            id: words.trim(),
+    };
     return AppendResult(
       accepted: List<String>.from(json['accepted'] as List),
       refused: {
@@ -508,12 +520,8 @@ class AppendResult {
           if (r['error'] == Refusal.tableTaken)
             if (r['order_id'] case final String theirs when theirs.isNotEmpty) r['op_id'] as String: theirs,
       },
-      reopened: {
-        if (json['reopened'] case final List<Object?> checks)
-          for (final check in checks)
-            if (check case {'order_id': final String id, 'message': final String words} when words.trim().isNotEmpty)
-              id: words.trim(),
-      },
+      reopened: wordsOf(json['reopened']),
+      staysClosed: wordsOf(json['stays_closed']),
     );
   }
 
@@ -528,4 +536,8 @@ class AppendResult {
   /// The checks that were closed when these operations reached the hub, and that it opened again for what
   /// they put on them, each with the hub's words for it (docs/voids.md, "A closed check that takes a dish").
   final Map<String, String> reopened; // order id -> what it says
+
+  /// The checks that were closed on an earlier day and stay closed, with what these operations put on them:
+  /// the hub's words for each, in the same place.
+  final Map<String, String> staysClosed; // order id -> what it says
 }

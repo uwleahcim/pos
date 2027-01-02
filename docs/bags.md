@@ -74,6 +74,8 @@ own.
   check by itself.
 - A check somebody makes by hand beside the bags' (**New check** on the Split screen) is a number like any
   other: "Check 3".
+- **Pay** asks which bag pays and takes the money for that one; the Split screen has a Pay beside each
+  (`split.md`, "Paying"). The order closes as it is handed over, as before.
 - Each bag's own ticket then says what its own check owes (see "On paper").
 - **One check** on the Split screen puts everything back together. The bags stay as they are.
 

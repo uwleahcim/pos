@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -373,6 +374,33 @@ def test_the_days_checks_settle_paid_owed_and_over():
     assert money(h.report()["sales"]["total"]) == (
         money(cash["paid_this_day"]) + money(cash["paid_other_days"]) + money(cash["due"]) - money(cash["over"])
     )
+
+
+def on_paper(h: Hub) -> dict[str, str]:
+    """The day as it prints: the words of each line, with the figure at its end."""
+    job = h.c.post("/reports/day/print", json={}, headers=h.manager()).json()["job_id"]
+    lines = [re.split(r"\s{2,}", line.strip(), maxsplit=1) for line in decode(h.printing.store.get(job).data).text]
+    return {line[0]: line[1] if len(line) > 1 else "" for line in lines}
+
+
+def test_a_check_paid_over_is_named_with_how_much():
+    """Until 2026-12-28 the day said "Paid over 13.33" and not on which check: somebody had the money of two
+    guests to give back and nothing to find them by."""
+    h = evening()
+    o3, o4 = (money(h.check(o)["total"]) for o in ("o3", "o4"))
+    assert h.report()["paid_over"] == []
+    assert not [words for words in on_paper(h) if "paid over" in words]
+    h.pay("o4", at(21, 4), str(o4 + money("3.33")), "elsewhere")  # the older of the two, and closed
+    h.pay("o3", at(21, 5), str(o3 + 10), "cash")
+    report = h.report()
+    assert [(row["order_id"], row["table"], row["status"], row["due"], row["over"]) for row in report["paid_over"]] == [
+        ("o4", "7", "closed", "0.00", "3.33"),
+        ("o3", "5", "open", "0.00", "10.00"),
+    ]
+    assert report["money"]["over"] == "13.33"
+    assert [row["order_id"] for row in report["open"]] == ["o3"]  # it is still a check nobody closed
+    assert report["unpaid"] == []
+    assert on_paper(h)["2 checks paid over"] == "13.33"
 
 
 def test_what_came_off_and_what_is_still_open():

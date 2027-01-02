@@ -6,6 +6,10 @@ stop each other: a floor map is as old as its last reading, and on a link that l
 that another screen opened a few seconds ago. A tap there made a second check at the table, and nobody had
 asked for one.
 
+The same goes for a party seated off the waitlist or out of the reservation book at a table the map showed
+free (since the shift test of 2026-12-25, in which two hosts seated two parties at one table at once): their
+check says `free` too, and the screen then asks whether the party joins that table.
+
 A table may well have two checks: "New check at this table", a party seated beside another, a table moved
 onto a seated one. So a `create` alone says nothing of what was meant, and the screen says it: the check it
 opens by a tap on a table its map showed free carries `free: true`. That is the screen's word and not the

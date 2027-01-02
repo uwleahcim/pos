@@ -240,37 +240,46 @@ def _s(amount: Decimal) -> str:
 
 
 def _paid(state: OrderState, numbers: Sequence[int], totals: Sequence[Decimal]) -> list[dict[str, Any]]:
-    """What was paid on each check and what it still owes. A payment that names a check is that check's. One
-    that names none (or a check no longer there) was for the table: it goes to the checks in order, each
-    up to what it still owes, and whatever is over stays with the first."""
+    """What was paid on each check and what it still owes. A payment that names a check is that check's, up to
+    what the check comes to. What is over there (a dish it paid for went to another check), and a payment that
+    names none, or a check no longer there, was for the table: it goes to the checks in order, each up to what
+    it still owes. So what the checks owe adds up to what the table owes. More than the whole table comes to
+    stays with the check it was paid on, or with the first."""
     at = {n: i for i, n in enumerate(numbers)}
-    paid = [ZERO] * len(numbers)
-    rows: list[list[dict[str, Any]]] = [[] for _ in numbers]
+    owed = list(totals)
     payments = sorted(state.payments.items(), key=lambda kv: kv[1].stamp or "")
-    for pid, p in payments:
-        if p.check in at:
-            paid[at[p.check]] += Decimal(p.amount or "0")
-            rows[at[p.check]].append({"payment_id": pid, **p.as_json()})
-    for pid, p in payments:
-        if p.check in at:
-            continue
-        left = Decimal(p.amount or "0")
-        poured = [ZERO] * len(numbers)
-        for i, owed in enumerate(totals):
-            take = min(left, max(owed - paid[i], ZERO))
-            poured[i] += take
-            left -= take
-        poured[0] += left
-        for i, amount in enumerate(poured):
-            if amount > ZERO:
-                paid[i] += amount
-                whole = amount == Decimal(p.amount or "0")
-                row = {"payment_id": pid, **p.as_json(), "amount": _s(amount)}
-                rows[i].append(row if whole else {**row, "tendered": None})
-    return [
-        {"payments": rows[i], "paid": _s(paid[i]), "due": _s(max(totals[i] - paid[i], ZERO))}
-        for i in range(len(numbers))
-    ]
+    shares = {pid: [ZERO] * len(numbers) for pid, _ in payments}  # what of each payment counts on each check
+
+    def put(pid: str, i: int, amount: Decimal) -> Decimal:
+        """As much of `amount` as check `i` still owes goes there; what is left over comes back."""
+        take = min(amount, owed[i])
+        shares[pid][i] += take
+        owed[i] -= take
+        return amount - take
+
+    left = {pid: Decimal(p.amount or "0") for pid, p in payments}
+    named = {pid: at[p.check] for pid, p in payments if p.check is not None and p.check in at}
+    for pid, i in named.items():  # each check's own money first
+        left[pid] = put(pid, i, left[pid])
+    for pid, _ in payments:
+        for i in range(len(numbers)):
+            left[pid] = put(pid, i, left[pid])
+        shares[pid][named.get(pid, 0)] += left[pid]
+
+    out = []
+    for i in range(len(numbers)):
+        rows = []
+        for pid, p in payments:
+            amount = shares[pid][i]
+            if amount <= ZERO:
+                continue
+            row = {"payment_id": pid, **p.as_json()}
+            # a part of a payment says nothing of what was handed over: that was said of the whole
+            whole = amount == Decimal(p.amount or "0")
+            rows.append(row if whole else {**row, "amount": _s(amount), "tendered": None})
+        paid = sum((shares[pid][i] for pid, _ in payments), ZERO)
+        out.append({"payments": rows, "paid": _s(paid), "due": _s(max(totals[i] - paid, ZERO))})
+    return out
 
 
 __all__ = ["ONE", "Split", "parts", "placed", "prorate", "split_checks", "split_of"]

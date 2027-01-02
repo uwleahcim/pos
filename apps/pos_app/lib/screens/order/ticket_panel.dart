@@ -420,14 +420,16 @@ class _TicketPanelState extends State<_TicketPanel> {
               ),
         paid: [
           for (final p in order.payments)
-            _TotalRow(_paymentLabel(p), '−${p.amount}', key: ValueKey('paid-${p.paymentId}')),
+            _TotalRow(_paymentLabel(p, order), '−${p.amount}', key: ValueKey('paid-${p.paymentId}')),
         ],
         due: check == null || !owed
             ? null
+            // (money to give back is said where the money to take is)
             : _TotalRow(
-                'Due',
-                check.due,
+                check.over == null ? 'Due' : 'Paid over',
+                check.over ?? check.due,
                 strong: true,
+                warn: check.over != null,
                 key: const ValueKey('due'),
                 action: widget.onPay == null ? null : _PayButton(onTap: widget.onPay!),
               ),

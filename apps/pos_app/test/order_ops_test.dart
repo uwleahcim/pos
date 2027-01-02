@@ -173,6 +173,7 @@ void main() {
           byId: 's1',
           note: 'no ice',
           wentWith: 'DUMPLINGS',
+          checks: [1, 2],
         ),
         'add_line',
         {
@@ -187,6 +188,7 @@ void main() {
           'note': 'no ice',
           'request': request,
           'went_with': 'DUMPLINGS',
+          'checks': [1, 2],
         },
       );
     });

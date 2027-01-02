@@ -39,6 +39,9 @@ class SplitView {
 ///
 /// A to-go order has no seats; one whose dishes were rung into bags (docs/bags.md) has **By bag** in By
 /// seat's place: a check for each bag, for the customer who wants each bag paid apart.
+///
+/// Each check that owes something has a **Pay** beside its total ([onPay]): the money for that one alone. Once
+/// the last of a table's checks is paid the table is closed, and so is this screen.
 class SplitScreen extends StatefulWidget {
   const SplitScreen({
     super.key,
@@ -46,6 +49,7 @@ class SplitScreen extends StatefulWidget {
     required this.read,
     required this.onOps,
     required this.onBill,
+    this.onPay,
     this.bySeat = true,
   });
 
@@ -62,6 +66,9 @@ class SplitScreen extends StatefulWidget {
   /// Prints the bill of one check (by number), or of every check of the table (null).
   final Future<void> Function(int? check) onBill;
 
+  /// Takes the money for one of the checks, by number. Null where none is taken here.
+  final Future<void> Function(int check)? onPay;
+
   @override
   State<SplitScreen> createState() => _SplitScreenState();
 }
@@ -72,6 +79,12 @@ class _SplitScreenState extends State<SplitScreen> {
   Future<void> _send(List<SplitOp> ops) async {
     setState(_picked.clear);
     if (ops.isNotEmpty) await widget.onOps(ops);
+  }
+
+  /// The money for check [number]. The last one closed the table: there is nothing more to split.
+  Future<void> _pay(int number) async {
+    await widget.onPay!(number);
+    if (mounted && !(widget.read()?.order.isOpen ?? true)) Navigator.of(context).pop();
   }
 
   List<Line> _inHand(Order order) => [
@@ -92,7 +105,7 @@ class _SplitScreenState extends State<SplitScreen> {
         numbers: numbers,
         selected: now.length > 1 ? now : numbers,
         // the checks there are by what the screen calls them (a bag's check by its bag); a new one by number
-        called: {for (final number in numbers) number: _called(order, number)},
+        called: {for (final number in numbers) number: partName(order, number)},
       ),
     );
     if (between == null || !mounted) return;
@@ -191,8 +204,9 @@ class _SplitScreenState extends State<SplitScreen> {
                 child: mode.isEven
                     ? _EvenParts(
                         ways: mode.ways,
-                        check: view.sums,
+                        parts: partsNow(view.sums, order),
                         onWays: open ? (ways) => _send(evenOps(order, ways)) : null,
+                        onPay: open && widget.onPay != null ? _pay : null,
                         onBill: view.billing ? null : widget.onBill,
                       )
                     : _checks(context, view, placed, numbers, seated),
@@ -204,15 +218,6 @@ class _SplitScreenState extends State<SplitScreen> {
       },
     );
   }
-
-  /// What check [number] is called. A to-go order paid a check a bag (docs/bags.md: a dish's seat is its bag
-  /// there, so the split by seat gives each bag its check) calls a check by its bag, with what the bag is
-  /// called: "Bag 2 · Office". Any other check is its number, and so is one made by hand beside the bags'.
-  String _called(Order order, int number) =>
-      _byBag(order) && number <= bagsOn(order) ? bagLabel(number, bagNamesOf(order.fields)) : 'Check $number';
-
-  /// Whether the order is paid a check a bag: a to-go order in bags, split the way By bag splits it.
-  bool _byBag(Order order) => takesBags(order) && splitOf(order).by == 'seat' && placedOn(order).isSplit;
 
   /// How many parts an even split starts with: the party, or two.
   int _guests(Order order) {
@@ -275,15 +280,15 @@ class _SplitScreenState extends State<SplitScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final order = view.order;
-    final check = view.check;
     final split = placed.isSplit;
     final lines = [
       for (final line in order.activeLines)
         if (!split || (placed.on[line.lineId] ?? const []).contains(number)) line,
     ];
-    final total = split ? _reckoned(check, placed, number, lines) : view.sums?.total;
-    final part = split ? check?.part(number) : null;
-    final owes = total != null && part != null && cents(part.paid) > 0 ? part.due : null;
+    final now = split ? partsNow(view.sums, order).where((part) => part.number == number).firstOrNull : null;
+    final total = split ? now?.total ?? reckoned(view.sums, placed, number)?.total : view.sums?.total;
+    final pays = split && order.isOpen && widget.onPay != null;
+    final owes = now != null && cents(now.paid) > 0 ? now.due : null;
     return Material(
       key: ValueKey('split-check:$number'),
       color: PosColors.of(context).checkPaper,
@@ -296,18 +301,17 @@ class _SplitScreenState extends State<SplitScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    split ? _called(order, number) : 'One check',
-                    key: ValueKey('split-name:$number'),
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ),
+            padding: EdgeInsets.fromLTRB(14, 6, split ? 4 : 14, 6),
+            child: _Sides(
+              left: Text(
+                split ? partName(order, number) : 'One check',
+                key: ValueKey('split-name:$number'),
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              right: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       total == null ? '…' : dollars(total),
@@ -317,22 +321,24 @@ class _SplitScreenState extends State<SplitScreen> {
                         fontFeatures: PosTheme.tabular,
                       ),
                     ),
-                    if (owes != null)
-                      Text(
-                        cents(owes) > 0 ? 'due $owes' : 'paid',
-                        style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
+                    // (one that is paid says so on its button, where it has one)
+                    if (owes != null && (cents(owes) > 0 || !pays))
+                      Text(cents(owes) > 0 ? 'due ${grouped(owes)}' : 'paid', style: _dueStyle(theme)),
                   ],
                 ),
                 if (split)
-                  IconButton(
-                    key: ValueKey('split-bill:$number'),
-                    tooltip: _byBag(order) ? 'Print the bill of bag $number' : 'Print the bill of check $number',
-                    icon: const Icon(Icons.receipt_long_outlined),
-                    onPressed: view.billing ? null : () => widget.onBill(number),
-                  )
-                else
-                  const SizedBox(width: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (pays) _PayOne(number: number, part: now, onPay: _pay),
+                      IconButton(
+                        key: ValueKey('split-bill:$number'),
+                        tooltip: paidByBag(order) ? 'Print the bill of bag $number' : 'Print the bill of check $number',
+                        icon: const Icon(Icons.receipt_long_outlined),
+                        onPressed: view.billing ? null : () => widget.onBill(number),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -342,17 +348,6 @@ class _SplitScreenState extends State<SplitScreen> {
         ],
       ),
     );
-  }
-
-  /// What the hub says check [number] comes to, once it has reckoned the same dishes on it as this screen
-  /// shows; null until then.
-  String? _reckoned(Check? check, Placed placed, int number, List<Line> lines) {
-    final part = check?.part(number);
-    if (check == null || part == null || check.estimated) return null;
-    final mine = {for (final line in lines) line.lineId: placed.on[line.lineId]!.where((n) => n != number).join(',')};
-    final hubs = {for (final line in part.lines) line.lineId: line.shared.join(',')};
-    if (mine.length != hubs.length || mine.entries.any((e) => hubs[e.key] != e.value)) return null;
-    return part.total;
   }
 
   /// A dish on a check: a tap picks it up or puts it back. Its amount is this check's part of it.
@@ -366,7 +361,7 @@ class _SplitScreenState extends State<SplitScreen> {
         if (n != number) n,
     ];
     final picked = _picked.contains(line.lineId);
-    final byBag = _byBag(view.order); // each check is a bag's, and says so over its dishes
+    final byBag = paidByBag(view.order); // each check is a bag's, and says so over its dishes
     final words = [
       if (line.seat != null && !byBag && (view.order.isTakeout || view.order.hasSeats))
         view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
@@ -430,28 +425,25 @@ class _SplitScreenState extends State<SplitScreen> {
     final placed = placedOn(order);
     final Widget child;
     if (inHand.isEmpty || splitOf(order).isEven) {
-      child = SizedBox(
-        width: double.infinity,
-        // side by side, or on a small phone with large type the button under the total
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
+      child = _Sides(
+        left: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            Text(
+              // (a to-go order has no table, and neither has a bar tab)
+              '${order.isTakeout
+                  ? 'The order'
+                  : order.isTab
+                  ? 'The tab'
+                  : 'The table'}${count > 1 ? ', on $count checks' : ''}',
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            // what is left of it stands beside it once some of it is paid: the foot keeps its height
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  // (a to-go order has no table, and neither has a bar tab)
-                  '${order.isTakeout
-                      ? 'The order'
-                      : order.isTab
-                      ? 'The tab'
-                      : 'The table'}${count > 1 ? ', on $count checks' : ''}',
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
                 Text(
                   sums == null ? '…' : dollars(sums.total),
                   key: const ValueKey('split-table-total'),
@@ -460,16 +452,20 @@ class _SplitScreenState extends State<SplitScreen> {
                     fontFeatures: PosTheme.tabular,
                   ),
                 ),
+                if (sums != null && cents(sums.paid) > 0)
+                  Text(cents(sums.due) > 0 ? 'due ${grouped(sums.due)}' : 'paid', style: _dueStyle(theme)),
               ],
-            ),
-            FilledButton.icon(
-              key: const ValueKey('split-bill-all'),
-              onPressed: view.billing || order.activeLines.isEmpty ? null : () => widget.onBill(null),
-              icon: const Icon(Icons.receipt_long_outlined),
-              label: Text(count > 1 ? 'Print $count bills' : 'Print the bill'),
             ),
           ],
         ),
+        right: [
+          FilledButton.icon(
+            key: const ValueKey('split-bill-all'),
+            onPressed: view.billing || order.activeLines.isEmpty ? null : () => widget.onBill(null),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: Text(count > 1 ? 'Print $count bills' : 'Print the bill'),
+          ),
+        ],
       );
     } else {
       final style = OutlinedButton.styleFrom(
@@ -505,7 +501,7 @@ class _SplitScreenState extends State<SplitScreen> {
                   key: ValueKey('split-to:$number'),
                   style: style,
                   onPressed: () => _send(putOps(order, inHand, [number])),
-                  child: Text(_called(order, number)),
+                  child: Text(partName(order, number)),
                 ),
               FilledButton.tonalIcon(
                 key: const ValueKey('split-to:new'),
@@ -540,6 +536,10 @@ class _SplitScreenState extends State<SplitScreen> {
     );
   }
 }
+
+/// The small words under or beside a total: what is still due of it, or that it is paid.
+TextStyle? _dueStyle(ThemeData theme) =>
+    theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, fontFeatures: PosTheme.tabular);
 
 /// One of the ways a table pays, as a button at the top: filled while it is the way in force.
 class _Way extends StatelessWidget {
@@ -580,27 +580,96 @@ class _Way extends StatelessWidget {
   }
 }
 
-/// An even split: how many ways (− and +), and what each part comes to with a button for its bill.
+/// What a check is called at the [left], what it comes to and its buttons at the [right]. In letters too large
+/// for one row the right takes the row under the left, and what does not fit beside it there the next.
+class _Sides extends StatelessWidget {
+  const _Sides({required this.left, required this.right});
+
+  final Widget left;
+  final List<Widget> right;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final right = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      children: this.right,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth / scale < 230
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [left, right])
+          : Row(
+              children: [
+                Expanded(child: left),
+                right,
+              ],
+            ),
+    );
+  }
+}
+
+/// Pay beside what one of the checks comes to; "Paid", with nothing to tap, once it owes nothing. It waits
+/// while the hub reckons the check ([part] is null), and it keeps its room whatever it says.
+class _PayOne extends StatelessWidget {
+  const _PayOne({required this.number, required this.part, required this.onPay});
+
+  final int number;
+  final CheckPart? part;
+  final Future<void> Function(int check) onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final owes = part != null && cents(part!.due) > 0;
+    final paid = part != null && !owes && cents(part!.paid) > 0;
+    return FilledButton.tonal(
+      key: ValueKey('split-pay:$number'),
+      onPressed: owes ? () => onPay(number) : null,
+      style: FilledButton.styleFrom(
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(0, 38),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          for (final (word, said) in [('Pay', !paid), ('Paid', paid)])
+            Visibility(
+              visible: said,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: Text(word),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An even split: how many ways (− and +), and what each part comes to with a button for its bill, and for its
+/// money.
 class _EvenParts extends StatelessWidget {
-  const _EvenParts({required this.ways, required this.check, required this.onWays, required this.onBill});
+  const _EvenParts({
+    required this.ways,
+    required this.parts,
+    required this.onWays,
+    required this.onPay,
+    required this.onBill,
+  });
 
   final int ways;
-  final Check? check;
+  final List<CheckPart> parts; // none until the check was read
   final ValueChanged<int>? onWays;
+  final Future<void> Function(int check)? onPay;
   final Future<void> Function(int? check)? onBill;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final check = this.check;
-    // the hub's parts once it has cut this total this many ways; until then the same sum done here
-    final hubs = check != null && !check.estimated && check.split.isEven && check.parts.length == ways;
-    final parts = check == null
-        ? null
-        : hubs
-        ? [for (final part in check.parts) part.total]
-        : [for (final part in equalParts(cents(check.total), ways)) money(part)];
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       child: Center(
@@ -654,21 +723,28 @@ class _EvenParts extends StatelessWidget {
                       Padding(
                         key: ValueKey('even-part:$n'),
                         padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
-                        child: Row(
-                          children: [
-                            Expanded(child: Text('Part $n of $ways', style: theme.textTheme.bodyMedium)),
+                        child: _Sides(
+                          left: Text('Part $n of $ways', style: theme.textTheme.bodyMedium),
+                          right: [
                             Text(
-                              parts == null ? '…' : dollars(parts[n - 1]),
+                              parts.isEmpty ? '…' : dollars(parts[n - 1].total),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 fontFeatures: PosTheme.tabular,
                               ),
                             ),
-                            IconButton(
-                              key: ValueKey('split-bill:$n'),
-                              tooltip: 'Print the bill of part $n',
-                              icon: const Icon(Icons.receipt_long_outlined),
-                              onPressed: onBill == null ? null : () => onBill!(n),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (onPay case final onPay?)
+                                  _PayOne(number: n, part: parts.isEmpty ? null : parts[n - 1], onPay: onPay),
+                                IconButton(
+                                  key: ValueKey('split-bill:$n'),
+                                  tooltip: 'Print the bill of part $n',
+                                  icon: const Icon(Icons.receipt_long_outlined),
+                                  onPressed: onBill == null ? null : () => onBill!(n),
+                                ),
+                              ],
                             ),
                           ],
                         ),

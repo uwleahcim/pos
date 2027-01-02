@@ -255,7 +255,7 @@ void main() {
       await settle(tester);
       expect(find.text('Seat Garcia at A8'), findsNothing);
       final (orderId, data) = sentOne(t.hub, 'create');
-      expect(data, {'table': 'A8', 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
+      expect(data, {'table': 'A8', 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1', 'free': true});
       expect(t.hub.waitPosts.single.$2, {'staff_id': 's1', 'table': 'A8', 'order_id': orderId});
       expect(find.byType(OrderScreen), findsOneWidget);
       expect(saysHowMany, findsNothing);

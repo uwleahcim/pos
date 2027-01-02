@@ -162,11 +162,15 @@ def day_paper(
     blocks.append(Block("ALSO", tuple(rows)))
 
     rows = []
-    for name, one in (("open", "check still open"), ("unpaid", "closed check not paid in full")):
+    for name, one, figure in (
+        ("open", "check still open", "due"),
+        ("unpaid", "closed check not paid in full", "due"),
+        ("paid_over", "check paid over", "over"),
+    ):
         listed = report[name]
         if listed:
-            owed = sum((read(r["due"]) for r in listed), ZERO)
-            rows += [(_many(len(listed), one, one.replace("check", "checks", 1)), _amount(owed))]
+            amount = sum((read(r[figure]) for r in listed), ZERO)
+            rows += [(_many(len(listed), one, one.replace("check", "checks", 1)), _amount(amount))]
     if report["earlier"]:
         owed = sum((read(r["due"]) for r in report["earlier"]), ZERO)
         rows += [(_many(len(report["earlier"]), "open check", "open checks") + " from earlier days", _amount(owed))]

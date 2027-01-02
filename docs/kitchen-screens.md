@@ -58,7 +58,9 @@ Each ticket has:
   Pu Pu Platter". The choices a station does not read (`station-choices.md`) are left off, as on its paper.
 - **VOID**, white on black as on paper, on a dish voided after it was sent, with its name struck out.
 - **CHANGED** on a dish changed after it was sent. A dish that goes to another seat is not changed: its
-  ticket just says the new seat (`moves.md`, "Moving dishes to another seat").
+  ticket just says the new seat (`moves.md`, "Moving dishes to another seat"). Neither is one that only came
+  late, like the next round of a tab: it is new to the cook (`printing.md`, "A change, and a dish that only
+  came late").
 
 ## Marking what is made
 
@@ -195,7 +197,7 @@ A screen follows the paper, rule for rule:
 | A dish rung up and not sent | Not on it |
 | A dish sent | On the screen of the station that cooks it |
 | A to-go order | Its dishes at the stations that cook them, and **the whole order at the takeout station** |
-| An order sent ahead for a later time | On it when its paper ticket prints, not before |
+| An order sent ahead for a later time | On it when its paper ticket prints, not before, and as it stands then: what was changed or taken off before that is not marked, for the kitchen never had it |
 | A dish sent from a screen that prints no ticket at that station (`ticket-skips.md`) | Not on that station's screen either |
 | A table's check or a bar tab that was closed | Off it: the food was eaten |
 | A to-go order paid and closed | **Still on it**, until it is marked Ready |

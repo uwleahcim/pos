@@ -578,13 +578,15 @@ class Outbox extends ChangeNotifier {
       final (gone, kept) = _keep(refused);
       // A check that was closed, and that the hub opened again for what this call put on it: news, and nothing
       // to keep. It is back on the floor map with what is owed (docs/outbox.md, "A check that opened again").
+      // So is one that was closed on an earlier day, which has it now and stays closed.
       _tell([
-        for (final MapEntry(key: id, value: message) in result.reopened.entries)
-          {
-            'order_id': id,
-            'reopened': {'at_ms': at, 'message': message},
-            'check': _checkOf(id, batch),
-          },
+        for (final (what, checks) in [('reopened', result.reopened), ('stays_closed', result.staysClosed)])
+          for (final MapEntry(key: id, value: message) in checks.entries)
+            {
+              'order_id': id,
+              what: {'at_ms': at, 'message': message},
+              'check': _checkOf(id, batch),
+            },
       ]);
       // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in
       // both, and it is taken as waiting (`restore`).
@@ -758,8 +760,8 @@ class Outbox extends ChangeNotifier {
     if (!_disposed && diskTrouble != trouble) notifyListeners();
   }
 
-  /// What was refused by a rule or set aside in this run, and the checks the hub opened again (`reopened`),
-  /// that no screen has said yet, oldest first. It is said from now on: one line is said of a refusal however
+  /// What was refused by a rule or set aside in this run, and the closed checks something landed on
+  /// ([landedOn]), that no screen has said yet, oldest first. It is said from now on: one line is said of a refusal however
   /// many screens are up, and what was refused with none up that could say it (the PIN pad) waits here for
   /// the next that can.
   List<Map<String, dynamic>> takeNews() {
@@ -964,6 +966,10 @@ class Outbox extends ChangeNotifier {
   /// free: should the hub say the table has a check already, the screen shows that one ([tableHas]), and
   /// nothing is said of a refusal. Said before the check's `create` is queued.
   void willOpen(String orderId) => _opening.add(orderId);
+
+  /// The screen that said so ([willOpen]) no longer waits for the hub's word on [orderId]: a hub that says
+  /// later that the table has a check says it to nobody's face, so it is said like any refusal.
+  void wontOpen(String orderId) => _opening.remove(orderId);
 
   /// The check the hub says is at the table the new check [orderId] was opened for, or null: the hub did
   /// not open [orderId], and whoever tapped the table is shown this one in its place. Null again once

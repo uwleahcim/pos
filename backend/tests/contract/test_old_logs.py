@@ -864,7 +864,8 @@ def test_the_days_report_answers_as_declared_whatever_a_log_holds():
                 pytest.fail(f"{case}, {kind}: {failed!r}")
             said = wrong(DayReport, json.loads(json.dumps({**report, "clock": None})))
             assert not said, f"{case}, {kind}: {said}"
-            lists = (report["open"], report["unpaid"], report["earlier"], report["tax_exempt"]["checks"])
+            of = ("open", "unpaid", "paid_over", "earlier")
+            lists = [*(report[name] for name in of), report["tax_exempt"]["checks"]]
             named += any(row["order_id"] == o for rows in lists for row in rows)
         tried += 1
     assert tried > 4000 and named > 5.5 * tried  # and nearly every one is named on a list, as six of the kinds

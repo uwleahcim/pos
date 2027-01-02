@@ -411,8 +411,20 @@ SHEET = [
     "Paid online",
     "Paid elsewhere",
     "Money taken",
+    "Still owed",
+    "Paid over",
+    "Paid on other days",
+    "Taken for other days",
+    "Taken on voided checks",
 ]
 PAID = {"cash": "Cash", "card": "Card", "online": "Paid online", "elsewhere": "Paid elsewhere"}
+SETTLES = {  # what stands between a day's total and the money taken on it, as the day's report calls each
+    "Still owed": "due",
+    "Paid over": "over",
+    "Paid on other days": "paid_other_days",
+    "Taken for other days": "for_other_days",
+    "Taken on voided checks": "on_voided",
+}
 
 
 def sheet(h: Hub, first: str | None = None, last: str | None = None) -> dict:
@@ -487,6 +499,11 @@ def test_the_sheet_is_a_line_for_each_day_and_a_line_of_totals_every_cell_as_tex
         "Paid online": "0.00",  # the column is there on every sheet, so a month's sheets line up
         "Paid elsewhere": "18.14",
         "Money taken": "51.98",
+        "Still owed": "20.54",  # o3 is still open, and o4 was closed with nothing paid
+        "Paid over": "0.00",
+        "Paid on other days": "0.00",
+        "Taken for other days": "11.96",  # y2's beer of the evening before, and $5 down on tomorrow's platters
+        "Taken on voided checks": "0.00",
     }
     quiet = lines(answer)["2026-11-12"]  # a day nothing was sold on is a line of zeroes, not a gap
     assert set(quiet.values()) == {"2026-11-12", "0", "0.00"}
@@ -520,10 +537,72 @@ def as_the_day_reads(h: Hub, day: str, line: dict[str, str]) -> None:
     taken = {PAID[row["method"]]: row["amount"] for row in report["money"]["taken"]}
     assert {name: line[name] for name in PAID.values()} == {name: taken.get(name, "0.00") for name in PAID.values()}
     assert line["Money taken"] == report["money"]["taken_total"], day
+    assert {name: line[name] for name in SETTLES} == {
+        name: report["money"][figure] for name, figure in SETTLES.items()
+    }, day
     by_menu = {row["name"]: row["amount"] for row in report["menus"]}
     assert {name: line[name] for name in ("Dinner", "Lunch")} == {
         name: by_menu.get(name, "0.00") for name in ("Dinner", "Lunch")
     }, day
+
+
+def ties_out(line: dict[str, str]) -> None:
+    """What a line's checks come to is the money taken for them and what is still owed, by that line alone."""
+    of_its_checks = (
+        money(line["Money taken"]) - money(line["Taken for other days"]) - money(line["Taken on voided checks"])
+    )
+    on_them = of_its_checks + money(line["Paid on other days"]) - money(line["Paid over"])
+    assert money(line["Total"]) == on_them + money(line["Still owed"]), line["Day"]
+
+
+def test_a_line_of_the_sheet_ties_the_total_to_the_money_by_itself():
+    """What a bookkeeper asks of a day whose Total and Money taken differ. Sunday: a check paid in part that
+    night and in full on Monday. Monday: one paid and then a dish taken off it, one paid and voided whole, one
+    closed with nothing paid."""
+    h = Hub(now=at(21, day=15))
+    h.table("s1", at(19, day=15))
+    h.ring("s1", "L1", WINGS, at(19, 1, day=15), qty=2)
+    h.op("s1", "fire", at(19, 2, day=15))
+    h.pay("s1", at(20, day=15), "10.00", "cash")
+    h.now = at(18)
+    h.pay("s1", at(17), h.check("s1")["due"], "card")
+    h.op("s1", "close", at(17, 1))
+    for i, oid in enumerate(("m1", "m2", "m3")):
+        h.table(oid, at(17, 10 + i), table=str(10 + i))
+        h.ring(oid, "L1", WINGS, at(17, 20 + i))
+        h.ring(oid, "L2", BEER, at(17, 20 + i))
+        h.op(oid, "fire", at(17, 30 + i))
+    for oid in ("m1", "m2"):
+        h.pay(oid, at(17, 40), h.check(oid)["total"], "cash")
+    beer = money(h.check("m1")["total"])
+    h.op("m1", "void_line", at(17, 45), line_id="L2", reason="kitchen-error", by="Amy")
+    beer -= money(h.check("m1")["total"])
+    h.op("m2", "void_order", at(17, 46), reason="kitchen-error", by="Amy")
+    h.op("m3", "close", at(17, 47))
+
+    answer = lines(sheet(h, "2026-11-15", "2026-11-16"))
+    sunday, monday = answer["2026-11-15"], answer["2026-11-16"]
+    whole, rest = money(h.check("s1")["total"]), money(h.check("s1")["total"]) - 10
+    assert {name: money(sunday[name]) for name in SETTLES} == {
+        "Still owed": 0,
+        "Paid over": 0,
+        "Paid on other days": rest,
+        "Taken for other days": 0,
+        "Taken on voided checks": 0,
+    }
+    assert (money(sunday["Total"]), money(sunday["Money taken"])) == (whole, 10)
+    three = money(h.check("m3")["total"])  # what each of Monday's came to when it was paid
+    assert {name: money(monday[name]) for name in SETTLES} == {
+        "Still owed": three,
+        "Paid over": beer,
+        "Paid on other days": 0,
+        "Taken for other days": rest,
+        "Taken on voided checks": three,
+    }
+    for day, line in answer.items():
+        ties_out(line)
+        if day != "Total":
+            as_the_day_reads(h, day, line)
 
 
 def test_each_line_of_the_sheet_reads_what_the_days_report_reads_for_that_day():
@@ -563,6 +642,7 @@ def test_the_totals_are_the_lines_added_up_and_read_what_the_sales_read():
         assert money(line["Net sales"]) == money(line["Dishes sold"]) - money(line["Comps and discounts"])
         assert money(line["Total"]) == sum(money(line[c]) for c in ("Net sales", "Charges", "Gratuity", "Sales tax"))
         assert money(line["Money taken"]) == sum(money(line[name]) for name in PAID.values())
+        ties_out(line)
 
 
 def test_what_the_website_took_is_a_row_of_the_sales_and_a_column_of_the_sheet():

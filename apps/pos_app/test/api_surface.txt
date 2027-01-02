@@ -18,9 +18,10 @@ AppendResult: class AppendResult
 AppendResult.accepted: final List<String> accepted
 AppendResult.elsewhere: final Map<String, String> elsewhere
 AppendResult.fromJson: factory AppendResult.fromJson(json)
-AppendResult.new: const AppendResult({required accepted, refused, elsewhere, reopened})
+AppendResult.new: const AppendResult({required accepted, refused, elsewhere, reopened, staysClosed})
 AppendResult.refused: final Map<String, String> refused
 AppendResult.reopened: final Map<String, String> reopened
+AppendResult.staysClosed: final Map<String, String> staysClosed
 Connection: class Connection
 Connection.capturing: final bool capturing
 Connection.cause: final Object? cause
@@ -125,9 +126,10 @@ Order.traded: final List<String> traded
 Payment: class Payment
 Payment.amount: final String amount
 Payment.by: final String by
+Payment.check: final int? check
 Payment.fromJson: factory Payment.fromJson(paymentId, json)
 Payment.method: final String method
-Payment.new: const Payment({required paymentId, required method, required amount, tendered, note, by, pending})
+Payment.new: const Payment({required paymentId, required method, required amount, tendered, note, by, check, pending})
 Payment.note: final String note
 Payment.paymentId: final String paymentId
 Payment.pending: final bool pending

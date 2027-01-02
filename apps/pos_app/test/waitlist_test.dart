@@ -688,7 +688,14 @@ void main() {
       expect(key('seat'), findsNothing);
 
       final (orderId, data) = sentOne(t.hub, 'create');
-      expect(data, {'table': 'A8', 'guests': 4, 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
+      expect(data, {
+        'table': 'A8',
+        'guests': 4,
+        'order_type': 'dine_in',
+        'server': 'Amy',
+        'server_id': 's1',
+        'free': true,
+      });
       expect(t.hub.waitPosts.single.$1, 'POST /waitlist/p2/seat');
       expect(t.hub.waitPosts.single.$2, {'staff_id': 's1', 'table': 'A8', 'order_id': orderId});
       expect(find.byType(OrderScreen), findsOneWidget); // her check is open, to take the order
@@ -720,6 +727,7 @@ void main() {
         'table': 'A8',
         'guests': 3,
         'order_type': 'dine_in',
+        'free': true,
         'server': 'Amy',
         'server_id': 's1',
         ...byHolly,

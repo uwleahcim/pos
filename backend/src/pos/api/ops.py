@@ -6,7 +6,8 @@
   rest of the batch goes through. 413 `too_many` past `pos.api.limits.OPS_MOST` operations, 422 for an
   operation that is not one (`unknown_kind`, `bad_stamp`, `clock_drift`), 409 `newer_op` for one of a shape
   newer than this hub reads (docs/op-versions.md), 503 `read_only` on a standby hub, 503 `not_written`
-  while the log takes no write (docs/hub-reliability.md, "A write that is held up").
+  while the log takes no write (docs/hub-reliability.md, "A write that is held up"). A closed check the
+  batch put something on is named: `reopened`, or `stays_closed` for one of an earlier day (docs/voids.md).
 - `GET /ops?since=&limit=` (manager token): the log operation by operation, for a person looking into a fault.
 
 Before a batch is stored the hub judges it, in the order the log will read it, and every judge is the hub's
@@ -42,7 +43,7 @@ from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.cent_rule import rule_ops
 from ..orders.changes import Dish, NeverCame, both_or_neither, rung_in
-from ..orders.check import POINTS, charge_snapshot, closing_charges
+from ..orders.check import POINTS, charge_snapshot, charges_on, closing_charges
 from ..orders.closed import closing, reopen_ops
 from ..orders.counts import count_ops
 from ..orders.coursed import course_ops
@@ -53,6 +54,7 @@ from ..orders.more import more_ops
 from ..orders.moves import brought_over, carried, carry_ops, emptied_ops, left_ops, let_go, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.on_hold import hold_ops, holding
+from ..orders.paid_once import paid_ops
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
 from ..orders.rewards import WORDS as REWARD_WORDS
@@ -493,9 +495,9 @@ def adjust_ops(
     approval on its own is kept. `may` says whether a role holds the power to approve one (`adjust`) at this
     location: a manager and an owner always, and whoever the location handed it to. An adjustment the rules
     refuse (an unknown reason, over its cap, no manager when one is needed, a second discount on a dish that
-    does not stack) is left out and reported with its problems, like a refused line; the rest of the batch
-    goes through. The line operations earlier in the same batch count (a terminal back from an outage sends
-    a void and a later discount together)."""
+    does not stack, a percentage charged twice) is left out and reported with its problems, like a refused
+    line; the rest of the batch goes through. The line operations and the charges earlier in the same batch
+    count (a terminal back from an outage sends a void and a later discount together)."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
     active: dict[str, dict[str, dict[str, Any]]] = {}  # order -> live discounts by id, as this batch leaves them
@@ -562,6 +564,8 @@ def adjust_ops(
             judged = {**data, "line_id": _current(state, data.get("line_id"))}
             # a dish voided earlier in this batch takes its discount out of the stacking too
             existing = [d for d in live.values() if _standing(state, d["line_id"])]
+            if op.kind == "charge":  # (one that was sent again is on the check, and stays the one it is)
+                existing = [{"code": code} for code in charges_on(state, rules)] if ident not in state.charges else []
             problems = rules.problems(op.kind, judged, approved=approved, existing=existing)
             if problems:
                 refused.append({"op_id": op.op_id, "error": "invalid_adjustment", "problems": problems})
@@ -571,6 +575,8 @@ def adjust_ops(
             elif op.kind == "charge":
                 data.update(charge_snapshot(rules.charges[str(data["code"])]))
         out.append(in_text(replace(op, data=data), "value"))
+        if op.kind.endswith("charge"):
+            apply(state, out[-1])  # a charge later in this batch is judged with this one on, or off
     return out, refused
 
 
@@ -782,6 +788,10 @@ def add_order_log(app: FastAPI) -> None:
                             _, _, taken = count_ops(hub.menu, store, fresh)
                         fresh, refused_merges = emptied_ops(store, fresh)
                         refused += refused_late + refused_merges
+                        # and one that owes nothing takes no second payment: two screens that take the money for
+                        # one check are judged here one after the other (pos.orders.paid_once)
+                        fresh, refused_paid = paid_ops(hub.taxes, hub.pricing, store, fresh)
+                        refused += refused_paid
                         # a check closes with the automatic charges of this day, written down: the hub's word
                         fresh = settle_ops(hub.pricing, store, fresh)
                         # And one with money owed closes only with a manager's PIN and a reason (the owner,
@@ -791,7 +801,7 @@ def add_order_log(app: FastAPI) -> None:
                             lambda: hub.settings.get("voids"), hub.tokens, hub.taxes, hub.pricing, store, fresh, may
                         )
                         refused += refused_unpaid
-                        fresh, reopened = reopen_ops(store, fresh)
+                        fresh, reopened, shut = reopen_ops(store, fresh)
                         try:
                             # A to-go order's number is the log's to take, in the step that stores the order:
                             # after every rule above and the hub's own `reopen`, and not at all for a batch the
@@ -830,6 +840,7 @@ def add_order_log(app: FastAPI) -> None:
             "texts": [m.as_json() for m in (*followed.texts, *also.texts)],
             "refused": [each for each in refused if each["op_id"] in sent],
             **({"reopened": reopened} if reopened else {}),
+            **({"stays_closed": shut} if shut else {}),
         }
 
     @app.get("/ops", dependencies=[Depends(a_manager)], responses=gives(OpsSince))

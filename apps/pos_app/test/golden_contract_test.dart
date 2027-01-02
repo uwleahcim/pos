@@ -248,6 +248,24 @@ void main() {
     }
   });
 
+  group('who paid which check of a split table', () {
+    for (final c in rows(part(cases, 'split')['paid'])) {
+      test('what each has paid and still owes: ${c['name']}', () {
+        final checks = rows(c['checks']);
+        final read = paidParts(
+          [for (final check in checks) CheckPart(number: check['check'] as int, total: check['total'] as String)],
+          [
+            for (final (i, paid) in rows(c['payments']).indexed)
+              Payment(paymentId: 'p$i', method: 'cash', amount: paid['amount'] as String, check: paid['check'] as int?),
+          ],
+        );
+        expect([
+          for (final part in read) {'check': part.number, 'total': part.total, 'paid': part.paid, 'due': part.due},
+        ], checks);
+      });
+    }
+  });
+
   group('a number said of a dish the kitchen has', () {
     for (final c in rows(cases['more'])) {
       test('as the hub reads it: ${c['name']}', () {

@@ -14,6 +14,7 @@ mixin _OrderView
         _OrderKitchen,
         _OrderLines,
         _OrderLot,
+        _OrderRounds,
         _OrderPapers,
         _OrderCheck,
         _OrderToGo,
@@ -353,6 +354,9 @@ mixin _OrderView
                         order: known,
                         coursing: _coursing,
                         onFire: _fire,
+                        lastRound: _lastRound,
+                        onRound: () => unawaited(_sameRound()),
+                        onOpened: () => unawaited(_readMenus()),
                         signsOut: widget.api.settings.signOutAfterSend && (widget.session?.signedIn ?? false),
                       ),
                     // Counter mode: pay first, then everything goes to the kitchen at once and the screen comes back.

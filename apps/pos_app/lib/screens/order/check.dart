@@ -1,6 +1,6 @@
 part of '../order_screen.dart';
 
-/// The check as a whole: how the table pays (the split screen), its history for a manager, and opening a
+/// The check as a whole: as it stands here for the split screen, its history for a manager, and opening a
 /// closed check again.
 mixin _OrderCheck on _OrderCore, _OrderSending, _OrderPapers {
   /// The check's whole history, for a manager (docs/check-history.md): every step, who did it, at which
@@ -31,21 +31,6 @@ mixin _OrderCheck on _OrderCore, _OrderSending, _OrderPapers {
     if (order == null) return null;
     return SplitView(order: order, check: _checkOf(order), billing: _billing);
   }
-
-  /// The Split button beside the total: how the table pays. The screen that opens works on this order
-  /// through this one, so what it changes goes out and is photographed like anything else done here.
-  Future<void> _openSplit() => Navigator.of(context).push(
-    PosPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => SplitScreen(
-        changes: Listenable.merge([widget.outbox, _changes]),
-        read: _view,
-        onOps: _appendAll,
-        onBill: (check) => _printBill(check: check),
-        bySeat: _bySeat,
-      ),
-    ),
-  );
 
   /// Opens a closed check again. Money was counted on it, so where a void takes a manager's PIN this does
   /// too: the hub checks the PIN and refuses a reopen without one (docs/voids.md, "What counts as a void").

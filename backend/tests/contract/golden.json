@@ -5218,6 +5218,245 @@
     "numbers": [],
     "on": {}
    }
+  ],
+  "paid": [
+   {
+    "name": "one check's own money",
+    "payments": [
+     {
+      "amount": "21.40",
+      "check": 2
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "0.00",
+      "due": "10.71"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "21.40",
+      "due": "0.00"
+     }
+    ]
+   },
+   {
+    "name": "a part of what it comes to",
+    "payments": [
+     {
+      "amount": "5.00",
+      "check": 2
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "0.00",
+      "due": "10.71"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "5.00",
+      "due": "16.40"
+     }
+    ]
+   },
+   {
+    "name": "the table's money fills the checks in order",
+    "payments": [
+     {
+      "amount": "15.00",
+      "check": null
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "10.71",
+      "due": "0.00"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "4.29",
+      "due": "17.11"
+     }
+    ]
+   },
+   {
+    "name": "a check's own money before the table's",
+    "payments": [
+     {
+      "amount": "21.40",
+      "check": null
+     },
+     {
+      "amount": "10.71",
+      "check": 1
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "10.71",
+      "due": "0.00"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "21.40",
+      "due": "0.00"
+     }
+    ]
+   },
+   {
+    "name": "a dish it paid for went to another check",
+    "payments": [
+     {
+      "amount": "30.00",
+      "check": 2
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "8.60",
+      "due": "2.11"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "21.40",
+      "due": "0.00"
+     }
+    ]
+   },
+   {
+    "name": "more than the table comes to",
+    "payments": [
+     {
+      "amount": "5.00",
+      "check": 1
+     },
+     {
+      "amount": "40.00",
+      "check": 2
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "10.71",
+      "due": "0.00"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "34.29",
+      "due": "0.00"
+     }
+    ]
+   },
+   {
+    "name": "a check that is not there any more",
+    "payments": [
+     {
+      "amount": "10.70",
+      "check": 5
+     },
+     {
+      "amount": "2.00",
+      "check": 1
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "10.71",
+      "due": "0.00"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "1.99",
+      "due": "19.41"
+     }
+    ]
+   },
+   {
+    "name": "two for one check, and the table's between them",
+    "payments": [
+     {
+      "amount": "10.70",
+      "check": 2
+     },
+     {
+      "amount": "3.00",
+      "check": null
+     },
+     {
+      "amount": "10.70",
+      "check": 2
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "3.00",
+      "due": "7.71"
+     },
+     {
+      "check": 2,
+      "total": "21.40",
+      "paid": "21.40",
+      "due": "0.00"
+     }
+    ]
+   },
+   {
+    "name": "a part of an even split, and the table's",
+    "payments": [
+     {
+      "amount": "10.70",
+      "check": 2
+     },
+     {
+      "amount": "20.00",
+      "check": null
+     }
+    ],
+    "checks": [
+     {
+      "check": 1,
+      "total": "10.71",
+      "paid": "10.71",
+      "due": "0.00"
+     },
+     {
+      "check": 2,
+      "total": "10.70",
+      "paid": "10.70",
+      "due": "0.00"
+     },
+     {
+      "check": 3,
+      "total": "10.70",
+      "paid": "9.29",
+      "due": "1.41"
+     }
+    ]
+   }
   ]
  },
  "more": [

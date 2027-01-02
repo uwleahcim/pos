@@ -496,7 +496,14 @@ void main() {
       await tapKey(tester, 'booked-seat:b2');
       expect(find.text('Seat Chen at A8'), findsNothing);
       final (orderId, data) = sentOne(t.hub, 'create');
-      expect(data, {'table': 'A8', 'guests': 4, 'order_type': 'dine_in', 'server': 'Amy', 'server_id': 's1'});
+      expect(data, {
+        'table': 'A8',
+        'guests': 4,
+        'order_type': 'dine_in',
+        'server': 'Amy',
+        'server_id': 's1',
+        'free': true,
+      });
       // the book is told, as when the party is seated out of the book
       expect(t.hub.bookPosts.single.$1, 'POST /reservations/b2/seat');
       expect(t.hub.bookPosts.single.$2, {'staff_id': 's1', 'table': 'A8', 'order_id': orderId});

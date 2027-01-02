@@ -97,6 +97,7 @@ class DayCheck {
     this.day = '',
     this.closedWhy = '',
     this.closedApprovedBy = '',
+    this.over = '0.00',
   });
 
   factory DayCheck.fromJson(Map<String, dynamic> json) => DayCheck(
@@ -115,6 +116,7 @@ class DayCheck {
     day: _s(json['day']),
     closedWhy: _s(_said(json['closed_with'])['reason']),
     closedApprovedBy: _s(_said(json['closed_with'])['approved_by']),
+    over: _s(json['over'], '0.00'),
   );
 
   static Map<String, dynamic> _said(Object? value) => value is Map ? value.cast<String, dynamic>() : const {};
@@ -143,6 +145,9 @@ class DayCheck {
   /// was asked: a to-go order handed over to be paid later, a check closed by an app from before that.
   final String closedWhy;
   final String closedApprovedBy;
+
+  /// How much more was paid than the check comes to, on the list of those ([DayReport.paidOver]).
+  final String over;
 
   /// "Table 12", "#7 · Lee", "Tab · Linda", or what kind of order it is when it has none of these.
   String get where {
@@ -275,6 +280,7 @@ class DayReport {
     this.over = '0.00',
     this.open = const [],
     this.unpaid = const [],
+    this.paidOver = const [],
     this.earlier = const [],
     this.unsent = 0,
     this.clock,
@@ -319,6 +325,7 @@ class DayReport {
       over: of(money, 'over'),
       open: [for (final row in _rows(json['open'])) DayCheck.fromJson(row)],
       unpaid: [for (final row in _rows(json['unpaid'])) DayCheck.fromJson(row)],
+      paidOver: [for (final row in _rows(json['paid_over'])) DayCheck.fromJson(row)],
       earlier: [for (final row in _rows(json['earlier'])) DayCheck.fromJson(row)],
       unsent: _i(json['unsent']),
       clock: json['clock'] is Map ? DayClock.fromJson((json['clock'] as Map).cast<String, dynamic>()) : null,
@@ -374,6 +381,10 @@ class DayReport {
   final String over;
   final List<DayCheck> open;
   final List<DayCheck> unpaid;
+
+  /// The checks behind [over], open or closed, each with its own ([DayCheck.over]): money to give back. None
+  /// from a hub older than the list, which says the sum alone.
+  final List<DayCheck> paidOver;
   final List<DayCheck> earlier;
 
   /// Dishes on open checks the kitchen was never sent.
@@ -386,11 +397,12 @@ class DayReport {
       if (row.group == menu) row,
   ];
 
-  /// Nothing is left to look at before going home: no check open or owing, no dish unsent, nobody on the
-  /// clock and no shift to correct.
+  /// Nothing is left to look at before going home: no check open, owing or paid over, no dish unsent, nobody
+  /// on the clock and no shift to correct.
   bool get allClosed =>
       open.isEmpty &&
       unpaid.isEmpty &&
+      paidOver.isEmpty &&
       earlier.isEmpty &&
       unsent == 0 &&
       (clock == null || (clock!.onNow.isEmpty && clock!.unended == 0));

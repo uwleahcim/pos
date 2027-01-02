@@ -72,6 +72,10 @@ class _Line extends StatefulWidget {
   /// How many of these are drawn just now.
   static int up = 0;
 
+  /// What the newest of them says, by the ids of its steps on the list of what was not added; empty where
+  /// something it says is not on that list.
+  static Set<Object?> of = const {};
+
   @override
   State<_Line> createState() => _LineState();
 }
@@ -114,19 +118,23 @@ class _StatusIconState extends State<StatusIcon> {
   /// behind the other. And only when nothing is waiting any more: what a queue was refused as it drained
   /// after an outage, check after check, is one line and not one a check. One step a rule refused is said
   /// whole, and Dismiss takes it off the list; anything more is a number, and Show opens the card that
-  /// lists it by check. A check the hub opened again is on the floor map and not in the card, so of nothing
-  /// else the line has Dismiss too. The line stays until its button is tapped, as a message with a button does.
+  /// lists it by check. A closed check that something landed on is not in the card, so of nothing else the
+  /// line has Dismiss too. The line stays until its button is tapped, as a message with a button does, or
+  /// until somebody has dismissed all it says in another place: the box that says what goes back to a guest.
   void _onOutbox() {
     if (!mounted) return;
     final outbox = widget.outbox;
+    if (_Line.up > 0 && _Line.of.isNotEmpty && !outbox.notAdded.any((e) => _Line.of.contains(e[Outbox.idField]))) {
+      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    }
     // (what is held back with a check that was set aside is not on its way: the line does not wait for it)
     if (outbox.pending > outbox.heldBack) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     final news = outbox.takeNews();
     if (news.isEmpty) return;
-    final whole =
-        (news.length == 1 && outbox.notAdded.contains(news.single)) || news.every((entry) => entry['reopened'] != null);
+    final whole = (news.length == 1 && outbox.notAdded.contains(news.single)) || news.every(landedOn);
+    _Line.of = {if (news.every(outbox.notAdded.contains)) ...news.map((entry) => entry[Outbox.idField])};
     messenger.say(
       SnackBar(
         // It stays until it is tapped or the next message comes: the cloud's mark keeps the news after it.

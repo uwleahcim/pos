@@ -102,10 +102,14 @@ class FewLines extends StatelessWidget {
 /// person has the name a restaurant gave it, and a chip lets the words that are too long for it fade out at its edge.
 /// (A chip asks for the size of its words before it knows its own room, so [OneLine] cannot stand on one.)
 class OnAChip extends StatelessWidget {
-  const OnAChip(this.words, {super.key});
+  const OnAChip(this.words, {super.key, this.style});
 
   final String words;
+  final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, child: Text(words));
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(words, style: style),
+  );
 }

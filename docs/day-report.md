@@ -29,7 +29,10 @@ there is any. Under them the parts are cards, in two columns on a tablet.
 - the checks of the day that are still open, each with what it owes and any dish on it that was never sent
   to the kitchen;
 - checks that were closed without being paid in full, each with why and the manager who approved it, where
-  a manager was asked (`voids.md`, "Closing a check with money owed");
+  a manager was asked (`voids.md`, "Closing a check with money owed"). A dish that reaches the hub days late
+  puts its check here, in the report of its own day (`voids.md`, "A check of an earlier day stays closed");
+- checks more was paid on than they come to, each with how much over: a dish came off after the guest had
+  paid, or two people took the money while no hub answered (`voids.md`, "A check paid over");
 - for the running day, checks from earlier days that are still open;
 - where the time clock is used, who is still on the clock, and shifts nobody clocked out of.
 
@@ -161,7 +164,8 @@ STILL OPEN
 2 dishes not sent to the kitchen
 ```
 
-The first line of the bill's own heading, when the location has one, prints above "THE DAY".
+The first line of the bill's own heading, when the location has one, prints above "THE DAY". Checks more was
+paid on than they come to add a line of their own under STILL OPEN, "1 check paid over", with how much.
 
 ## For developers
 
@@ -187,6 +191,8 @@ The first line of the bill's own heading, when the location has one, prints abov
   (`operations.md`, "The day's report").
 - A check of the list `unpaid` carries `closed_with`: `{owed, reason, by, approved_by}` as its `close` says
   (`closed_with` in `backend/src/pos/orders/unpaid.py`), or null where nobody was asked.
+- A check of the list `paid_over` carries `over`, and their sum is `money.over`. One that is open is on the
+  list `open` as well.
 - Paper: `backend/src/pos/printing/day.py` (`DayPaper`, `day_paper`, `render_day`); `PrintService.queue`
   takes it like a bill.
 - App: `lib/day_report.dart` (`DayReport`, `dollars`, `serviceDay`), `lib/screens/day_report_screen.dart`
