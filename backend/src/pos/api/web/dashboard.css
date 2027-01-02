@@ -295,6 +295,8 @@ textarea.box { resize: vertical; line-height: 1.35; }
 .rows li:first-child { border-top: 0; }
 .row-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-name small { font-size: 12px; color: var(--ink-2); white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.row-name.whole { white-space: normal; }
+.row-name.whole small { display: block; }
 .row-says { flex: 0 1 auto; max-width: 62%; font-size: 14px; color: var(--ink-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .row-says.good { color: var(--good); }
 .row-says.warn { color: var(--warn); font-weight: 600; }

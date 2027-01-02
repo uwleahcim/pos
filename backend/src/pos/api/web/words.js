@@ -108,6 +108,17 @@ export function printerTrouble(error) {
   return String(error || '');
 }
 
+/** How a line of the 86 board stands, in the words of the app's own list (`BoardRow.said`,
+ * apps/pos_app/lib/eighty_six.dart): "Sold out, back tomorrow", "Sold out until brought back · in Rice,
+ * Lunch Rice" (a choice, and the groups it is out in), "3 of 12 left". */
+export function boardSays(item) {
+  if (item.status === 'available') return `${item.left} of ${item.total} left`;
+  const back = item.until ? ', back tomorrow' : ' until brought back';
+  const sold = item.total ? `all ${item.total} sold` : '';
+  const where = item.groups?.length ? `in ${item.groups.join(', ')}` : '';
+  return [`Sold out${back}`, sold, where].filter(Boolean).join(' · ');
+}
+
 /** "13.6%" */
 export function percent(share) {
   const n = Math.abs(share) * 100;

@@ -80,12 +80,12 @@ GET    /logbook  200  read_log  1491e984f77a
 POST   /logbook  200  write_entry  652be175e5cc
 POST   /logbook/{entry_id}/strike  200  strike_entry  5a3f4026d4db
 GET    /maps/status  200  maps_status  9817fc42cf5d
-GET    /menu  200  read_menu  a65579fc2860
-GET    /menu/86  200  eighty_sixed  98908d4938b4
-POST   /menu/86  200  set_86  05f5007909f1
+GET    /menu  200  read_menu  672f342a1bf9
+GET    /menu/86  200  eighty_sixed  53220539a6c9
+POST   /menu/86  200  set_86  aef99af7e257
 GET    /menu/allergens  200  read_allergens  76363528d7e1
-GET    /menu/items  200  read_items  3a1a3b591224
-GET    /menu/items/{item_id}  200  read_item  c22953541f2a
+GET    /menu/items  200  read_items  67271d0420b8
+GET    /menu/items/{item_id}  200  read_item  8f5f9d1f12d7
 POST   /menu/price  200  price_line  8725c2581a95
 GET    /menu/revision  200  menu_revision  91042f98070b
 GET    /menu/search  200  search_menu  15bd6695d941

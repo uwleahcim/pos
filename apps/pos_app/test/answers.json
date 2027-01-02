@@ -6950,6 +6950,12 @@
   },
   "EightySixed": {
    "properties": {
+    "also": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
     "by": {
      "anyOf": [
       {
@@ -6959,6 +6965,12 @@
        "type": "null"
       }
      ]
+    },
+    "groups": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
     },
     "left": {
      "type": "integer"
@@ -6997,7 +7009,8 @@
     "target_id",
     "name",
     "status",
-    "by"
+    "by",
+    "until"
    ],
    "type": "object"
   },
@@ -12696,6 +12709,16 @@
     "status": {
      "type": "string"
     },
+    "until": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "variant_id": {
      "type": "string"
     }
@@ -12706,12 +12729,19 @@
     "price",
     "price_source",
     "status",
-    "left"
+    "left",
+    "until"
    ],
    "type": "object"
   },
   "Menus": {
    "properties": {
+    "choices": {
+     "items": {
+      "$ref": "#/components/schemas/WordChoice"
+     },
+     "type": "array"
+    },
     "menus": {
      "items": {
       "$ref": "#/components/schemas/OpenMenu"
@@ -12724,6 +12754,7 @@
    },
    "required": [
     "menus",
+    "choices",
     "revision"
    ],
    "type": "object"
@@ -30373,6 +30404,40 @@
     "held",
     "over_count",
     "over"
+   ],
+   "type": "object"
+  },
+  "WordChoice": {
+   "properties": {
+    "group": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "option_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "until": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "option_id",
+    "name",
+    "group",
+    "status",
+    "until"
    ],
    "type": "object"
   },

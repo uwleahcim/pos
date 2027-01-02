@@ -5,8 +5,9 @@ is `pos.menu`; editing it is `pos.api.menu_admin`.
 - `GET /menu/items`: every dish with its sizes and choices, in one read. `GET /menu/items/{item_id}`: one.
 - `GET /menu/allergens`, `GET /menu/search?q=`.
 - `GET /menu/86`: what the kitchen is out of, and every dish with a number left. `POST /menu/86`
-  `{target_id, status, by, reason, remaining}`: 86 a size or an option, bring it back, or put a number on it.
-  503 `read_only` on a standby hub.
+  `{target_id, also, status, until, by, reason, remaining}`: 86 a size or an option (and the same thing
+  elsewhere) for tonight or until it is brought back, bring it back, or put a number on it. 503 `read_only`
+  on a standby hub.
 - `POST /menu/price`: a configured line as the menu prices it, so a screen can show the price before adding
   it. The price that counts is the hub's own, when the line arrives (`pos.api.ops.price_lines`).
 """
@@ -31,7 +32,17 @@ from .ops import COUNTED_OUT
 
 class AvailabilityIn(BaseModel):
     target_id: str = Field(description="a variant id (one size) or an option id")
+    also: list[str] = Field(
+        default_factory=list,
+        max_length=100,
+        description="marked the same at the same moment: the dish's other sizes, the same choice in other groups",
+    )
     status: str = Field(pattern="^(available|sold_out)$")
+    until: str | None = Field(
+        None,
+        pattern="^tonight$",
+        description="with `sold_out`: on sale again by itself when the night is over; else when it is brought back",
+    )
     by: str | None = None
     reason: str | None = None
     remaining: int | None = Field(
@@ -62,12 +73,15 @@ def add_menu(app: FastAPI) -> None:
     # Menu: the apps show it and send choices back; prices and tax come from here --------------------------
     @app.get("/menu", responses=gives(Menus))
     def read_menu(channel: str = "pos", locale: str = "en") -> Response:
-        """The menus open now for a channel. `revision` moves whenever the menu is edited. Every screen with
-        a menu open reads this at once when the feed says the menu changed (a save, an 86), so it is written
-        straight to JSON like the reads the screens poll."""
+        """The menus open now for a channel, and the choices their dishes ask for that are only words
+        (`choices`), which a screen marks sold out where they are picked. `revision` moves whenever the menu
+        is edited. Every screen with a menu open reads this at once when the feed says the menu changed (a
+        save, an 86), so it is written straight to JSON like the reads the screens poll."""
         menu: MenuService = hub.menu
         menu.refresh()
-        return polled({"menus": menu.menus(channel, locale), "revision": menu.revision})
+        return polled(
+            {"menus": menu.menus(channel, locale), "choices": menu.word_choices(locale), "revision": menu.revision}
+        )
 
     @app.get("/menu/revision", responses=gives(MenuRevision))
     def menu_revision() -> dict[str, Any]:
@@ -128,19 +142,32 @@ def add_menu(app: FastAPI) -> None:
     @app.post("/menu/86", dependencies=[Depends(somebody)], responses=gives(EightySixBoard))
     def set_86(body: AvailabilityIn) -> dict[str, Any]:
         """86 a size or an option (`sold_out`), or bring it back (`available`). Stored with the menu, so a
-        restart keeps the board. `available` with `remaining` puts a number left on a size instead: every
-        one sold takes it down, one removed or voided gives it back, at zero the dish is sold out, and the
-        count clears when the night is over. Setting it again starts from the new number; `available`
-        without it takes the count off."""
+        restart keeps the board. With `until` "tonight" it is on sale again by itself when the night is over
+        (4 AM); without, when somebody brings it back. `also` are marked the same in the same moment, all of
+        them or none: the dish's other sizes, or the same choice where it stands in other groups.
+
+        `available` with `remaining` puts a number left on a size instead: every one sold takes it down, one
+        removed or voided gives it back, at zero the dish is sold out, and the count clears when the night
+        is over. Setting it again starts from the new number; `available` without it takes the count off."""
         by = acting_name(hub, body.by)  # whoever signed in at the screen
         menu: MenuService = hub.menu
-        if body.target_id not in menu.defs.variants and body.target_id not in menu.defs.options:
-            raise HTTPException(404, {"error": "unknown_id", "id": body.target_id})
-        if body.remaining is not None and (body.status != "available" or body.target_id not in menu.defs.variants):
-            # a number left is for a dish that is on sale; a choice that is only a word has none
+        for target in (body.target_id, *body.also):
+            if target not in menu.defs.variants and target not in menu.defs.options:
+                raise HTTPException(404, {"error": "unknown_id", "id": target})
+        one_size = body.target_id in menu.defs.variants and not body.also
+        if body.remaining is not None and (body.status != "available" or not one_size):
+            # a number left is for a dish that is on sale, one size at a time; a choice that is only a word has none
             raise HTTPException(422, {"error": "bad_count", "id": body.target_id})
         try:
-            menu.set_availability(body.target_id, body.status, reason=body.reason, by=by, remaining=body.remaining)
+            menu.set_availability(
+                body.target_id,
+                body.status,
+                reason=body.reason,
+                by=by,
+                remaining=body.remaining,
+                tonight=body.until == "tonight",
+                also=body.also,
+            )
         except MenuReadOnly as err:
             # A standby hub: the screen moves to the next address, as it does with an order (and this hub's
             # own board is as it was).

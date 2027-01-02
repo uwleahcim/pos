@@ -35,8 +35,9 @@ export function tile(name, value, more) {
   return h('div', { class: 'tile' }, h('div', { class: 'tile-name' }, name), h('div', { class: 'tile-value' }, value), h('div', { class: 'tile-more' }, more || ''));
 }
 
-/** A list of lines: `{name, small, says, level, dot, act}`; `dot` is a level for a round mark before the
- * name, `act` a button after what the line says. */
+/** A list of lines: `{name, small, whole, says, level, dot, act}`; `dot` is a level for a round mark before
+ * the name, `act` a button after what the line says. A `whole` line cuts no words: it takes as many lines
+ * of type as they need. */
 export function lines(rows, none) {
   if (rows.length === 0) return h('p', { class: 'empty' }, none);
   return h(
@@ -47,7 +48,7 @@ export function lines(rows, none) {
         'li',
         {},
         row.dot === undefined ? null : h('span', { class: `dot ${row.dot}` }),
-        h('span', { class: 'row-name' }, row.name, row.small ? h('small', {}, row.small) : null),
+        h('span', { class: row.whole ? 'row-name whole' : 'row-name' }, row.name, row.small ? h('small', {}, row.small) : null),
         row.says === undefined ? null : h('span', { class: `row-says ${row.level || ''}` }, row.says),
         row.act || null,
       ),

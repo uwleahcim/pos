@@ -1932,7 +1932,8 @@ def the_desk_phones() -> None:
 
 def the_menu_beside_its_tiles() -> None:
     """A terminal reads every dish and the allergens to keep, finds a dish by its number and prices it; a
-    server 86s the roll and counts the quarts down to three."""
+    server 86s the roll, counts the quarts down to three, and takes the brown rice off for tonight wherever
+    it is a choice."""
     c = client()
     revision = c.get("/menu/revision").json()["revision"]
     dishes = c.get("/menu/items").json()
@@ -1945,7 +1946,7 @@ def the_menu_beside_its_tiles() -> None:
     amy = server(c)
     out = c.post("/menu/86", json={"target_id": "CALROLL:roll", "status": "sold_out", "by": "s1"}, headers=amy)
     assert out.json()["items"] == [
-        {"target_id": "CALROLL:roll", "name": "California roll", "status": "sold_out", "by": "Amy"}
+        {"target_id": "CALROLL:roll", "name": "California roll", "status": "sold_out", "until": None, "by": "Amy"}
     ]
     three = {"target_id": "GTC:quart", "status": "available", "remaining": 3, "by": "s1"}
     assert c.post("/menu/86", json=three, headers=amy).status_code == 200
@@ -1955,6 +1956,13 @@ def the_menu_beside_its_tiles() -> None:
         ("GTC:quart", "available", 3),
     ]
     assert board[1]["total"] == 3 and board[1]["until"]
+    brown = [row for row in c.get("/menu").json()["choices"] if row["name"] == "Brown rice"]
+    first, *also = (row["option_id"] for row in brown)
+    groups = {row["group"] for row in brown}
+    assert groups == {"Roll style", "Choice of rice"}
+    night = {"target_id": first, "also": also, "status": "sold_out", "until": "tonight", "by": "s1"}
+    (rice,) = (row for row in c.post("/menu/86", json=night, headers=amy).json()["items"] if "groups" in row)
+    assert {rice["target_id"], *rice["also"]} == {first, *also} and set(rice["groups"]) == groups and rice["until"]
 
 
 def the_time_clock() -> None:

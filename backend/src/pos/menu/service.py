@@ -14,7 +14,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -40,6 +40,8 @@ log = logging.getLogger(__name__)
 def _plain(value: Any) -> Any:
     if isinstance(value, Decimal):
         return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
@@ -300,21 +302,27 @@ class MenuService:
         reason: str | None = None,
         by: str | None = None,
         remaining: int | None = None,
+        tonight: bool = False,
+        also: Iterable[str] = (),
     ) -> None:
-        """86 a size or an option, or bring it back; stored, so a restart keeps the board. `available` with
-        `remaining` puts a number left on a dish instead: it goes down as the dish sells (`take`), the dish
-        is sold out at zero, and the count is gone when the night is over (`localtime.night_end`), so
-        yesterday's number is never on today's menu."""
+        """86 a size or an option, or bring it back; stored, so a restart keeps the board. What is sold out
+        stays so until somebody brings it back; with `tonight`, until the night is over
+        (`localtime.night_end`), and then it is on sale again by itself. `available` with `remaining` puts a
+        number left on a dish instead: it goes down as the dish sells (`take`), the dish is sold out at zero,
+        and the count is gone when the night is over too, so yesterday's number is never on today's menu.
+
+        `also` are marked the same at the same moment (the other sizes of the dish, the same rice in another
+        group): all of them or, where the database would not take one, none. The screens are told once."""
         counted = status == "available" and remaining is not None
-        until = localtime.night_end(self._now()) if counted else None
+        until = localtime.night_end(self._now()) if counted or (tonight and status != "available") else None
         with self._counting:
             engine = self.engine
-            state = engine.availability_for(target_id, status, until, reason, by, remaining)
+            states = {t: engine.availability_for(t, status, until, reason, by, remaining) for t in (target_id, *also)}
             if self.store is not None:
                 # Written down first. An 86 the database would not take (a standby, a database that went
                 # away) is told to the screen as failed, and must not be on this hub's board either.
-                self.store.set_availability(state, target_id)
-            engine.put_availability(target_id, state)
+                self.store.set_availabilities(states)
+            engine.put_all(states)
         self._changed()
 
     # --- the numbers left ----------------------------------------------------------------------
@@ -358,16 +366,8 @@ class MenuService:
 
     @_of_one_menu
     def target_name(self, target: str) -> str:
-        """What an 86'd size or option is called on a screen: the dish, with its size where it has several."""
-        loc = self.defs.localizer
-        variant = self.defs.variants.get(target)
-        if variant is not None:
-            name = loc.text(self.defs.items[variant.item].names, "en")
-            if len(self.defs.variants_of(variant.item)) > 1:
-                name += f" ({loc.text(variant.names, 'en')})"
-            return name
-        option = self.defs.options.get(target)
-        return loc.text(self.defs.option_names(option), "en") if option else target
+        """What a size or an option is called on a screen: the dish, with its size where it has several."""
+        return self.engine.target_name(target)
 
     def price_changes(self, saves: int = 20) -> list[dict[str, Any]]:
         """The last `saves` saves that changed a price, newest first, each with every price it changed,
@@ -886,7 +886,8 @@ class MenuService:
 
     def _needs_choice(self, entry: ResolvedEntry) -> bool:
         """Whether a tap on this dish has to ask something before it can go on the check: a size, a
-        required group with no default, or its price. The tile shows its customize mark only then."""
+        required group with no default (or whose default is sold out: the white rice the dish comes with),
+        or its price. The tile shows its customize mark only then."""
         if self.defs.items[entry.item].asks_price:
             return True
         if len([v for v in entry.variants if v.status == "available"]) > 1:
@@ -896,7 +897,11 @@ class MenuService:
             if min_select <= 0:
                 continue
             hidden = set(overrides.get("hidden", ()))
-            options = [o for o in self.defs.options_of(group.code) if o.active and o.code not in hidden]
+            options = [
+                o
+                for o in self.defs.options_of(group.code)
+                if o.active and o.code not in hidden and self.engine.choice_status(o) == "available"
+            ]
             default = overrides.get("default")
             # the engine fills in one default per group (`_apply_group`), so one default answers a group of one
             has_default = any(o.code == default for o in options) if default else any(o.is_default for o in options)
@@ -960,27 +965,13 @@ class MenuService:
 
     @_of_one_menu
     def eighty_sixed(self) -> list[dict[str, Any]]:
-        """The 86 board: what cannot be sold now, and every dish with a number left (`left` of the `total`
-        typed, and when the count clears), still `available` while any is left. What is out comes first,
-        then the counted dishes, the fewest left first."""
-        out = []
-        for target, state in sorted(self.engine.availability.items()):
-            status = self.engine.status_of(target)
-            count = self.engine.count_of(target)
-            if status == "available" and count is None:
-                continue
-            row: dict[str, Any] = {
-                "target_id": target,
-                "name": self.target_name(target),
-                "status": status,
-                "by": state.set_by,
-            }
-            if count is not None:
-                row["left"] = count.remaining
-                row["total"] = count.total
-                row["until"] = count.until.isoformat() if count.until is not None else None
-            out.append(row)
-        return sorted(out, key=lambda r: (r["status"] == "available", r.get("left", 0), r["name"], r["target_id"]))
+        """The 86 board (`Board.board_rows`): what is out first, then the fewest left."""
+        return self.engine.board_rows()
+
+    @_of_one_menu
+    def word_choices(self, locale: str = "en") -> list[dict[str, Any]]:
+        """Every choice that is only a word, as the 86 board has it (`Board.word_choices`)."""
+        return self.engine.word_choices(locale)
 
     # --- pricing -------------------------------------------------------------------------------
 

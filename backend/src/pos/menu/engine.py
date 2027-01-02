@@ -7,19 +7,18 @@ Every derived value carries its provenance, and anything wrong with a request co
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .allergens import profile_of
+from .board import Board
 from .defs import (
     MAX_FACTOR,
     ONE,
     WORDS,
-    Availability,
-    Definitions,
     Entry,
     Group,
     Item,
@@ -97,6 +96,7 @@ class VariantOffer:
     price_source: str
     status: str
     left: int | None = None  # how many more can be sold, where someone typed a number left; None: not counted
+    until: datetime | None = None  # when what was marked on it (sold out, a number left) ends by itself
 
 
 @dataclass(frozen=True)
@@ -268,74 +268,7 @@ def _factor_problems(where: str, word: str, factor: Decimal, group_id: str | Non
     return []
 
 
-class MenuEngine:
-    def __init__(self, defs: Definitions, now: Callable[[], datetime] | None = None) -> None:
-        self.defs = defs
-        self.availability: dict[str, Availability] = {}
-        self._now = now or (lambda: datetime.now(UTC))
-
-    # --- live state ----------------------------------------------------------------------------
-
-    def set_availability(
-        self,
-        target_id: str,
-        status: str,
-        until: datetime | None = None,
-        reason: str | None = None,
-        by: str | None = None,
-        remaining: int | None = None,
-    ) -> None:
-        """86 a size or an option, bring it back, or (`available` with `remaining`) put a number left on it."""
-        self.put_availability(target_id, self.availability_for(target_id, status, until, reason, by, remaining))
-
-    def availability_for(
-        self,
-        target_id: str,
-        status: str,
-        until: datetime | None = None,
-        reason: str | None = None,
-        by: str | None = None,
-        remaining: int | None = None,
-    ) -> Availability | None:
-        """What `set_availability` would put on the board, without putting it there: None for a size or an
-        option brought back with no number on it. For whoever has to write it down first."""
-        if status == "available" and remaining is None:
-            return None
-        if status != "available":
-            remaining = None  # sold out by hand: nothing is left to count
-        return Availability(target_id, status, until, reason, by, self._now(), remaining, remaining)
-
-    def put_availability(self, target_id: str, state: Availability | None) -> None:
-        """Puts on the board what `availability_for` made (None takes the size or the option off it).
-
-        The board is never changed where it stands: a new one takes its place. Whoever is going through the
-        board on another thread (the 86 list, the numbers left) holds the one they began with, whole."""
-        board = dict(self.availability)
-        if state is None:
-            board.pop(target_id, None)
-        else:
-            board[target_id] = state
-        self.availability = board
-
-    def count_of(self, target_id: str, at: datetime | None = None) -> Availability | None:
-        """The number left on a dish, or None: it has none, it was 86'd by hand, or its count has cleared."""
-        state = self.availability.get(target_id)
-        if state is None or state.remaining is None or state.status != "available":
-            return None
-        if state.until is not None and (at or self._now()) >= state.until:
-            return None
-        return state
-
-    def status_of(self, target_id: str, at: datetime | None = None) -> str:
-        state = self.availability.get(target_id)
-        if state is None:
-            return "available"
-        if state.until is not None and (at or self._now()) >= state.until:
-            return "available"
-        if state.status == "available" and state.remaining is not None:
-            return "available" if state.remaining > 0 else "sold_out"  # a counted dish 86s itself at zero
-        return state.status
-
+class MenuEngine(Board):
     # --- ordering ------------------------------------------------------------------------------
 
     def resolve(self, request: LineRequest, at: datetime | None = None, locale: str = "en") -> ResolvedLine:
@@ -417,9 +350,10 @@ class MenuEngine:
             # Its number left is at zero. Said under its own code: whether one is left for this line is
             # settled against what the checks hold (the last one, sent and now being changed, gives its
             # own back), which the hub does when the line arrives (pos.orders.counts).
-            ctx.problems.append(Problem("none_left", f"{variant_id} has none left"))
+            ctx.problems.append(Problem("none_left", f"{self.target_name(variant_id)} has none left"))
         elif status != "available":
-            ctx.problems.append(Problem("sold_out", f"{variant_id} is {status}"))
+            message = f"{self.target_name(variant_id)} is {status.replace('_', ' ')}"  # sold out, or hidden
+            ctx.problems.append(Problem("sold_out", message))
 
         # --- price of the line itself
         names = dict(item.names)
@@ -691,11 +625,15 @@ class MenuEngine:
                     (o.code for o in options.values() if o.is_default and o.active and o.code not in hidden), None
                 )
             if default is not None and default in options:
-                chosen = [Selection(group.code, options[default].id, 1)]
+                comes_with = [options[default]]
                 if named is None and max_select != 1:
                     # a dish that comes with several things (the platter's six) comes with all of them
                     all_of = [o for o in options.values() if o.is_default and o.active and o.code not in hidden]
-                    chosen = [Selection(group.code, o.id, 1) for o in all_of[:max_select]]
+                    comes_with = all_of[:max_select]
+                if min_select <= 0:
+                    # nobody asked for it, and it need not be there: the dish goes without what is sold out
+                    comes_with = [o for o in comes_with if self.choice_status(o, ctx.at) == "available"]
+                chosen = [Selection(group.code, o.id, 1) for o in comes_with]
                 defaulted = True
             elif min_select > 0:
                 ctx.problems.append(Problem("too_few", f"{group.code} needs a choice", group_id=group.code))
@@ -725,8 +663,9 @@ class MenuEngine:
                     Problem("option_hidden", f"{opt.id} is not offered here", group_id=group.code, option_id=opt.id)
                 )
                 continue
-            if self.status_of(opt.id, ctx.at) != "available":
-                ctx.problems.append(Problem("sold_out", f"{opt.id} is sold out", group_id=group.code, option_id=opt.id))
+            if sel.prefix != "no" and self.status_of(opt.id, ctx.at) != "available":  # "no onions" needs none
+                message = f"{self.target_name(opt.id)} is sold out"
+                ctx.problems.append(Problem("sold_out", message, group_id=group.code, option_id=opt.id))
                 continue
             if opt.code in seen and not group.allow_duplicates:
                 ctx.problems.append(
@@ -1221,6 +1160,7 @@ class MenuEngine:
                     source,
                     self.status_of(variant.id, at),
                     count.remaining if count is not None else None,
+                    self.until_of(variant.id, at),
                 )
             )
         return tuple(offers)
@@ -1372,15 +1312,12 @@ class MenuEngine:
                 if not o.active or o.code in hidden:
                     continue
                 linked = defs.linked_item(o)
-                status = self.status_of(o.id, at)
                 nested: tuple[GroupDetail, ...] = ()
                 price = money(prices.get(o.code, o.price))
                 if o.linked_variant:
                     variant = defs.variants.get(o.linked_variant)
                     if variant is None or linked is None or not variant.active or not linked.active:
                         continue  # a dish off sale is not offered as a choice either
-                    if status == "available":
-                        status = self.status_of(variant.id, at)
                     # what the slot charges (`_slot`): the dish's own price, nothing, or the option's
                     if o.price_mode == "linked":
                         price = money(variant.base_price)
@@ -1403,7 +1340,7 @@ class MenuEngine:
                         o.price_mode,
                         (o.code == default) if default else o.is_default,
                         o.linked_variant,
-                        status,
+                        self.choice_status(o, at),
                         defs.option_kitchen_label(o),
                         linked.code if linked is not None else None,
                         nested,
