@@ -1109,6 +1109,7 @@ final scenes = <Scene>[
       await openBox(tester);
       await tester.ensureVisible(find.byKey(const ValueKey('left:L:half')));
       await tester.enterText(find.byKey(const ValueKey('left:L:half')), '0');
+      await rest(tester); // (the box moves to where the line that is typed in is seen, and takes no tap while it does)
       await tester.ensureVisible(find.byKey(const ValueKey('left-set:L:half')));
       await tapFirst(tester, find.byKey(const ValueKey('left-set:L:half')));
     },
