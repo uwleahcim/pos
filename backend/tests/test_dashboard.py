@@ -382,8 +382,8 @@ def test_the_board_is_said_in_the_app_s_words_and_a_choice_comes_back_wherever_i
     assert theirs, "the app no longer says how a line of the board stands in `BoardRow.said` (lib/eighty_six.dart)"
     assert ours, "words.js has no boardSays()"
     assert ".label" in theirs.group(1), "the app's list no longer says it in the words of the buttons (`Standing`)"
-    for standing in ("today", "stays"):
-        assert buttons[standing] in ours.group(1), f"the page no longer says {buttons[standing]}, as the button does"
+    which = f"= item.until ? {buttons['today']} : {buttons['stays']};"
+    assert which in ours.group(1), f"the page no longer says it in the words of the app's buttons: {which}"
     for words in (" sold", "in ${", " left", "' · '"):
         assert words in theirs.group(1) and words in ours.group(1), f"one of the two no longer says {words!r}"
     now = text("now.js")

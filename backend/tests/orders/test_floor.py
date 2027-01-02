@@ -85,9 +85,8 @@ def test_the_86_board():
     c = client()
     assert c.get("/menu/86").json()["items"] == []
     board = c.post("/menu/86", json={"target_id": "DRAFT:pitcher", "status": "sold_out", "by": "Amy"}).json()
-    assert board["items"] == [
-        {"target_id": "DRAFT:pitcher", "name": "House draft (Pitcher)", "status": "sold_out", "by": "Amy"}
-    ]
+    pitcher = {"target_id": "DRAFT:pitcher", "name": "House draft (Pitcher)", "status": "sold_out", "by": "Amy"}
+    assert board["items"] == [pitcher | {"until": None}]  # until somebody brings it back
     entry = next(e for s in c.get("/menu").json()["menus"][0]["sections"] for e in s["entries"] if e["item"] == "DRAFT")
     assert [v["status"] for v in entry["variants"]] == ["available", "sold_out"]
     refused = c.post(
