@@ -28,8 +28,12 @@ class ItemSheet extends StatefulWidget {
   State<ItemSheet> createState() => _ItemSheetState();
 }
 
-class _ItemSheetState extends State<ItemSheet> {
+class _ItemSheetState extends State<ItemSheet> with _HearsMarks {
+  @override
+  PosApi get _hub => widget.api;
+
   ItemDetail? _detail;
+  late List<VariantOffer> _sizes = widget.entry.variants;
   late final LineRequest _request;
   LineRequest? _opened; // a line reopened: how it was made before anything was tapped here
   Priced? _priced;
@@ -116,6 +120,17 @@ class _ItemSheetState extends State<ItemSheet> {
     } on ApiException catch (err) {
       if (mounted) setState(() => _error = notRead(err, 'This dish'));
     }
+  }
+
+  @override
+  void _stand(Map<String, bool> onSale) {
+    final detail = _detail;
+    if (detail == null) return; // not here yet: the hub gives it as it stands
+    setState(() {
+      _detail = markedDish(detail, onSale);
+      _sizes = [for (final size in _sizes) markedSize(size, onSale)];
+    });
+    _reprice();
   }
 
   void _reprice() {
@@ -353,7 +368,7 @@ class _ItemSheetState extends State<ItemSheet> {
                       const SizedBox(height: 6),
                       ChoiceGrid(
                         children: [
-                          for (final v in widget.entry.variants)
+                          for (final v in _sizes)
                             ChoiceTile(
                               key: ValueKey('size:${v.variantId}'),
                               groupLabel: sizeLabel(v),
@@ -381,9 +396,7 @@ class _ItemSheetState extends State<ItemSheet> {
                         _reprice();
                       },
                       onMarked: (marks) {
-                        if (!mounted) return; // (the sheet was closed before the hub had answered)
-                        setState(() => _detail = markedDish(_detail!, marks));
-                        _reprice();
+                        if (mounted) _stand(marks); // (or the sheet was closed before the hub had answered)
                       },
                     ),
                     KitchenNoteChips(notes: _kitchenNotes, controller: _note),

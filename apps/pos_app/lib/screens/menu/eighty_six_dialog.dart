@@ -66,8 +66,11 @@ class EightySixDialog extends StatefulWidget {
 }
 
 class _EightySixDialogState extends State<EightySixDialog> {
+  /// As the box opened, with what was marked in it since. (The widget is made again, of what the box opened with,
+  /// when the app behind it is drawn anew: its rows are only where these come from.)
+  late final List<_Marked> _rows = widget._rows;
   late final Map<String, TextEditingController> _number = {
-    for (final row in widget._rows) row.id: TextEditingController(text: row.left == null ? '' : '${row.left}'),
+    for (final row in _rows) row.id: TextEditingController(text: row.left == null ? '' : '${row.left}'),
   };
   String? _error;
 
@@ -167,7 +170,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final rows = widget._rows;
+    final rows = _rows;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
       insetPadding: boxInset(context),

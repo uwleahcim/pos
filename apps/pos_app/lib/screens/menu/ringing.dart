@@ -6,9 +6,10 @@ mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _Me
   /// The 86 board from the order screen: mark a size sold out or back, or type how many are left. [over] is
   /// where it opens when it is asked for in a dish's box, which can outlive this menu ([_longPress]).
   Future<void> _eightySix(MenuEntry entry, {BuildContext? over}) async {
+    final now = _menus?.standing(entry) ?? entry; // (its sheet was up, and another screen may have marked it)
     await showDialog<void>(
       context: over ?? context,
-      builder: (context) => EightySixDialog(api: widget.api, entry: entry, by: widget.by),
+      builder: (context) => EightySixDialog(api: widget.api, entry: now, by: widget.by),
     );
     await _load();
   }

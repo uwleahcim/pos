@@ -268,6 +268,42 @@ class _ChoicesEditorState extends State<ChoicesEditor> {
   }
 }
 
+/// A sheet that is up while another screen marks something sold out, or brings it back: it hears of it as the menu
+/// behind it does, and its sizes and choices stand as they are then. (What is held on the sheet itself it is told by
+/// the 86 box, [EightySixDialog.onMarked].)
+mixin _HearsMarks<S extends StatefulWidget> on State<S> {
+  PosApi get _hub;
+
+  /// Has the sheet as it stands now that of what it asks some can be sold and some cannot ([onSale], by the id of a
+  /// size or a choice).
+  void _stand(Map<String, bool> onSale);
+
+  late final StreamSubscription<LiveChange> _live;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = _hub.live.changes.listen((change) {
+      if (change.menu) unawaited(_hear());
+    });
+  }
+
+  Future<void> _hear() async {
+    try {
+      final (_, menus) = await _hub.menus();
+      if (mounted) _stand(menus.onSale);
+    } on ApiException {
+      // nothing answers, and no menu is saved: the hub says it when the dish goes on the check
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_live.cancel());
+    super.dispose();
+  }
+}
+
 /// A dish chosen as a choice on another dish, opened on its own by a hold: every choice on it, as its own
 /// sheet shows them, and a note to the kitchen that prints with it. Done hands the choices back, and the dish
 /// is chosen with them; Cancel changes nothing.
@@ -303,7 +339,10 @@ class DishChoicesSheet extends StatefulWidget {
   State<DishChoicesSheet> createState() => _DishChoicesSheetState();
 }
 
-class _DishChoicesSheetState extends State<DishChoicesSheet> {
+class _DishChoicesSheetState extends State<DishChoicesSheet> with _HearsMarks {
+  @override
+  PosApi get _hub => widget.api;
+
   late List<GroupDetail> _groups = widget.option.groups;
   late final Choices _choices = _start();
   late final _note = TextEditingController(text: widget.initial?.notes ?? '');
@@ -314,6 +353,9 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
     if (initial != null && initial.selections.isNotEmpty) return initial.copyChoices();
     return defaultChoices(widget.option.groups)..notes = initial?.notes;
   }
+
+  @override
+  void _stand(Map<String, bool> onSale) => setState(() => _groups = marked(_groups, onSale));
 
   @override
   void dispose() {
@@ -342,7 +384,7 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
                 by: widget.by,
                 onChanged: () => setState(() {}),
                 onMarked: (marks) {
-                  if (mounted) setState(() => _groups = marked(_groups, marks));
+                  if (mounted) _stand(marks);
                   widget.onMarked?.call(marks);
                 },
               ),

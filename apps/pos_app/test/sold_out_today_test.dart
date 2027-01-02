@@ -188,12 +188,36 @@ void main() {
     test('what can be marked: a choice the menu lists, and a dish that is on a menu open now', () {
       expect(menus.marks(on(gtc, 'rice:brown')), isTrue);
       expect(menus.dishOf(on(gtc, 'rice:brown')), isNull);
-      expect(menus.marks(on(plate, 'entree_slot:gtc')), isTrue);
-      expect(menus.dishOf(on(plate, 'entree_slot:gtc'))!.item, 'GTC');
+      expect(menus.marks(on(plate, 'side_slot:springroll')), isTrue);
+      expect(menus.dishOf(on(plate, 'side_slot:springroll'))!.item, 'SPRINGROLL');
       expect(menus.marks(on(plate, 'rice_slot:white')), isFalse); // a dish no menu has a tile of
+      // nor a size its dish's tile has not (the chicken of a combination): the pint and the quart are not it
+      expect((menus.marks(on(plate, 'entree_slot:gtc')), menus.dishOf(on(plate, 'entree_slot:gtc'))), (false, null));
       final older = Menus.fromJson(olderMenu());
       expect(older.marks(on(gtc, 'rice:brown')), isFalse);
-      expect(older.marks(on(plate, 'entree_slot:gtc')), isTrue); // a dish could always be marked
+      expect(older.marks(on(plate, 'side_slot:springroll')), isTrue); // a dish could always be marked
+    });
+
+    test('a tile that was held is found as the menus have it since', () {
+      final held = menus.dishOf(on(plate, 'side_slot:springroll'))!;
+      final json = fixture('menu');
+      void sellOut(List<dynamic> sections) {
+        for (final section in sections.cast<Map<String, dynamic>>()) {
+          for (final entry in section['entries'] as List) {
+            for (final size in (entry as Map)['variants'] as List) {
+              (size as Map)['status'] = 'sold_out';
+            }
+          }
+          sellOut(section['sections'] as List);
+        }
+      }
+
+      for (final menu in json['menus'] as List) {
+        sellOut((menu as Map)['sections'] as List);
+      }
+      final now = Menus.fromJson(json).standing(held);
+      expect((now.item, now.available, held.available), ('SPRINGROLL', false, true));
+      expect(Menus(const []).standing(held), same(held)); // a menu that closed meanwhile has it no more
     });
 
     test('whether each can be sold, by its id', () {
@@ -264,7 +288,10 @@ void main() {
 
     test('what was out until then is on sale, and a number that was left is gone', () {
       final now = asOf(saved(), after);
-      expect([for (final c in now['choices'] as List) (c as Map)['status']], ['available', 'sold_out']);
+      expect(now['choices'], [
+        {'option_id': 'rice:brown', 'status': 'available', 'until': null}, // a choice has no number to lose
+        {'option_id': 'rice:none', 'status': 'sold_out', 'until': null},
+      ]);
       final sizes = (((now['menus'] as List).single as Map)['sections'] as List).single as Map;
       expect(sizes['variants'], [
         {'variant_id': 'DUCK:whole', 'status': 'available', 'left': null, 'until': null},
@@ -277,6 +304,25 @@ void main() {
     test('a minute before, nothing has changed', () {
       expect(asOf(saved(), before), saved());
     });
+  });
+
+  test('a number left goes with what is on sale, and with nothing that is out', () async {
+    final asked = <Map<String, dynamic>>[];
+    final api = PosApi(
+      Settings(device: 't1', endpoints: ['http://hub:8000']),
+      client: MockClient((request) async {
+        asked.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response('{"items": []}', 200);
+      }),
+    );
+    for (final standing in Standing.values) {
+      await api.set86('DUCK:whole', standing, left: 3);
+    }
+    expect(asked, [
+      {'target_id': 'DUCK:whole', 'status': 'available', 'remaining': 3},
+      {'target_id': 'DUCK:whole', 'status': 'sold_out', 'until': 'tonight'},
+      {'target_id': 'DUCK:whole', 'status': 'sold_out'},
+    ]);
   });
 
   group('the same dish made the same way', () {
@@ -437,6 +483,23 @@ void main() {
       expect(t.hub.boardChanges.single.containsKey('remaining'), isFalse);
       expect((typed('GTC:pint'), typed('GTC:quart')), ('', ''));
       expect(find.text('No number'), findsNothing);
+    });
+
+    testWidgets('what was marked stays so when the app behind the box is drawn anew', (tester) async {
+      final t = await terminal(tester);
+      final duck = dish('DUCK', [today('DUCK:whole')]);
+      Widget app(ThemeData look) => MaterialApp(
+        theme: look,
+        home: Scaffold(
+          body: EightySixDialog(api: t.api, entry: duck),
+        ),
+      );
+      await tester.pumpWidget(app(PosTheme.light()));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'today:DUCK:whole');
+      await tester.pumpWidget(app(PosTheme.dark())); // the box is made again, of the menu it was opened with
+      await tester.pumpAndSettle();
+      expect(allLit(tester), ['today:DUCK:whole']);
     });
 
     testWidgets('a hub older than this is offered what it has: no Out today, and a size at a time', (tester) async {
@@ -675,25 +738,24 @@ void main() {
 
     testWidgets("opens its own sheet, whose 86 button opens the dish's box", (tester) async {
       final t = await plate(tester);
-      await hold(tester, 'choice:entree_slot:gtc@0');
+      await hold(tester, 'choice:side_slot:springroll@0');
       expect(find.byType(DishChoicesSheet), findsOneWidget);
-      final eightySix = find.byTooltip("86 General Tso's Chicken");
+      final eightySix = find.byTooltip('86 Spring roll');
       expect(eightySix, findsOneWidget);
       await tester.tap(eightySix);
       await settled(tester);
       expect(find.byType(DishChoicesSheet), findsNothing);
-      expect(find.text("86 General Tso's Chicken"), findsOneWidget);
-      expect(find.text('All sizes'), findsOneWidget); // the dish as its tile has it: a pint and a quart
-      await tapKey(tester, 'today:all');
+      expect(find.text('86 Spring roll'), findsOneWidget);
+      await tapKey(tester, 'today:SPRINGROLL:regular'); // the dish, as its tile has it
       expect(t.hub.boardChanges.single, {
-        'target_id': 'GTC:pint',
-        'also': ['GTC:quart'],
+        'target_id': 'SPRINGROLL:regular',
         'status': 'sold_out',
         'until': 'tonight',
         'by': 'Amy',
       });
       await done(tester);
       expect(find.byType(ItemSheet), findsOneWidget);
+      expect(tile(tester, 'choice:side_slot:springroll@0').available, isFalse);
     });
 
     testWidgets('a choice held inside that sheet is marked on both', (tester) async {
@@ -735,11 +797,16 @@ void main() {
       expect(tile(tester, 'choice:side_slot:springroll@0').available, isTrue);
     });
 
-    testWidgets('a dish that no menu has a tile of is opened as before, with no 86 button', (tester) async {
+    testWidgets('a dish, or a size of one, that no tile has is opened as before, with no 86 button', (tester) async {
       await plate(tester);
-      await hold(tester, 'choice:rice_slot:white@0');
-      expect(find.byType(DishChoicesSheet), findsOneWidget);
-      expect(find.descendant(of: find.byType(DishChoicesSheet), matching: find.text('86')), findsNothing);
+      for (final choice in ['rice_slot:white', 'entree_slot:gtc']) {
+        await hold(tester, 'choice:$choice@0');
+        final sheet = find.byType(DishChoicesSheet);
+        expect(sheet, findsOneWidget, reason: choice);
+        expect(find.descendant(of: sheet, matching: find.text('86')), findsNothing, reason: choice);
+        await tester.tap(find.descendant(of: sheet, matching: find.text('Cancel')));
+        await settled(tester);
+      }
     });
   });
 }

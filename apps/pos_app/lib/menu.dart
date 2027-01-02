@@ -658,13 +658,16 @@ List<GroupDetail> openGroups(OptionDetail option) => [
     if (g.required && g.options.where((o) => o.isDefault && o.available).length < g.minSelect) g,
 ];
 
-/// Whether every required group in [groups] has its picks, down through the dishes chosen as choices.
+/// Whether every required group in [groups] has its picks, and there is all that was picked (or it is left off),
+/// down through the dishes chosen as choices.
 bool choicesComplete(List<GroupDetail> groups, Choices choices) {
   for (final g in groups) {
     final picked = choices.selections[g.groupId] ?? const <String>[];
     if (choices.units(g.groupId) < g.minSelect) return false;
     for (final o in g.options) {
-      if (o.groups.isEmpty || !picked.contains(o.optionId)) continue;
+      if (!picked.contains(o.optionId)) continue;
+      if (!o.available && choices.prefixes[o.optionId] != 'no') return false;
+      if (o.groups.isEmpty) continue;
       if (!choicesComplete(o.groups, choices.nested[o.optionId] ?? defaultChoices(o.groups))) return false;
     }
   }

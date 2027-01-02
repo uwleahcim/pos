@@ -153,10 +153,17 @@ class Menus extends UnmodifiableListView<Menu> {
   }
 
   Iterable<MenuEntry> get _entries => expand((menu) => menu.sections).expand((section) => section.allEntries);
-  late final _dish = {for (final entry in _entries) entry.item: entry};
+  late final _tile = {
+    for (final entry in _entries)
+      for (final size in entry.variants) size.variantId: entry,
+  };
 
-  /// The dish [option] is, as a tile of a menu open now has it; null for a choice that is only a word.
-  MenuEntry? dishOf(OptionDetail option) => _dish[option.linkedItem];
+  /// The dish [option] is, as the tile that sells that size of it has it; null for a choice that is only a word, and
+  /// for a size that no tile of a menu open now has (the chicken of a combination).
+  MenuEntry? dishOf(OptionDetail option) => _tile[option.linkedVariant];
+
+  /// [tile] as the menus have it now: one that was held a while ago may have been marked at another screen since.
+  MenuEntry standing(MenuEntry tile) => _tile[tile.variants.firstOrNull?.variantId] ?? tile;
 
   /// Whether [option] can be marked sold out, or brought back: a dish on a menu open now, or a choice the hub lists.
   bool marks(OptionDetail option) => option.isDish ? dishOf(option) != null : _choice.containsKey(option.optionId);

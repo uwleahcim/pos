@@ -12,6 +12,7 @@ import 'package:pos_app/menu.dart';
 import 'package:pos_app/rounds.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/settings.dart';
 
 import 'capture_only_test.dart' show removed;
@@ -115,6 +116,44 @@ Future<void> elsewhere(WidgetTester tester, Terminal t, Map<String, String?> mar
 const sized = 'req-variant:', asked = 'req-option:';
 
 void main() {
+  testWidgets('a button looks picked while it is on the dish, sold out or not, and else it looks sold out', (
+    tester,
+  ) async {
+    final colors = PosTheme.light().colorScheme;
+    Future<(Color?, Color)> look({required bool available, required bool selected}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          home: Center(
+            child: SizedBox(
+              width: 160,
+              height: 90,
+              child: ChoiceTile(
+                groupLabel: 'Rice',
+                name: 'Brown rice',
+                available: available,
+                selected: selected,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final box = tester.widget<AnimatedContainer>(find.byType(AnimatedContainer)).decoration! as BoxDecoration;
+      expect(find.text('86'), available ? findsNothing : findsOneWidget);
+      return (box.color, (box.border! as Border).top.color);
+    }
+
+    final lit = (colors.primaryContainer, colors.primary);
+    expect(await look(available: true, selected: true), lit);
+    expect(await look(available: false, selected: true), lit);
+    expect(await look(available: true, selected: false), (colors.surfaceContainerLowest, colors.outlineVariant));
+    final (grey, edge) = await look(available: false, selected: false);
+    expect(grey, colors.surfaceContainerHighest);
+    expect(edge, isNot(colors.primary));
+  });
+
   group('in the sheet of a dish', () {
     Finder button(String label) => find.widgetWithText(FilledButton, label);
     bool adds(WidgetTester tester) => tester.widget<FilledButton>(button('Add')).onPressed != null;
@@ -222,6 +261,138 @@ void main() {
           tile(tester, 'choice:$key@0').selected,
       ], everyElement(isFalse));
       expect(find.text('Choice of rice (required)'), findsOneWidget);
+    });
+  });
+
+  group('in a sheet that is up while another screen marks something', () {
+    late Terminal t;
+    late LiveHub live;
+    late PosApi api;
+    late List<ChosenLine> chosen;
+    Finder out(String key) => find.descendant(of: keyed(key), matching: find.text('86'));
+    VoidCallback? add(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Add')).onPressed;
+
+    /// The menu on a terminal whose hub says what changes as it changes, with [open] tapped through to.
+    Future<void> menuTold(WidgetTester tester, String open) async {
+      t = await terminal(tester);
+      live = LiveHub(t.hub);
+      api = PosApi(t.settings, client: live.client)..live.start();
+      chosen = [];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MenuPanel(api: api, onChosen: chosen.add, by: 'Amy'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      live
+        ..hello()
+        ..beats();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(open));
+      await tester.pumpAndSettle();
+    }
+
+    /// Another screen leaves the 86 board as [marks] say it, and this one is told.
+    Future<void> told(WidgetTester tester, Map<String, String?> marks) async {
+      t.hub.marks
+        ..clear()
+        ..addAll(marks);
+      live.changed(topics: ['menu']);
+      await settled(tester);
+    }
+
+    Future<void> finish(WidgetTester tester) async {
+      await stop(tester);
+      live.close();
+      api.dispose();
+      await tester.pump();
+    }
+
+    testWidgets('a size and a choice show it at once, and are back at once', (tester) async {
+      await menuTold(tester, "Chef's Specials");
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      await tapKey(tester, 'choice:rice:brown@0');
+      await told(tester, {'rice:brown': Hub.nightOver, 'GTC:quart': null});
+      expect(tile(tester, 'choice:rice:brown@0').selected, isTrue); // lit, with its 86: it was picked
+      expect(out('choice:rice:brown@0'), findsOneWidget);
+      expect(out('size:GTC:quart'), findsOneWidget);
+      expect(out('size:GTC:pint'), findsNothing);
+      expect(find.text('Brown rice is sold out'), findsOneWidget);
+      expect(add(tester), isNull);
+
+      await told(tester, {});
+      expect(out('choice:rice:brown@0'), findsNothing);
+      expect(out('size:GTC:quart'), findsNothing);
+      expect(find.text('Brown rice is sold out'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await settled(tester);
+      expect(chosen.single.request.selections['rice'], ['rice:brown']);
+      await finish(tester);
+    });
+
+    testWidgets('so does the sheet of a dish that is a choice on another', (tester) async {
+      await menuTold(tester, 'Combination Plates');
+      await tester.longPress(find.text('Combination Plate'));
+      await settled(tester);
+      await hold(tester, 'choice:entree_slot:gtc@0');
+      final sheet = find.byType(DishChoicesSheet);
+      Finder inside(String key) => find.descendant(of: sheet, matching: keyed('choice:$key@0'));
+      Future<void> tapOn(Finder button) async {
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await settled(tester);
+      }
+
+      final done = find.descendant(of: sheet, matching: find.widgetWithText(FilledButton, 'Done'));
+      bool goes() => tester.widget<FilledButton>(done).onPressed != null;
+      await tapOn(inside('rice:brown'));
+      expect((tester.widget<ChoiceTile>(inside('rice:brown')).available, goes()), (true, true));
+      await told(tester, {'rice:brown': Hub.nightOver, 'addons:sauce': null, 'SPRINGROLL:regular': null});
+      expect((tester.widget<ChoiceTile>(inside('rice:brown')).available, goes()), (false, false));
+      await tapOn(inside('rice:white'));
+      expect(goes(), isTrue);
+      await tapOn(find.descendant(of: sheet, matching: keyed('instruction:no')));
+      await tapOn(inside('addons:sauce')); // what is left off need not be there
+      expect(tester.widget<ChoiceTile>(inside('addons:sauce')).name, 'No Extra sauce');
+      expect(goes(), isTrue);
+      await tester.tap(find.descendant(of: sheet, matching: find.text('Cancel')));
+      await settled(tester);
+      expect(tile(tester, 'choice:side_slot:springroll@0').available, isFalse); // and the one behind it
+      await finish(tester);
+    });
+
+    testWidgets('its 86 button opens on how the dish stands by then', (tester) async {
+      await menuTold(tester, "Chef's Specials");
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      await told(tester, {'GTC:pint': Hub.nightOver});
+      await tester.tap(find.byTooltip('86 $gtc'));
+      await settled(tester);
+      expect(allLit(tester), ['today:GTC:pint', 'onSale:GTC:quart']);
+      await done(tester);
+      await finish(tester);
+    });
+
+    testWidgets('an order that changed is nothing to it, and a hub that is away leaves it as it is', (tester) async {
+      await menuTold(tester, "Chef's Specials");
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      t.hub.requests.clear();
+      live.changed(orders: ['o1']);
+      await settled(tester);
+      expect(t.hub.requests, isEmpty);
+      live
+        ..changed(topics: ['menu'])
+        ..down = true;
+      await settled(tester);
+      expect(tester.takeException(), isNull);
+      expect(tile(tester, 'choice:rice:white@0').selected, isTrue);
+      await finish(tester);
     });
   });
 
