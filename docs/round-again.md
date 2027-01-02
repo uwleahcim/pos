@@ -35,7 +35,9 @@ name on the tab. Nothing on it says `CHG`, for nothing changed (`printing.md`, "
 came late"). A hub from before that puts `CHG` before every drink of a second round.
 
 The line is on the menu once a drink went out to the check. A check that is closed has none, and neither has
-a to-go order.
+a to-go order. Closed at another screen while the list is up, the check takes the round all the same, like any
+dish that lands on it: the bar gets its ticket, the hub opens the check again, and the screen says so
+(`outbox.md`, "A check that opened again").
 
 Food is in no round. Another egg roll is one more on its own line (`voids.md`, "More of a sent dish").
 

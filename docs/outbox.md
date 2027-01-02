@@ -149,7 +149,7 @@ and the hub's words:
   closes by itself under a finger. Add puts the dish on the check as it did a moment before, and the line above
   says that the check is open again. 86 in that box opens the dish's board. (Until 2026-12-27 both did nothing:
   the dish somebody had just picked the choices of was on no check, and nobody was told.
-  `test/menu_gone_test.dart`.)
+  `test/menu_gone_test.dart`.) So does a round of drinks whose list is up just then (`round-again.md`).
 - **Nothing is kept of it.** It is no refusal, so the cloud gets no mark and the status card no row: the check
   is among the open checks, and its history says when it opened and after what.
 - **A check of an earlier day stays closed**, and the line says that: "Table A4: this check was closed on

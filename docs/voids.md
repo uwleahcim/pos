@@ -180,7 +180,8 @@ Since the audit of 2026-11-29 the hub judges every road to the same end by the r
   lets servers void with a reason alone, they open a closed check again without one. The hub opens one by
   itself, with nobody asked, when a dish lands on it: see "A closed check that takes a dish" below.
 - **A voided check takes nothing more**: a dish, a change to a dish (`set_line`), a payment, a discount
-  or a charge sent to it is refused (`order_voided`).
+  or a charge sent to it is refused (`order_voided`). Its screen says so where the menu stood, and has no
+  **Reopen**.
 
 The hub also writes `sent: true` into the void of a dish the kitchen has (only the hub writes `sent` and
 `stood_in`: from a screen both are dropped). Replaying the log goes by the

@@ -190,7 +190,11 @@ mixin _OrderView
               children: [
                 Icon(Icons.lock_outline_rounded, size: 36, color: scheme.outline),
                 const SizedBox(height: 12),
-                const Text('This check is closed. Reopen it to add items.'),
+                Text(
+                  known?.status == 'void'
+                      ? 'This check was voided. Nothing more goes on it.'
+                      : 'This check is closed. Reopen it to add items.',
+                ),
               ],
             ),
           );

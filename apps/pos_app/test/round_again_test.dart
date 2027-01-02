@@ -761,15 +761,20 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('a check that was closed on another screen while the list was up takes nothing', (tester) async {
+  testWidgets('a check that was closed on another screen while the list was up takes the round like any dish', (
+    tester,
+  ) async {
     final t = await pump(tester, lindasTab(evening()));
     await openRounds(tester);
     t.hub.orders.single['status'] = 'closed';
     await tester.pump(const Duration(seconds: 3)); // the check is read again
     await tester.pumpAndSettle();
+    expect(find.text('This check is closed. Reopen it to add items.'), findsOneWidget);
+    expect(key('round-sheet'), findsOneWidget, reason: 'nothing closes by itself under a finger');
     await tap(tester, key('round-fire'));
-    expect(t.hub.batches, isEmpty);
-    expect(find.byType(SnackBar), findsNothing);
+    // (the hub opens the check again and the screen says so, as for a dish: test/menu_gone_test.dart)
+    expect(t.hub.batches.single.map((op) => op['kind']), ['add_line', 'add_line', 'fire']);
+    expect(said(tester), 'Same round again: 3 dishes fired.');
     await stop(tester);
   });
 
