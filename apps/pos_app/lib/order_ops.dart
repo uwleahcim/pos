@@ -189,6 +189,7 @@ Op payOp(PayChoice choice, {required String paymentId, required String due, Stri
       'amount': choice.amount ?? due,
       'tendered': ?choice.tendered,
       if (choice.note.isNotEmpty) 'note': choice.note,
+      'check': ?choice.check,
       'by': ?by,
     },
   );

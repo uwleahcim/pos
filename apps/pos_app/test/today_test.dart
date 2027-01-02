@@ -290,6 +290,23 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('says when more was paid than a check comes to, and where to find which', (tester) async {
+      final over = {...openCheck('o3', table: '5'), 'over': '10.00'};
+      Map<String, dynamic> day(int checks) => {
+        ...evening(),
+        'paid_over': [for (var n = 0; n < checks; n++) over],
+      };
+      await pumpToday(tester);
+      expect(find.byKey(const ValueKey('today-paid-over')), findsNothing);
+      await stop(tester);
+      await pumpToday(tester, today: tonight(day: day(1)));
+      expect(said(tester, 'today-paid-over'), '1 check was paid more than it comes to: see The day.');
+      await stop(tester);
+      await pumpToday(tester, today: tonight(day: day(2)));
+      expect(said(tester, 'today-paid-over'), '2 checks were paid more than they come to: see The day.');
+      await stop(tester);
+    });
+
     testWidgets('lists five open checks until asked for all', (tester) async {
       await pumpToday(tester, today: busy());
       expect(row(tester, 'today-open'), containsAllInOrder(['Open checks', '7', r'$28.00 not paid yet']));

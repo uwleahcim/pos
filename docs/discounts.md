@@ -123,6 +123,12 @@ It is one batch of `discount` operations, one for each dish, each with its own `
 - **A big party's gratuity goes on for guests somebody counted.** See below.
 - **Added by staff**: offered at the bottom of the discount sheet when the rules define any (none by
   default).
+- **A percentage goes on a check once**, whoever puts it on. Two people who both added 18% charged the table
+  36%, and nothing said so (the shift test of 2026-12-25 put 50.00 of gratuity on a check of 13.90). The
+  second one is told "Catering service is on this check already." The same goes for what the hub puts on by
+  itself: a gratuity a small party agreed to does not come a second time when two more sit down, and one the
+  hub put on is not added again by hand. Taken off, it can go on again.
+- **A fixed amount goes on as often as somebody puts it on**: two bottles, two corkages.
 
 ### A big party's gratuity
 
@@ -151,10 +157,12 @@ tap, as they were. A check that was open while the hub was updated keeps what is
 For whoever works on the code: `pos/orders/party.py` says how many guests are counted, and `check_for` puts the
 charges on for those. The answer of an open check lists the charges that go on such a check by themselves in its
 `charge_table`: what each is, from how many guests on (`min_party`), and where it stands on this one (`stands`:
-`on`; `off`, taken off; `waits`, nobody counted the guests; `few`, it is for a larger party). The app reads them
-as `OwnCharge`: `TicketPanel` offers the ones that wait (the row `charge-waits-<id>`), and `estimateCheck` puts
-them on and takes them off as the party on the screen grows and shrinks, with no hub in reach as with one
-(`offline-totals.md`). Tests: `backend/tests/orders/test_guests_nobody_counted.py`,
+`on`; `off`, taken off, or put on by hand; `waits`, nobody counted the guests; `few`, it is for a larger
+party). The app reads them as `OwnCharge`: `TicketPanel` offers the ones that wait (the row
+`charge-waits-<id>`), and `estimateCheck` puts them on and takes them off as the party on the screen grows and
+shrinks, with no hub in reach as with one (`offline-totals.md`). A `charge` for a percentage that stands on the
+check, or for one the hub put on, is refused with `already_on` (`charges_on` in `pos/orders/check.py`). Tests:
+`backend/tests/orders/test_guests_nobody_counted.py`, `backend/tests/orders/test_charge_once.py`,
 `apps/pos_app/test/guests_nobody_counted_test.dart`, and the shared examples about a table nobody counted and
 about a party in `backend/tests/contract/golden.json`.
 

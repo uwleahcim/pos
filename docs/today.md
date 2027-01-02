@@ -48,8 +48,10 @@ Under the pace, what the whole of that day came to last week, and two buttons: *
 **Open checks**: how many are open at this moment and what is not yet paid on them. The oldest come first:
 a check left open from an earlier day stands at the top with the day it is from, then tonight's with the
 server and how long each has been open. Five are listed; **Show all** lists the rest. A line in red says
-how many dishes were never sent to the kitchen, and each check says how many of them it holds. A tap on a
-check opens its history, for whoever may read a check's history (`check-history.md`).
+how many dishes were never sent to the kitchen, and each check says how many of them it holds. Under the
+list stands how many checks were closed without being paid in full, and how many were paid more than they
+come to (`voids.md`): **The day in full** names them. A tap on a check opens its history, for whoever may
+read a check's history (`check-history.md`).
 
 **Came off the checks**: the voids, the comps and discounts, what was taken off before sending, and checks
 voided whole, each with what it came to. **Voids and comps report** lists each one, with who and why.

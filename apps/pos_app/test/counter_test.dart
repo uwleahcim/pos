@@ -445,8 +445,9 @@ void main() {
     expect((payment.paymentId, payment.pending, payment.tendered), ('P9', true, '20.00'));
     expect(order.hasPaid, isTrue);
 
-    final estimate = estimateCheck(check, order, const {});
-    expect((estimate.estimated, estimate.total, estimate.paid, estimate.due), (true, '10.71', '10.71', '0.00'));
+    // money taken changes nothing about what the check comes to: that is still the hub's own figure
+    final now = estimateCheck(check, order, const {});
+    expect((now.estimated, now.total, now.paid, now.due), (false, '10.71', '10.71', '0.00'));
     expect(estimateCheck(check, hub, const {}), same(check));
   });
 

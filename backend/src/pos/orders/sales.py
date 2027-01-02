@@ -45,7 +45,8 @@ The figures add up:
 
 `day_sheet` is the same days laid out for a spreadsheet, a line a day and a line of totals under them: the
 figures a bookkeeper enters (docs/sales-report.md, "For the accountant"). Every figure in it is one the
-sales or the day's report shows, and every sale and every payment is in it.
+sales or the day's report shows, and every sale and every payment is in it. A line ties out by itself (`SETTLES`):
+total = money taken - for other days - on voided checks + paid on other days + still owed - paid over.
 """
 
 from __future__ import annotations
@@ -498,6 +499,17 @@ def _no_cost() -> list[Any]:
     return [ZERO, 0, ZERO]
 
 
+SETTLES = {
+    "due": "Still owed",
+    "over": "Paid over",
+    "paid_other_days": "Paid on other days",
+    "for_other_days": "Taken for other days",
+    "on_voided": "Taken on voided checks",
+}
+"""What stands between what a day's checks come to and the money taken on it, by the names the day's report has for
+each (`money` there), and as the accountant's sheet heads it."""
+
+
 def _a_day() -> dict[str, Any]:
     """One day of a span with nothing on it yet: its sales as the span adds them up, the checks charged no
     tax, what came off, and the money taken by how it was paid."""
@@ -509,6 +521,7 @@ def _a_day() -> dict[str, Any]:
         "voids": {"count": 0, "amount": ZERO},  # sent dishes voided in the day, on whatever check
         "voided_checks": {"count": 0, "amount": ZERO},  # the day's checks voided whole
         "taken": {},  # how it was paid -> how much
+        **dict.fromkeys(SETTLES, ZERO),
         "sold": {},  # (dish, menu entry) -> what it sold for
         "cost": _no_cost(),
     }
@@ -561,8 +574,13 @@ class _Span:
             if self.since <= at_ms < self.until:
                 self.taken.add(method, amount, method=method)
                 self.taken_total += amount
-                taken = self.days[localtime.service_day_of(at_ms)]["taken"]
-                taken[method] = taken.get(method, ZERO) + amount
+                then = localtime.service_day_of(at_ms)
+                day = self.days[then]
+                day["taken"][method] = day["taken"].get(method, ZERO) + amount
+                if sale.void:
+                    day["on_voided"] += amount
+                elif sale.day != then:
+                    day["for_other_days"] += amount
         for at_ms, amount in sale.voids:
             if self.since <= at_ms < self.until:
                 voids = self.days[localtime.service_day_of(at_ms)]["voids"]
@@ -617,6 +635,12 @@ class _Span:
         day["gratuity"] += sale.gratuity
         day["tax"] += sale.tax
         day["total"] += sale.total
+        for at_ms, _, amount in sale.payments:
+            if localtime.service_day_of(at_ms) != sale.day:
+                day["paid_other_days"] += amount
+        paid = sum((amount for _, _, amount in sale.payments), ZERO)
+        day["due"] += max(sale.total - paid, ZERO)
+        day["over"] += max(paid - sale.total, ZERO)
         if sale.exempt is not None:
             day["exempt"]["count"] += 1
             day["exempt"]["sales"] += sale.total
@@ -750,7 +774,8 @@ class _Span:
         of the span, sold on or not; and `total`, the line that adds them up. Amounts are plain figures with
         two decimals and what came off a sale is written as it is (no minus sign), so a spreadsheet adds
         the columns as they stand. Where the location has more than one menu, a column for each splits the
-        dishes sold; the money taken has a column for each way of paying."""
+        dishes sold; the money taken has a column for each way of paying, and behind it stands what is between
+        the money and the total (`SETTLES`)."""
         named: dict[tuple[str | None, str], str] = {}
 
         def by_menu(sold: Mapping[tuple[str | None, str], Decimal]) -> dict[str, Decimal]:
@@ -796,6 +821,7 @@ class _Span:
                 row["voided_checks"]["amount"],
                 *(taken.get(how, ZERO) for how in methods),
                 sum(taken.values(), ZERO),
+                *(row[figure] for figure in SETTLES),
             ]
 
         def written(name: str, line: Sequence[int | Decimal]) -> list[str]:
@@ -828,6 +854,7 @@ class _Span:
                 "Checks voided whole, amount",
                 *(_cell(PAID_AS.get(how, how)) for how in methods),
                 "Money taken",
+                *SETTLES.values(),  # the last ones, so that every column before stands where it always stood
             ],
             "rows": [written(day.isoformat(), line) for day, line in lines.items()],
             "total": written("Total", total),

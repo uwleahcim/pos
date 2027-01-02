@@ -579,9 +579,10 @@ def the_prep_list() -> None:
 
 
 def the_days_report() -> None:
-    """Monday's evening as `tests/orders/test_day.py` rings it, with a table for the PTA charged no tax and
-    Amy on the clock since nine."""
+    """Monday's evening as `tests/orders/test_day.py` rings it, with a table for the PTA charged no tax, a
+    dollar taken for Lee's order once more while no hub answered, and Amy on the clock since nine."""
     h = evening(Hub(now=at(19, day=15), clock_on=True))
+    h.op("o2", "pay", at(21, 1), payment_id="again", method="cash", amount="1.00", by="Ben", offline=True)
     supper(h, "o7", table="9")
     assert exempt(h, "o7", at(21, 5))["refused"] == []
     assert h.c.post("/timeclock/punch", json={"device": "t1", "pin": "1111", "action": "in"}).status_code == 200
@@ -595,7 +596,7 @@ def the_days_report() -> None:
     assert [report[name]["count"] for name in ("voids", "voided_checks", "later")] == [1, 1, 1]
     # the money by how it was paid, and what of it was for a check of another day
     assert [(row["method"], row["amount"]) for row in report["money"]["taken"]] == [
-        ("cash", "25.00"),
+        ("cash", "26.00"),
         ("card", "8.84"),
         ("elsewhere", "18.14"),
     ]
@@ -606,6 +607,10 @@ def the_days_report() -> None:
         ["o4"],
         ["y1"],
     ]
+    # and the one with money to give back
+    (lee,) = report["paid_over"]
+    assert (lee["order_id"], lee["customer_name"], lee["due"], lee["over"]) == ("o2", "Lee", "0.00", "1.00")
+    assert report["money"]["over"] == "1.00"
     assert (report["earlier"][0]["day"], report["unsent"]) == ("2026-11-15", 2)
     # the check charged no tax, with for whom and the tax that was not charged
     (pta,) = report["tax_exempt"]["checks"]
@@ -776,10 +781,14 @@ def the_sales_sheet() -> None:
     assert (answer["first"], answer["last"], answer["running"]) == ("2026-11-09", "2026-11-16", True)
     # a line for each of the eight days and one of totals, each as wide as the names of the columns
     assert len(answer["rows"]) == 8
-    assert {len(line) for line in (answer["columns"], answer["total"], *answer["rows"])} == {24}
+    assert {len(line) for line in (answer["columns"], answer["total"], *answer["rows"])} == {29}
     monday = dict(zip(answer["columns"], answer["rows"][-1], strict=True))
     assert (monday["Day"], monday["Checks"], monday["Net sales"]) == ("2026-11-16", "5", "77.05")
     assert (monday["Cash"], monday["Card"], monday["Money taken"]) == ("21.61", "10.00", "31.61")
+    # and what stands between the day's total and that money: here only what is still owed
+    between = ["Still owed", "Paid over", "Paid on other days", "Taken for other days", "Taken on voided checks"]
+    assert answer["columns"][-5:] == between
+    assert [monday[name] for name in between] == ["50.84", "0.00", "0.00", "0.00", "0.00"]
     assert answer["total"][:3] == ["Total", "6", "11"]
 
 

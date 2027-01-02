@@ -125,6 +125,12 @@ class UnpaidCheck(DayCheck):
     closed_with: ClosedWith | None  # null where the hub asked nobody
 
 
+class PaidOverCheck(DayCheck):
+    """A check more was paid on than it comes to, open or closed."""
+
+    over: Money  # by how much
+
+
 class EarlierCheck(DayCheck):
     """A check still open from a day before this one."""
 
@@ -191,8 +197,9 @@ class DayFigures(TypedDict):
     later: DayCount  # rung in during the day for a later one: that day's sale
     money: DayMoney
     tax_exempt: DayExempt
-    open: list[DayCheck]  # the oldest first, like the two lists after it
+    open: list[DayCheck]  # the oldest first, like the three lists after it
     unpaid: list[UnpaidCheck]  # closed with something still due
+    paid_over: list[PaidOverCheck]
     earlier: list[EarlierCheck]  # only for the day that is running
     unsent: int
 

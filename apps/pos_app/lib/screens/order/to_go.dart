@@ -112,38 +112,36 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     );
     if (choice == null || !mounted) return;
     _sentHere = true;
-    await _appendAll([if (choice.takesMoney) _payOp(choice, check.due), ..._settleQuote(_order ?? order), fireOp('*')]);
+    final paid = choice.takesMoney ? _payOp(choice, check.due) : null;
+    await _appendAll([?paid, ..._settleQuote(_order ?? order), fireOp('*')]);
     if (!mounted) return;
-    await _showChange(choice, check.due);
+    if (paid != null) await showChange(context, outbox: widget.outbox, paid: paid);
     if (mounted) Navigator.of(context).pop();
   }
 
   /// The payment [choice] makes, of what it says was taken (the whole of [due] where it names no amount).
   Op _payOp(PayChoice choice, String due) => payOp(choice, paymentId: widget.outbox.newId(), due: due, by: _staffName);
 
-  /// The change to hand back, when more cash was handed over than was taken.
-  Future<void> _showChange(PayChoice choice, String due) async {
-    final change = choice.tendered == null ? 0 : cents(choice.tendered!) - cents(choice.amount ?? due);
-    if (change <= 0) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Change \$${money(change)}', key: const ValueKey('change-due')),
-        actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
-      ),
-    );
-  }
-
   /// Money taken on a to-go order and nothing else (docs/catering.md): a deposit on an order for a later
   /// day before it is sent, or what is still due on one the kitchen already has. Any part of what is due
-  /// can be taken; the screen stays on the order.
-  Future<void> _pay(Order order, Check check) async {
+  /// can be taken; the screen stays on the order. One that is paid a check a bag asks for one of them at a
+  /// time, [only] first (docs/split.md, "Paying").
+  Future<void> _pay(Order order, Check check, {int? only}) async {
     final choice = await showDialog<PayChoice>(
       context: context,
-      builder: (_) => PayDialog(due: check.due, channel: order.channel, partial: true, sends: false),
+      builder: (_) => PayDialog(
+        due: check.due,
+        channel: order.channel,
+        partial: true,
+        sends: false,
+        checks: checksOwing(check, order),
+        check: only,
+        whole: wholeName(order),
+      ),
     );
     if (choice == null || !choice.takesMoney || !mounted) return;
-    await _appendAll([_payOp(choice, check.due)]);
-    if (mounted) await _showChange(choice, check.due);
+    final paid = _payOp(choice, check.due);
+    await _append(paid);
+    if (mounted) await showChange(context, outbox: widget.outbox, paid: paid);
   }
 }

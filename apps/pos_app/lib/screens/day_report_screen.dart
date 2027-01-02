@@ -138,9 +138,10 @@ class _DayReportScreenState extends State<DayReportScreen> {
   String _time(int? atMs) =>
       atMs == null ? '' : TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(atMs)).format(context);
 
-  /// A check that still needs something: a tap opens its whole history (docs/check-history.md).
-  Widget _check(DayCheck check, {String? note}) => InkWell(
-    key: ValueKey('day-check:${check.orderId}'),
+  /// A check that still needs something: a tap opens its whole history (docs/check-history.md). One that is
+  /// [over] says by how much it was paid over, and what it owes on any other list.
+  Widget _check(DayCheck check, {String? note, bool over = false}) => InkWell(
+    key: ValueKey(over ? 'day-paid-over:${check.orderId}' : 'day-check:${check.orderId}'),
     onTap: () => Navigator.of(context).push(
       PosPageRoute<void>(
         builder: (_) => CheckHistoryScreen(api: widget.api, token: widget.token, orderId: check.orderId),
@@ -148,7 +149,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
     ),
     child: _Line(
       check.where,
-      dollars(check.due),
+      over ? '${dollars(check.over)} over' : dollars(check.due),
       under: [
         ?note,
         if (check.server.isNotEmpty) check.server,
@@ -168,7 +169,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
     return [
       ReportHeading(
         report.today ? 'Still open' : 'Still open from this day',
-        total: report.allClosed ? '' : dollars(report.due),
+        total: isMoney(report.due) ? dollars(report.due) : '',
         key: const ValueKey('day-open'),
       ),
       if (report.allClosed)
@@ -195,12 +196,16 @@ class _DayReportScreenState extends State<DayReportScreen> {
           _Label('Closed, but not paid in full'),
           for (final check in report.unpaid) _check(check),
         ],
+        if (report.paidOver.isNotEmpty) ...[
+          const _Label('Paid more than they come to'),
+          for (final check in report.paidOver) _check(check, over: true),
+        ],
         if (report.earlier.isNotEmpty) ...[
           _Label('Open from earlier days'),
           for (final check in report.earlier)
             _check(check, note: local.formatShortMonthDay(DateTime.tryParse(check.day) ?? report.day)),
         ],
-        if (report.open.isNotEmpty || report.unpaid.isNotEmpty || report.earlier.isNotEmpty)
+        if ([report.open, report.unpaid, report.paidOver, report.earlier].any((list) => list.isNotEmpty))
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(

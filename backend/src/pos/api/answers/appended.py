@@ -47,6 +47,15 @@ class ReopenedCheck(TypedDict):
     message: str
 
 
+class ShutCheck(TypedDict):
+    """A check that was closed on an earlier day and stays closed, with something new on it because of this
+    batch (`pos.orders.closed`, `over`): the screen says so."""
+
+    order_id: str
+    after: str  # the operation of this batch that put it there
+    message: str
+
+
 class Appended(TypedDict):
     """What became of a batch: the operations that are new to the log (`accepted`; one sent twice is in the
     log and not in this list), the ones refused, and what the new ones set off."""
@@ -58,6 +67,8 @@ class Appended(TypedDict):
     refused: list[RefusedOp]
     # there only when the batch left a closed check open again: something landed on it that is owed or cooked
     reopened: NotRequired[list[ReopenedCheck]]
+    # there only when something landed on a check that was closed on an earlier day
+    stays_closed: NotRequired[list[ShutCheck]]
 
 
 __all__ = ["Appended"]

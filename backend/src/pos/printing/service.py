@@ -54,6 +54,7 @@ from ..orders.bag import FIELD as BAG
 from ..orders.bag import bag_lines, bag_of
 from ..orders.bags import FIELD as BAG_NAMES
 from ..orders.bags import bag_names, bag_words, bags_of
+from ..orders.closed import over
 from ..restaurant import Restaurant
 from ..sync.hlc import wall_clock_ms
 from ..sync.oplog import Line, Op, OrderState, in_words, is_delivery, replay, whole_number
@@ -352,7 +353,8 @@ class PrintService:
         """Called after operations are stored. Each order's tickets come from comparing the order before and
         after this batch, so a fire prints only lines not sent yet, a void of a sent line prints at once,
         and a change (void plus a new line plus a fire, sent together) prints as one ticket. A batch taken
-        while no backend answered prints headed "late", with the time the operator took it.
+        while no backend answered prints headed "late", with the time the operator took it, and not at all
+        for a check that was closed on an earlier day (`pos.orders.closed.over`).
 
         An allergy told, changed or taken off after dishes went to the kitchen prints a ticket of its own at
         every station that has some of them, headed ALLERGY and listing those dishes: the tickets the cooks
@@ -395,8 +397,10 @@ class PrintService:
             everything = ops_of(order_id)
             before = replay([op for op in everything if op.op_id not in new], order_id)
             after = replay(everything, order_id)
-            sent, voided = kitchen_changes(before, after)
             now = self._now()
+            if over(after, now):
+                continue  # closed on an earlier day: whoever it was for has gone home
+            sent, voided = kitchen_changes(before, after)
             waiting: frozenset[str] = frozenset()  # the dishes still on hold after this batch
             out: frozenset[str] = frozenset()  # the dishes that were on hold and print with this batch
             if is_to_go(after):

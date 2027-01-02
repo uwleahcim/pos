@@ -1289,6 +1289,12 @@
      },
      "type": "array"
     },
+    "stays_closed": {
+     "items": {
+      "$ref": "#/components/schemas/ShutCheck"
+     },
+     "type": "array"
+    },
     "texts": {
      "items": {
       "$ref": "#/components/schemas/SentText"
@@ -4307,6 +4313,12 @@
      },
      "type": "array"
     },
+    "paid_over": {
+     "items": {
+      "$ref": "#/components/schemas/PaidOverCheck"
+     },
+     "type": "array"
+    },
     "sales": {
      "$ref": "#/components/schemas/DaySales"
     },
@@ -4374,6 +4386,7 @@
     "tax_exempt",
     "open",
     "unpaid",
+    "paid_over",
     "earlier",
     "unsent",
     "clock"
@@ -15063,6 +15076,112 @@
    ],
    "type": "object"
   },
+  "PaidOverCheck": {
+   "properties": {
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "over": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "const": true,
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "server",
+    "order_type",
+    "status",
+    "total",
+    "paid",
+    "due",
+    "unsent",
+    "opened_ms",
+    "over"
+   ],
+   "type": "object"
+  },
   "PaperBarcode": {
    "properties": {
     "align": {
@@ -23326,6 +23445,25 @@
    ],
    "type": "object"
   },
+  "ShutCheck": {
+   "properties": {
+    "after": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "after",
+    "message"
+   ],
+   "type": "object"
+  },
   "SignedIn": {
    "properties": {
     "expires": {
@@ -28932,6 +29070,12 @@
      },
      "type": "array"
     },
+    "paid_over": {
+     "items": {
+      "$ref": "#/components/schemas/PaidOverCheck"
+     },
+     "type": "array"
+    },
     "sales": {
      "$ref": "#/components/schemas/DaySales"
     },
@@ -28999,6 +29143,7 @@
     "tax_exempt",
     "open",
     "unpaid",
+    "paid_over",
     "earlier",
     "unsent",
     "clock"

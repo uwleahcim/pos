@@ -1,10 +1,15 @@
 part of '../order_screen.dart';
 
-/// "Paid cash (tendered 20.00)", "Paid elsewhere · sending"; "Paid online" for what the website took.
-String _paymentLabel(Payment p) => [
+/// "Paid cash (tendered 20.00)", "Paid elsewhere · sending"; "Paid online" for what the website took. One for
+/// one of a split table's checks names it: "Paid cash · check 2", "Paid cash · bag 2".
+String _paymentLabel(Payment p, Order order) => [
   paidOnline(p) ? paidOnlineNote : 'Paid ${p.method}${p.tendered != null ? ' (tendered ${p.tendered})' : ''}',
+  if (p.check case final number?) '${_checkWord(order, number)} $number',
   if (p.pending) 'sending',
 ].join(' · ');
+
+/// "check", or "part" and "bag" where check [number] is one: the first word of what it is called.
+String _checkWord(Order order, int number) => partName(order, number).split(' ').first.toLowerCase();
 
 /// "Manager comp · on Peking Duck · Mike approved"; for a guest's points, "Points · 50 points · Mike approved".
 String _discountLabel(CheckDiscount d, Check check) {
@@ -241,11 +246,15 @@ class _TotalRow extends StatelessWidget {
     this.onTap,
     this.action,
     this.offered = false,
+    this.warn = false,
   });
 
   final String label;
   final String amount;
   final bool strong;
+
+  /// Somebody has to see to it: the row in the colour of trouble.
+  final bool warn;
 
   /// A button between the label and the amount (the Bill button on the total).
   final Widget? action;
@@ -260,7 +269,10 @@ class _TotalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final baseStyle = strong
-        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)
+        ? theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: warn ? theme.colorScheme.error : null,
+          )
         : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final row = Row(
       children: [

@@ -204,6 +204,37 @@ PLACED = [
 ]
 
 
+ON_TWO = [a_dish("a", checks=[1]), a_dish("b", checks=[2]), a_dish("c", checks=[2])]  # 10.71 and 21.40 with the tax
+
+PAID: list[tuple[str, dict[str, Any], list[tuple[str, int | None]]]] = [
+    ("one check's own money", {"by": "dish"}, [("21.40", 2)]),
+    ("a part of what it comes to", {"by": "dish"}, [("5.00", 2)]),
+    ("the table's money fills the checks in order", {"by": "dish"}, [("15.00", None)]),
+    ("a check's own money before the table's", {"by": "dish"}, [("21.40", None), ("10.71", 1)]),
+    ("a dish it paid for went to another check", {"by": "dish"}, [("30.00", 2)]),
+    ("more than the table comes to", {"by": "dish"}, [("5.00", 1), ("40.00", 2)]),
+    ("a check that is not there any more", {"by": "dish"}, [("10.70", 5), ("2.00", 1)]),
+    ("two for one check, and the table's between them", {"by": "dish"}, [("10.70", 2), ("3.00", None), ("10.70", 2)]),
+    ("a part of an even split, and the table's", {"by": "even", "ways": 3}, [("10.70", 2), ("20.00", None)]),
+]
+"""Who paid how much, in this order, and for which check: None for the table as a whole."""
+
+
+def paid_cases() -> list[dict[str, Any]]:
+    out = []
+    for name, split, payments in PAID:
+        ops = [op(0, "create", table="12", split=split)]
+        ops += [op(n + 1, "add_line", **dish) for n, dish in enumerate(ON_TWO)]
+        for n, (amount, on) in enumerate(payments):
+            named = {} if on is None else {"check": on}
+            ops.append(op(10 + n, "pay", payment_id=f"p{n}", method="cash", amount=amount, **named))
+        check = check_for(replay(ops), massachusetts(), default_rules())
+        checks = [{key: part[key] for key in ("check", "total", "paid", "due")} for part in check["checks"]]
+        said = [{"amount": amount, "check": on} for amount, on in payments]
+        out.append({"name": name, "payments": said, "checks": checks})
+    return out
+
+
 def split_cases() -> dict[str, Any]:
     placing = []
     for name, split, dishes in PLACED:
@@ -226,6 +257,7 @@ def split_cases() -> dict[str, Any]:
             for amount, n in PARTS
         ],
         "placed": placing,
+        "paid": paid_cases(),
     }
 
 
@@ -1020,6 +1052,10 @@ def test_the_examples_cover_what_they_are_for():
     # (two figures side by side take the room of one letter)
     assert matrix["12" * 70] and matrix["é" * 35 + "12345678"] and not matrix["é" * 35 + "123456789"]
     assert matrix["é" * 35 + "1a2b"] and not matrix["é" * 35 + "1a2b3"]
+    paid = {case["name"]: [(c["paid"], c["due"]) for c in case["checks"]] for case in paid_cases()}
+    assert paid["a check's own money before the table's"] == [("10.71", "0.00"), ("21.40", "0.00")]
+    assert paid["a dish it paid for went to another check"] == [("8.60", "2.11"), ("21.40", "0.00")]
+    assert paid["more than the table comes to"] == [("10.71", "0.00"), ("34.29", "0.00")]
     cases = {case["name"]: case for case in build()["estimate"]}
     two = cases["a beer and a second tea go on where drinks pay a tax of their own"]["expected"]
     assert [t["component"] for t in two["tax_lines"]] == ["state", "liquor"]

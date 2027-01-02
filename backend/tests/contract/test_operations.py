@@ -302,7 +302,7 @@ def an_evening() -> TestClient:
         payload("i", "discount", 9, discount_id="D1", reason="loyalty", kind="percent", value="10", applied_by="Amy"),
         payload("j", "remove_discount", 10, discount_id="D1", **amy),
         payload("k", "charge", 11, charge_id="C1", code="auto_gratuity", applied_by="Amy", **amy),
-        payload("l", "charge", 12, charge_id="C2", code="auto_gratuity", applied_by="Amy", **amy),
+        payload("l", "charge", 12, charge_id="C2", code="delivery_fee", applied_by="Amy", **amy),
         payload("m", "remove_charge", 13, charge_id="C2", **amy),
         payload("n", "set_field", 14, split={"by": "seat"}, note="by the window", **amy),
         payload("o", "pay", 15, payment_id="P1", method="cash", amount="10.00", tendered="20.00", check=1, **amy),
