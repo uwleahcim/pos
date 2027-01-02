@@ -206,6 +206,18 @@ void main() {
       });
     }
 
+    final ranOut = part(cases, 'ran_out');
+    for (final c in rows(ranOut['cases'])) {
+      test('and once it ran out: ${c['name']}', () {
+        final read = ItemDetail.fromJson({...part(ranOut, 'dish'), 'variants': ?c['variants']});
+        final request = LineRequest.fromJson(part(c, 'request'));
+        final now = markedDish(read, {for (final id in c['out'] as List) id as String: false});
+        final size = now.variants.singleWhere((size) => size.variantId == request.variantId);
+        final here = localPrice('${now.name} (${size.name})', now.variants, now, request);
+        expect((here.unitPrice, '${here.problems}'), (c['unit_price'], '${c['problems']}'));
+      });
+    }
+
     test('a choice still missing is asked for in the same words', () {
       for (final c in rows(cases['asked'])) {
         expect(chooseWords(c['group'] as String, on: c['on'] as String?), c['words']);

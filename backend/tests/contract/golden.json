@@ -4496,6 +4496,850 @@
    }
   ]
  },
+ "ran_out": {
+  "dish": {
+   "item": "GTC",
+   "name": "General Tso's Chicken",
+   "kind": "standard",
+   "variants": [
+    {
+     "variant_id": "GTC:pint",
+     "name": "Pint",
+     "price": "13.95",
+     "price_source": "variant_base",
+     "status": "available",
+     "left": null,
+     "until": null
+    },
+    {
+     "variant_id": "GTC:quart",
+     "name": "Quart",
+     "price": "24.95",
+     "price_source": "variant_base",
+     "status": "available",
+     "left": null,
+     "until": null
+    }
+   ],
+   "groups": [
+    {
+     "group_id": "addons",
+     "name": "Add-ons",
+     "min_select": 0,
+     "max_select": null,
+     "free_count": 1,
+     "allow_quantity": true,
+     "options": [
+      {
+       "option_id": "addons:shrimp",
+       "name": "Add shrimp",
+       "price": "3.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "加虾",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": 3
+      },
+      {
+       "option_id": "addons:sauce",
+       "name": "Extra sauce",
+       "price": "0.50",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "多汁",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "addons:nomsg",
+       "name": "No MSG",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "不要味精",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "addons:sauceside",
+       "name": "Sauce on side",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "汁另放",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "sides",
+     "name": "Pick two sides",
+     "min_select": 2,
+     "max_select": 2,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "sides:rolls",
+       "name": "Spring roll",
+       "price": "1.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": "SPRINGROLL:regular",
+       "status": "available",
+       "kitchen_label": "春卷",
+       "linked_item": "SPRINGROLL",
+       "groups": [
+        {
+         "group_id": "sauce",
+         "name": "Sauce",
+         "min_select": 1,
+         "max_select": 1,
+         "free_count": 0,
+         "allow_quantity": false,
+         "options": [
+          {
+           "option_id": "sauce:duck",
+           "name": "Duck sauce",
+           "price": "0.50",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "鸭",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "sauce:soy",
+           "name": "Soy sauce",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "酱",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          }
+         ],
+         "words": {
+          "extra": "2",
+          "side": "1",
+          "light": "1"
+         }
+        }
+       ],
+       "max_qty": null
+      },
+      {
+       "option_id": "sides:wings",
+       "name": "Chicken wings",
+       "price": "2.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": "WINGS:6pc",
+       "status": "available",
+       "kitchen_label": "鸡翅",
+       "linked_item": "WINGS",
+       "groups": [
+        {
+         "group_id": "spice",
+         "name": "Spice level",
+         "min_select": 1,
+         "max_select": 1,
+         "free_count": 0,
+         "allow_quantity": false,
+         "options": [
+          {
+           "option_id": "spice:mild",
+           "name": "Mild",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "少辣",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "spice:medium",
+           "name": "Medium",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": null,
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          },
+          {
+           "option_id": "spice:extra",
+           "name": "Extra spicy",
+           "price": "0.00",
+           "price_mode": "delta",
+           "is_default": false,
+           "linked_variant": null,
+           "status": "available",
+           "kitchen_label": "加辣",
+           "linked_item": null,
+           "groups": [],
+           "max_qty": null
+          }
+         ],
+         "words": {
+          "extra": "2",
+          "side": "1",
+          "light": "1"
+         }
+        }
+       ],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    },
+    {
+     "group_id": "rice",
+     "name": "Choice of rice",
+     "min_select": 1,
+     "max_select": 1,
+     "free_count": 0,
+     "allow_quantity": false,
+     "options": [
+      {
+       "option_id": "rice:white",
+       "name": "White rice",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": null,
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "rice:brown",
+       "name": "Brown rice",
+       "price": "1.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "糙米",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      },
+      {
+       "option_id": "rice:none",
+       "name": "No rice",
+       "price": "0.00",
+       "price_mode": "delta",
+       "is_default": false,
+       "linked_variant": null,
+       "status": "available",
+       "kitchen_label": "不要饭",
+       "linked_item": null,
+       "groups": [],
+       "max_qty": null
+      }
+     ],
+     "words": {
+      "extra": "2",
+      "side": "1",
+      "light": "1"
+     }
+    }
+   ],
+   "tax_class": "prepared_food",
+   "station": "wok",
+   "second_name": "左宗棠鸡"
+  },
+  "cases": [
+   {
+    "name": "nothing that is on it",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "addons",
+       "option_id": "addons:sauce"
+      },
+      {
+       "group_id": "addons",
+       "option_id": "addons:shrimp"
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "30.95",
+    "problems": [],
+    "out": [
+     "rice:none"
+    ]
+   },
+   {
+    "name": "two extras, the later one on the menu picked first",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "addons",
+       "option_id": "addons:sauce"
+      },
+      {
+       "group_id": "addons",
+       "option_id": "addons:shrimp"
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "Extra sauce is sold out",
+     "Add shrimp is sold out"
+    ],
+    "out": [
+     "addons:shrimp",
+     "addons:sauce"
+    ]
+   },
+   {
+    "name": "the extra that was free, and so the next one is",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "addons",
+       "option_id": "addons:sauce"
+      },
+      {
+       "group_id": "addons",
+       "option_id": "addons:shrimp",
+       "qty": 2
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "30.95",
+    "problems": [
+     "Extra sauce is sold out"
+    ],
+    "out": [
+     "addons:sauce"
+    ]
+   },
+   {
+    "name": "an extra nobody wants",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "addons",
+       "option_id": "addons:shrimp",
+       "prefix": "no"
+      },
+      {
+       "group_id": "addons",
+       "option_id": "addons:sauce"
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [],
+    "out": [
+     "addons:shrimp"
+    ]
+   },
+   {
+    "name": "an extra, with the rice still to pick",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "addons",
+       "option_id": "addons:shrimp"
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "Add shrimp is sold out",
+     "Choose rice"
+    ],
+    "out": [
+     "addons:shrimp"
+    ]
+   },
+   {
+    "name": "the rice",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "White rice is sold out"
+    ],
+    "out": [
+     "rice:white"
+    ]
+   },
+   {
+    "name": "one side, with the other still to pick",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "26.95",
+    "problems": [
+     "Pick two sides",
+     "Chicken wings is sold out"
+    ],
+    "out": [
+     "WINGS:6pc"
+    ]
+   },
+   {
+    "name": "a side with its own question open",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings"
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "Chicken wings is sold out",
+     "Choose spice level for Chicken wings"
+    ],
+    "out": [
+     "WINGS:6pc"
+    ]
+   },
+   {
+    "name": "both sides, the later one on the menu picked first",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "Chicken wings is sold out",
+     "Spring roll is sold out"
+    ],
+    "out": [
+     "SPRINGROLL:regular",
+     "WINGS:6pc"
+    ]
+   },
+   {
+    "name": "nothing, with a question open on each side",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings"
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls"
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "Choose spice level for Chicken wings",
+     "Choose sauce for Spring roll"
+    ],
+    "out": []
+   },
+   {
+    "name": "what is on a side",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "Soy sauce is sold out"
+    ],
+    "out": [
+     "sauce:soy"
+    ]
+   },
+   {
+    "name": "the size, an extra and a side, with the rice still to pick",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "addons",
+       "option_id": "addons:shrimp"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "General Tso's Chicken (Quart) is sold out",
+     "Add shrimp is sold out",
+     "Choose rice",
+     "Spring roll is sold out"
+    ],
+    "out": [
+     "GTC:quart",
+     "addons:shrimp",
+     "SPRINGROLL:regular"
+    ]
+   },
+   {
+    "name": "the last one of the size",
+    "request": {
+     "variant_id": "GTC:quart",
+     "entry_id": "dinner:87",
+     "selections": [
+      {
+       "group_id": "sides",
+       "option_id": "sides:wings",
+       "children": [
+        {
+         "group_id": "spice",
+         "option_id": "spice:mild"
+        }
+       ]
+      },
+      {
+       "group_id": "sides",
+       "option_id": "sides:rolls",
+       "children": [
+        {
+         "group_id": "sauce",
+         "option_id": "sauce:soy"
+        }
+       ]
+      },
+      {
+       "group_id": "rice",
+       "option_id": "rice:white"
+      }
+     ]
+    },
+    "unit_price": "27.95",
+    "problems": [
+     "No General Tso's Chicken (Quart) left"
+    ],
+    "out": [],
+    "variants": [
+     {
+      "variant_id": "GTC:pint",
+      "name": "Pint",
+      "price": "13.95",
+      "price_source": "variant_base",
+      "status": "available",
+      "left": null,
+      "until": null
+     },
+     {
+      "variant_id": "GTC:quart",
+      "name": "Quart",
+      "price": "24.95",
+      "price_source": "variant_base",
+      "status": "sold_out",
+      "left": 0,
+      "until": "2026-10-29T04:00:00-04:00"
+     }
+    ]
+   }
+  ]
+ },
  "asked": [
   {
    "group": "Rice",

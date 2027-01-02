@@ -652,11 +652,16 @@ void _spread(int amount, Map<String, int> net) {
 /// This screen's own price for a configured line, from the menu it has: the size's price plus every chosen
 /// extra that costs something (a choice marked "no" is free and one marked Extra is charged again where the
 /// menu says so, as the backend has it), the choices on a
-/// chosen dish included, with a problem for each required choice still missing. Used only while no backend
-/// answers (ADR 6); the backend prices the line for real once it is back.
+/// chosen dish included, with a problem for each required choice still missing and for whatever on it is sold out.
+/// Shown until the backend's own price is there, which a moment later reads the same, and while none answers (ADR 6);
+/// the backend prices the line for real once it is back.
 Priced localPrice(String name, List<VariantOffer> variants, ItemDetail? detail, LineRequest request) {
-  final variant = variants.where((v) => v.variantId == request.variantId).firstOrNull ?? variants.firstOrNull;
-  final problems = <String>[];
+  final picked = variants.where((v) => v.variantId == request.variantId).firstOrNull;
+  final variant = picked ?? variants.firstOrNull;
+  final problems = <String>[
+    // (a number left that is at zero is said as the number)
+    if (picked != null && !picked.available) picked.left == 0 ? 'No $name left' : _soldOut(name),
+  ];
   // a dish that asks its price costs what was typed for it, as the hub will have it
   final base = request.price != null ? cents(request.price!) : (variant == null ? 0 : cents(variant.price));
   final unit = base + choicesPrice(detail?.groups ?? const [], request, problems);
@@ -679,32 +684,60 @@ String chooseWords(String group, {String? on}) {
 }
 
 /// What is still missing among [choices] on [groups], down through the dishes chosen in them, as the hub asks for it
-/// ("Choose rice"). Empty where the dish can go on the check as it is.
+/// ("Choose rice"). Empty where no question waits for an answer.
 List<String> choicesMissing(List<GroupDetail> groups, Choices choices) {
   final missing = <String>[];
-  choicesPrice(groups, choices, missing);
+  choicesPrice(groups, choices, missing, asksOnly: true);
   return missing;
 }
 
+/// The same with what is sold out among them. Empty where the dish can go on the check as it is.
+List<String> choicesWrong(List<GroupDetail> groups, Choices choices) {
+  final wrong = <String>[];
+  choicesPrice(groups, choices, wrong);
+  return wrong;
+}
+
 /// What the choices add to one of a dish, in cents, down through the choices on any chosen dish; a problem
-/// goes on [problems] for each required group still short ("Choose sauce for Kappa Maki" one level down) and for each
-/// choice that is sold out, in the hub's words, the dish's own first, as the hub lists them. A chosen dish of which
-/// nothing is said comes with its defaults, there too.
-int choicesPrice(List<GroupDetail> groups, Choices choices, List<String> problems, {String? on}) {
+/// goes on [problems] for each choice that is sold out and for each required group still short ("Choose sauce for Kappa
+/// Maki" one level down), in the hub's words and in its order, or the lines under the total would change places once it
+/// has answered: group by group, and in a group what was picked first; then the chosen dishes, each with what is wrong
+/// on it. What ran out is not priced, and takes none of the picks its group gives free. A chosen dish of which nothing
+/// is said comes with its defaults, there too. With [asksOnly] the questions alone are put on [problems].
+int choicesPrice(
+  List<GroupDetail> groups,
+  Choices choices,
+  List<String> problems, {
+  String? on,
+  bool asksOnly = false,
+}) {
   var total = 0;
+  final dishes = <OptionDetail>[];
   for (final g in groups) {
-    total += picksCents(g, choices).values.fold(0, (sum, cents) => sum + cents);
-    if (g.required && choices.units(g.groupId) < g.minSelect) problems.add(chooseWords(g.name, on: on));
-    for (final o in g.options) {
-      if (o.available || !choices.picked(g.groupId, o.optionId) || choices.prefixes[o.optionId] == 'no') continue;
-      problems.add('${o.name} is sold out');
+    final options = {for (final option in g.options) option.optionId: option};
+    final out = <String>{};
+    for (final id in choices.selections[g.groupId] ?? const <String>[]) {
+      final option = options[id];
+      if (option == null || choices.prefixes[id] == 'no') continue;
+      if (option.isDish) {
+        dishes.add(option);
+      } else if (!option.available) {
+        out.add(id);
+        if (!asksOnly) problems.add(_soldOut(option.name));
+      }
     }
+    total += picksCents(g, choices, without: out).values.fold(0, (sum, cents) => sum + cents);
+    if (g.required && choices.units(g.groupId) < g.minSelect) problems.add(chooseWords(g.name, on: on));
   }
-  for (final (dish, inside) in choices.dishes(groups)) {
-    total += choicesPrice(dish.groups, inside ?? defaultChoices(dish.groups), problems, on: dish.name);
+  for (final dish in dishes) {
+    if (!dish.available && !asksOnly) problems.add(_soldOut(dish.name));
+    final inside = choices.nested[dish.optionId] ?? defaultChoices(dish.groups);
+    total += choicesPrice(dish.groups, inside, problems, on: dish.name, asksOnly: asksOnly);
   }
   return total;
 }
+
+String _soldOut(String name) => '$name is sold out';
 
 /// Orders this device opened that no backend has heard of yet (their `create` is still queued): the list
 /// and the floor map show them while the screen is capturing only, so a check can be reopened to add to it.

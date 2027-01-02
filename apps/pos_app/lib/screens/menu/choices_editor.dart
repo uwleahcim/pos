@@ -355,7 +355,7 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> with _HearsMarks {
   @override
   Widget build(BuildContext context) {
     final option = widget.option;
-    final missing = choicesMissing(_groups, _choices);
+    final missing = choicesWrong(_groups, _choices);
     final all = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -157,9 +157,12 @@ class _ItemSheetState extends State<ItemSheet> with _HearsMarks {
       _priced = null;
       _priceNotRead = null;
     } else if (_priceNotRead == null) {
-      _priced = localPrice(_lineName, widget.entry.variants, _detail, _request);
+      _priced = _here;
     }
   }
+
+  /// The dish as this screen prices it, and what is wrong with it as far as this screen knows.
+  Priced get _here => localPrice(_lineName, _sizes, _detail, _request);
 
   /// Something was picked or typed: priced here at once, and by the hub a moment after the last of it.
   void _reprice() {
@@ -185,20 +188,26 @@ class _ItemSheetState extends State<ItemSheet> with _HearsMarks {
       // The hub answered and would not price it. It was kept to itself, and Add still stood at the price of what was
       // picked before: now it is said, and there is no price to add at.
       _priceNotRead = not == null || _estimated ? null : notRead(not, 'The price');
-      _priced = _estimated ? localPrice(_lineName, widget.entry.variants, _detail, _request) : _withWhatIsOpen(priced);
+      _priced = _estimated ? _here : _withWhatIsOpen(priced);
     });
   }
 
-  /// What the hub said, and first of what is wrong with the dish what this sheet still waits for: of a question whose
-  /// answers were all taken off the hub is told nothing, and it priced the platter with the six things it comes with.
+  /// What the hub said, and with what it says is wrong what this sheet still waits for: of a question whose answers were
+  /// all taken off the hub is told nothing, and it priced the platter with the six things it comes with. They stand as
+  /// this screen had them a moment before. What is sold out is the hub's to say.
   Priced? _withWhatIsOpen(Priced? priced) {
     final open = choicesMissing(_detail?.groups ?? const <GroupDetail>[], _request);
     if (priced == null || open.isEmpty) return priced;
+    final said = priced.problems;
+    final known = [
+      for (final words in _here.problems)
+        if (open.contains(words) || said.contains(words)) words,
+    ];
     return Priced(
       name: priced.name,
       unitPrice: priced.unitPrice,
       taxClass: priced.taxClass,
-      problems: [...open, ...priced.problems.where((said) => !open.contains(said))],
+      problems: [...known, ...said.where((words) => !known.contains(words))],
     );
   }
 

@@ -467,6 +467,94 @@ def unsaid_cases() -> dict[str, Any]:
     return {"dish": menu.item("GTC", "dinner:87"), "cases": cases}
 
 
+WINGS_MILD = pick("sides:wings", children=[pick("spice:mild")])
+ROLL_WITH_SOY = pick("sides:rolls", children=[pick("sauce:soy")])
+WHITE, SHRIMP, EXTRA_SAUCE = pick("rice:white"), pick("addons:shrimp"), pick("addons:sauce")
+
+RAN_OUT: list[tuple[str, list[str], list[dict[str, Any]]]] = [
+    # (what of a quart of General Tso's ran out since the dish was read, by its id, and what is picked on it: two sides
+    # out of two, a rice, and extras of which the first is free)
+    ("nothing that is on it", ["rice:none"], [EXTRA_SAUCE, SHRIMP, WINGS_MILD, ROLL_WITH_SOY, WHITE]),
+    (
+        "two extras, the later one on the menu picked first",
+        ["addons:shrimp", "addons:sauce"],
+        [EXTRA_SAUCE, SHRIMP, WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    (
+        "the extra that was free, and so the next one is",
+        ["addons:sauce"],
+        [EXTRA_SAUCE, pick("addons:shrimp", qty=2), WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    (
+        "an extra nobody wants",
+        ["addons:shrimp"],
+        [pick("addons:shrimp", prefix="no"), EXTRA_SAUCE, WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    ("an extra, with the rice still to pick", ["addons:shrimp"], [SHRIMP, WINGS_MILD, ROLL_WITH_SOY]),
+    ("the rice", ["rice:white"], [WINGS_MILD, ROLL_WITH_SOY, WHITE]),
+    ("one side, with the other still to pick", ["WINGS:6pc"], [WINGS_MILD, WHITE]),
+    ("a side with its own question open", ["WINGS:6pc"], [ROLL_WITH_SOY, pick("sides:wings"), WHITE]),
+    (
+        "both sides, the later one on the menu picked first",
+        ["SPRINGROLL:regular", "WINGS:6pc"],
+        [WINGS_MILD, ROLL_WITH_SOY, WHITE],
+    ),
+    ("nothing, with a question open on each side", [], [pick("sides:wings"), pick("sides:rolls"), WHITE]),
+    ("what is on a side", ["sauce:soy"], [WINGS_MILD, ROLL_WITH_SOY, WHITE]),
+    (
+        "the size, an extra and a side, with the rice still to pick",
+        ["GTC:quart", "addons:shrimp", "SPRINGROLL:regular"],
+        [ROLL_WITH_SOY, WINGS_MILD, SHRIMP],
+    ),
+]
+
+
+def ran_out_cases() -> dict[str, Any]:
+    """What a sheet that is open says once something on the dish was marked sold out, and what the hub then says: the
+    price without it, and the same lines in the same order, or they change places by themselves a moment after."""
+    defs = build_example()
+    for option in ("rice:white", "spice:medium"):
+        defs.options[option] = replace(defs.options[option], is_default=False)
+    defs.groups["spice"] = replace(defs.groups["spice"], min_select=1)
+    defs.groups["addons"] = replace(defs.groups["addons"], free_count=1)
+    defs.add(
+        Group("sides", {"en": "Pick two sides"}, 2, 2),
+        Option("sides:rolls", "sides", "rolls", {}, None, linked_variant="SPRINGROLL:regular", price=Decimal("1.00")),
+        Option("sides:wings", "sides", "wings", {}, None, linked_variant="WINGS:6pc", price=Decimal("2.00"), sort=1),
+        Group("sauce", {"en": "Sauce"}, 1, 1),
+        Option("sauce:duck", "sauce", "duck", {"en": "Duck sauce"}, "鸭", price=Decimal("0.50")),
+        Option("sauce:soy", "sauce", "soy", {"en": "Soy sauce"}, "酱"),
+    )
+    defs.attachments = [
+        Attachment("item", "GTC", "addons", sort=1),
+        Attachment("item", "GTC", "sides", sort=2),
+        Attachment("item", "GTC", "rice", sort=3),
+        Attachment("item", "WINGS", "spice", sort=1),
+        Attachment("item", "SPRINGROLL", "sauce", sort=1),
+    ]
+    menu = MenuService(defs, now=lambda: DINNER_TIME)
+
+    def case(name: str, selections: list[dict[str, Any]]) -> dict[str, Any]:
+        request = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": selections}
+        priced = menu.priced(request)
+        assert {problem["code"] for problem in priced["problems"]} <= {"too_few", "sold_out", "none_left"}, name
+        problems = [problem["message"] for problem in priced["problems"]]
+        return {"name": name, "request": request, "unit_price": priced["unit_price"], "problems": problems}
+
+    dish, cases = menu.item("GTC", "dinner:87"), []
+    for name, out, selections in RAN_OUT:
+        for target in out:
+            menu.set_availability(target, "sold_out")
+        cases.append({**case(name, selections), "out": out})
+        for target in out:
+            menu.set_availability(target, "available")
+    # a number left that is at zero is said as the number: the dish as it is read then says it
+    menu.set_availability("GTC:quart", "available", remaining=0)
+    none_left = case("the last one of the size", [WINGS_MILD, ROLL_WITH_SOY, WHITE])
+    cases.append({**none_left, "out": [], "variants": menu.item("GTC", "dinner:87")["variants"]})
+    return {"dish": dish, "cases": cases}
+
+
 def asked_cases() -> list[dict[str, Any]]:
     return [
         {"group": name, "on": on, "words": choose(name, on)} for name in ASKED for on in (None, "General Tso's Chicken")
@@ -1319,6 +1407,7 @@ def build() -> dict[str, Any]:
         "picks": pick_cases(),
         "dishes": dish_cases(),
         "unsaid": unsaid_cases(),
+        "ran_out": ran_out_cases(),
         "asked": asked_cases(),
         "listed": listed_cases(),
         "split": split_cases(),

@@ -184,6 +184,7 @@ List<GroupDetail> marked(List<GroupDetail> groups, Map<String, bool> onSale) => 
       name: g.name,
       minSelect: g.minSelect,
       maxSelect: g.maxSelect,
+      freeCount: g.freeCount,
       allowQuantity: g.allowQuantity,
       words: g.words,
       options: [
@@ -194,6 +195,7 @@ List<GroupDetail> marked(List<GroupDetail> groups, Map<String, bool> onSale) => 
             price: o.price,
             isDefault: o.isDefault,
             status: _status(o.status, onSale[o.linkedVariant ?? o.optionId]),
+            takesFree: o.takesFree,
             linkedItem: o.linkedItem,
             linkedVariant: o.linkedVariant,
             groups: marked(o.groups, onSale),

@@ -4886,6 +4886,10 @@ class Hub {
   /// nothing of the group is picked.
   final mustChoose = <String, String>{};
 
+  /// What it says is wrong with every dish it is asked the price of, word for word and in its order; null for what
+  /// [mustChoose] and [marks] make of it.
+  List<String>? wrong;
+
   /// The dishes it describes that have no fixture (`GET /menu/items/<code>`), by code, and every line it was
   /// asked to price (`POST /menu/price`). Like the real hub, it prices a dish that came with a typed price
   /// at that price and calls it what was typed for it.
@@ -9708,9 +9712,13 @@ class Hub {
           'name': "General Tso's Chicken (Quart)",
           'unit_price': '26.95',
           'problems': [
-            for (final MapEntry(key: group, value: words) in mustChoose.entries)
-              if (!picked.contains(group)) {'code': 'min_select', 'message': words},
-            ..._outOn(asked['selections'] as List?),
+            if (wrong case final said?)
+              for (final words in said) {'message': words}
+            else ...[
+              for (final MapEntry(key: group, value: words) in mustChoose.entries)
+                if (!picked.contains(group)) {'code': 'min_select', 'message': words},
+              ..._outOn(asked['selections'] as List?),
+            ],
           ],
         });
       case '/pricing/rules':

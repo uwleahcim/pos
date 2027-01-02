@@ -11,7 +11,7 @@ import '../choosing.dart';
 import '../dish_names.dart';
 import '../kitchen_notes.dart';
 import '../live.dart';
-import '../local_order.dart' show choicesMissing, localPrice;
+import '../local_order.dart' show choicesMissing, choicesWrong, localPrice;
 import '../menu.dart';
 import '../menu_search.dart';
 import '../money.dart';

@@ -343,6 +343,66 @@ void main() {
       await finish(tester);
     });
 
+    /// What stands under the total: what is wrong with the dish, a line for each.
+    List<String> waits() {
+      final words = keyed('price-waits-for').evaluate();
+      return words.isEmpty ? const [] : (words.single.widget as Text).data!.split('\n');
+    }
+
+    /// A tap on [key], and what stands under the total before the hub has answered and after.
+    Future<List<List<String>>> around(WidgetTester tester, String key) async {
+      final price = onItsWay['/menu/price'] = Completer();
+      await tapKey(tester, key);
+      final before = waits();
+      price.complete();
+      onItsWay.remove('/menu/price');
+      await settled(tester);
+      return [before, waits()];
+    }
+
+    testWidgets('what is wrong with a dish reads the same before the hub says it and after, line for line', (
+      tester,
+    ) async {
+      await menuTold(tester, "Chef's Specials");
+      t.hub.items['GTC'] = asksRice();
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      for (final key in ['size:GTC:quart', 'choice:addons:sauce@0']) {
+        await tapKey(tester, key);
+      }
+      await told(tester, {'GTC:quart': null, 'addons:sauce': null});
+      // of the rice, of which nothing is picked, the hub is told nothing
+      const quart = '$gtc (Quart) is sold out', sauce = 'Extra sauce is sold out', rice = 'Choose rice';
+      t.hub.wrong = [quart, sauce];
+      expect(await around(tester, 'choice:spice:mild@0'), [
+        [quart, rice, sauce],
+        [quart, rice, sauce],
+      ]);
+      // what it alone can know is said after that
+      t.hub.wrong = [quart, sauce, 'No MSG is no longer offered with this dish'];
+      expect(await around(tester, 'choice:addons:nomsg@0'), [
+        [quart, rice, sauce],
+        [quart, rice, sauce, 'No MSG is no longer offered with this dish'],
+      ]);
+      await finish(tester);
+    });
+
+    testWidgets('once the hub has answered, what is sold out is what it says is', (tester) async {
+      await menuTold(tester, "Chef's Specials");
+      t.hub.items['GTC'] = asksRice();
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      await tapKey(tester, 'choice:addons:sauce@0');
+      await told(tester, {'addons:sauce': null});
+      t.hub.wrong = const []; // brought back this very moment, and this screen has not heard of it yet
+      const sauce = 'Extra sauce is sold out', rice = 'Choose rice';
+      expect(await around(tester, 'choice:spice:mild@0'), [
+        [rice, sauce],
+        [rice],
+      ]);
+      await finish(tester);
+    });
+
     testWidgets('so does the sheet of a dish that is a choice on another', (tester) async {
       await menuTold(tester, 'Combination Plates');
       await tester.longPress(find.text('Combination Plate'));
@@ -850,11 +910,74 @@ void main() {
           prefixes: words,
         ),
       ).problems;
-      expect(problems({}), ['Brown rice is sold out', 'Add shrimp is sold out', 'Extra sauce is sold out']);
+      // the sauce was picked first, so it is said first
+      expect(problems({}), ['Brown rice is sold out', 'Extra sauce is sold out', 'Add shrimp is sold out']);
       expect(problems({'addons:sauce': 'no', 'addons:shrimp': 'extra'}), [
         'Brown rice is sold out',
         'Add shrimp is sold out',
       ]);
+    });
+
+    test('a size is said by its own name, and nothing is said of one this screen does not have', () {
+      final detail = markedDish(gtcNow, {'GTC:pint': false, 'GTC:lunch': false});
+      List<String> problems(String size) => localPrice(
+        gtc,
+        detail.variants,
+        detail,
+        LineRequest(
+          variantId: size,
+          selections: {
+            'rice': ['rice:white'],
+          },
+        ),
+      ).problems;
+      expect(detail.variants.first.available, isFalse);
+      expect(problems(detail.variants.first.variantId), ['$gtc is sold out']);
+      expect(problems('GTC:family'), isEmpty); // not the first size's word for it: the hub knows
+    });
+
+    test('a dish laid over with what ran out keeps everything else it was read with', () {
+      // A dish is copied to be marked, field by field. The picks a group gives free came to the one class while the copy
+      // was written beside it, and three extras with two of them free cost all three on every dish that had been copied.
+      final read = File('lib/menu.dart').readAsStringSync(), copied = File('lib/eighty_six.dart').readAsStringSync();
+      for (final name in const ['VariantOffer', 'OptionDetail', 'GroupDetail', 'ItemDetail']) {
+        final takes = RegExp('  const $name\\(\\{(.*?)\\}\\);', dotAll: true).firstMatch(read)!.group(1)!;
+        final fields = {for (final field in RegExp(r'this\.(\w+)').allMatches(takes)) field.group(1)!};
+        expect(fields.length, greaterThan(5), reason: name);
+        final at = copied.indexOf(RegExp('(=> |  )$name\\('));
+        expect(at, isNonNegative, reason: name);
+        // up to where the call ends, and without what stands inside another one
+        var depth = 1;
+        final call = StringBuffer();
+        for (final letter in copied.substring(copied.indexOf('(', at) + 1).split('')) {
+          if (')]}'.contains(letter)) depth -= 1;
+          if (depth == 0) break;
+          if (depth == 1) call.write(letter);
+          if ('([{'.contains(letter)) depth += 1;
+        }
+        final given = {for (final field in RegExp(r'(\w+):').allMatches('$call')) field.group(1)!};
+        expect(given, fields, reason: '$name, as lib/eighty_six.dart copies it');
+      }
+    });
+
+    test('the picks a group gives free stay free on it', () {
+      final dish = fixture('item_gtc');
+      ((dish['groups'] as List)[2] as Map)['free_count'] = 1;
+      final detail = ItemDetail.fromJson(dish);
+      final request = LineRequest(
+        variantId: 'GTC:quart',
+        selections: {
+          'rice': ['rice:white'],
+          'addons': ['addons:shrimp', 'addons:sauce'],
+        },
+      );
+      for (final one in [
+        detail,
+        markedDish(detail, const {}),
+        markedDish(detail, {'rice:brown': false}),
+      ]) {
+        expect(localPrice(gtc, one.variants, one, request).unitPrice, '25.45'); // the sauce alone is charged
+      }
     });
 
     test('one inside a dish that was chosen is said too', () {
@@ -863,6 +986,12 @@ void main() {
       fillDefaults(plate.groups, request);
       request.nested['entree_slot:gtc']!.selections['rice'] = ['rice:white'];
       expect(localPrice('Plate', plate.variants, plate, request).problems, ['White rice is sold out']);
+      // it is no question that waits for an answer, and the plate cannot go on the check with it
+      expect(choicesMissing(plate.groups, request), isEmpty);
+      expect(choicesWrong(plate.groups, request), ['White rice is sold out']);
+      request.nested['entree_slot:gtc']!.selections['rice'] = [];
+      expect(choicesMissing(plate.groups, request), ["Choose rice for $gtc"]);
+      expect(choicesWrong(plate.groups, request), ["Choose rice for $gtc"]);
     });
 
     /// A device with its own copies, whose hub answers until [down]: [clock] is the hub's.

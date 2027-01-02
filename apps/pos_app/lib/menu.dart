@@ -415,14 +415,15 @@ int choiceCents(GroupDetail group, OptionDetail option, String? word, [int qty =
 }
 
 /// What each choice picked in [group] adds, in cents, by option: the group's first picks cost nothing where the menu
-/// gives some free ([GroupDetail.freeCount]), in the order they were picked, as the hub counts them.
-Map<String, int> picksCents(GroupDetail group, Choices choices) {
+/// gives some free ([GroupDetail.freeCount]), in the order they were picked, as the hub counts them. The picks
+/// [without] says are left out: they cost nothing, and take none of the free ones.
+Map<String, int> picksCents(GroupDetail group, Choices choices, {Set<String> without = const {}}) {
   final options = {for (final option in group.options) option.optionId: option};
   final adds = <String, int>{};
   var free = group.freeCount;
   for (final id in choices.selections[group.groupId] ?? const <String>[]) {
     final option = options[id];
-    if (option == null) continue;
+    if (option == null || without.contains(id)) continue;
     final word = choices.prefixes[id];
     final many = choices.qty(id);
     final given = option.takesFree && word != 'no' ? math.min(free, many) : 0;

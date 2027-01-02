@@ -131,8 +131,10 @@ One file, written by the hub's own code and read by both sides:
 - `apps/pos_app/test/golden_contract_test.dart` reads the same file and holds `cents`, `typedCents`,
   `percentOf`, `pointsCents`, `choiceCents`, `equalParts`, `placedOn`, `DiscountRule.problem`,
   `DeliveryFees.priced`, `PricingRules.stackingProblem` and `estimateCheck` to it, and `withLocalOps` where
-  a screen says how many there are to be of a dish the kitchen already has (`more`; `voids.md`). Each of the
-  seven rules of rounding has its own examples there: amounts (`rounded`), percentages (`percent_by`),
+  a screen says how many there are to be of a dish the kitchen already has (`more`; `voids.md`). `localPrice` is
+  held to it for a dish with its choices (`dishes`) and for one of which something ran out since the sheet was
+  opened (`ran_out`; `eighty-six.md`): the price, and every line under it in the hub's words and in its order. Each
+  of the seven rules of rounding has its own examples there: amounts (`rounded`), percentages (`percent_by`),
   shares (`shared_by`) and whole checks opened under it.
 
 **When a rule of the hub changes**, its own test goes red until the file is written again:

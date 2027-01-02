@@ -67,8 +67,9 @@ for a size that no tile has: the small General Tso's of a combination is not the
 ## Picked before it ran out
 
 - **In a sheet or a tray that is open at the time**, at whatever screen it was marked: what was picked stays
-  lit and has the `86` on it, so that it is clear what has to change. The dish cannot be added with it. A tap
-  takes it off, and another is picked. Brought back, it is there again at once.
+  lit and has the `86` on it, so that it is clear what has to change. The dish cannot be added with it, and an
+  extra that ran out is not in the price under it. A tap takes it off, and another is picked. Brought back, it
+  is there again at once.
 - **On a check already**, sent to the kitchen or not, the dish stays as it was rung in and keeps its price. Its
   note can be changed, and there can be fewer of it. One more of it, or the same dish made another way with the
   brown rice still on it, would need brown rice: the sheet says "Brown Rice is sold out", and so does the hub.
