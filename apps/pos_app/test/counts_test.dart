@@ -6,6 +6,7 @@ import 'package:pos_app/menu.dart';
 import 'package:pos_app/screens/eighty_six_board.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/menu_panel.dart';
+import 'package:pos_app/screens/theme.dart';
 
 import 'hub.dart';
 
@@ -108,7 +109,9 @@ void main() {
 
     var eggRoll = await eggRollWith({'EGGROLL:regular': 3});
     expect(find.descendant(of: eggRoll, matching: find.text('3 left')), findsOneWidget);
-    expect(find.byKey(const ValueKey('entry-left:dinner:1:EGGROLL')), findsOneWidget);
+    // (in the amber of what runs out; 86 is in the red of what did)
+    final chip = tester.widget<Container>(find.byKey(const ValueKey('entry-left:dinner:1:EGGROLL')));
+    expect((chip.decoration! as BoxDecoration).color, PosColors.light.waiting);
     expect(find.descendant(of: eggRoll, matching: find.text('3.50')), findsNothing);
     expect(find.text('3.25'), findsOneWidget); // the spring roll next to it, which nobody counts
     expect(find.textContaining(' left'), findsOneWidget);
@@ -292,7 +295,9 @@ void main() {
     await tester.tap(card);
     await tester.pumpAndSettle();
     String under(String target) => tester
-        .widget<Text>(find.descendant(of: find.byKey(ValueKey('board:$target')), matching: find.byType(Text)).at(1))
+        .widget<Text>(
+          find.descendant(of: find.byKey(ValueKey('board:$target')), matching: find.bySubtype<Text>()).at(1),
+        )
         .data!;
     expect(under('GTC:quart'), 'Sold out · Amy');
     expect(under('WINGS:6pc'), 'Sold out · all 12 sold · Ben');

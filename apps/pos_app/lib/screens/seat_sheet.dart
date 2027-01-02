@@ -78,11 +78,7 @@ class _SeatSheetState extends State<SeatSheet> {
     final together = lines.every((line) => line.seat == from);
     final theirs = withTheirSeat(widget.order, lines).length;
     final whose = from == null ? "the table's" : "seat $from's";
-    final what = _all
-        ? '$whose ${dishes(theirs)}'
-        : lines.length == 1
-        ? lines.single.item
-        : dishes(lines.length);
+    final inHand = lines.length == 1 ? lines.single.item : dishes(lines.length);
     Widget place(int? seat, {bool fresh = false}) => _SeatTile(
       key: ValueKey(fresh ? 'to-seat:new' : 'to-seat:${seat ?? 'table'}'),
       label: seat == null ? 'Table' : 'Seat $seat',
@@ -108,7 +104,14 @@ class _SeatSheetState extends State<SeatSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Move $what to', maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+              // (room for the longer of the two questions: no seat moves as the chip is ticked)
+              IndexedStack(
+                index: _all ? 1 : 0,
+                children: [
+                  for (final what in [inHand, if (theirs > lines.length) '$whose ${dishes(theirs)}'])
+                    Text('Move $what to', style: theme.textTheme.titleMedium),
+                ],
+              ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -201,8 +204,6 @@ class _SeatTile extends StatelessWidget {
                         Flexible(
                           child: Text(
                             allergy,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: small?.copyWith(color: scheme.error, fontWeight: FontWeight.w700),
                           ),
                         ),

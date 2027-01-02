@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'call_screen.dart';
+import 'words.dart' show inParts;
 
 /// How this terminal reaches the PBX as a phone: one secure WebSocket to FreePBX and an extension of its own.
 /// The display name is the device name, shown to the PBX as the caller name.
@@ -150,8 +151,8 @@ String phoneStatusLine(PhoneClient phone) {
   final s = phone.settings;
   return switch (phone.state) {
     PhoneState.off => 'Off. Switch on, fill in the PBX, extension and secret, then save',
-    PhoneState.connecting => 'Connecting to ${s.server}${phone.problem == null ? '' : ' · ${phone.problem}'}',
-    PhoneState.registered => 'Registered as ${s.extension} on ${s.server}',
+    PhoneState.connecting => 'Connecting to ${inParts(s.server)}${phone.problem == null ? '' : ' · ${phone.problem}'}',
+    PhoneState.registered => 'Registered as ${s.extension} on ${inParts(s.server)}',
     PhoneState.failed => 'Not registered: ${phone.problem}',
     PhoneState.ringing => 'Ringing · ${formatPhoneNumber(phone.callerNumber)}',
     PhoneState.inCall => 'On a call · ${formatPhoneNumber(phone.callerNumber)}',

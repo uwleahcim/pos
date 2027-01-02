@@ -8,6 +8,8 @@ import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/moves.dart';
 import 'package:pos_app/order_ops.dart';
+import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/second_touch.dart';
 
 import 'check_history_test.dart' show words;
 import 'discount_test.dart' show check, pump;
@@ -226,7 +228,7 @@ void main() {
       expect(find.byKey(waits), findsNothing);
       expect(find.descendant(of: find.byKey(row), matching: find.text('0.45')), findsOneWidget);
       expect(tester.getRect(find.byKey(row)), offered);
-      expect(find.text('Total (updating)'), findsOneWidget);
+      expect(find.text('updating'), findsOneWidget); // under the word "Total"
       expect(find.text('18.13'), findsOneWidget);
 
       serves
@@ -238,8 +240,48 @@ void main() {
       slow.complete();
       await tester.pumpAndSettle();
       expect(tester.getRect(find.byKey(row)), offered);
-      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('updating'), findsNothing);
       expect(find.text('18.13'), findsOneWidget);
+    });
+
+    // (where the offer stood there is a row then whose tap takes the charge off again: docs/a-second-tap.md)
+    testWidgets('a double tap puts it on, and does not take it off again', (tester) async {
+      final t = await terminal(tester);
+      t.hub
+        ..check = gratuityThat(waits: true)
+        ..orders.add({
+          ...table('o1', {'L1': line('Egg roll'), 'L2': line('Peking Duck', fired: true)}),
+          'fields': sixSeats(),
+        });
+      final opened = NewBoxes();
+      await tester.pumpWidget(
+        SecondTouch(
+          opened: opened,
+          child: MaterialApp(
+            navigatorObservers: [opened],
+            home: OrderScreen(
+              api: t.api,
+              outbox: t.outbox,
+              photos: t.photos,
+              orderId: 'o1',
+              staffName: 'Amy',
+              session: t.session,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final at = tester.getCenter(find.byKey(waits));
+      t.hub.check = gratuityThat(waits: false); // (as it is once somebody counted)
+      await tester.tapAt(at);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getRect(find.byKey(row)).contains(at), isTrue);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect([for (final op in t.hub.opsFor('o1')) op['kind']], ['set_field']);
+      await stop(tester);
     });
 
     testWidgets('a check with none waiting offers none, nor one from a hub that says nothing of it', (tester) async {

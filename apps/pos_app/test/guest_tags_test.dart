@@ -446,7 +446,7 @@ void main() {
         ..refuseKeep = null
         ..down = true;
       await tapIn(tester, 'guest-edit-save');
-      expect(problem(tester), 'The hub is not answering, so nothing was saved.');
+      expect(problem(tester), 'The hub is not answering: nothing was saved.');
       expect(marks(tester, linda), ['Catering client', 'VIP']); // nothing on the list moved meanwhile
       t.hub.down = false;
       await tapIn(tester, 'guest-edit-save');

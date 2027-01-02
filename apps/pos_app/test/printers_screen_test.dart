@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/printers.dart';
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/printers_screen.dart';
 
 import 'hub.dart';
@@ -56,7 +57,83 @@ final found = <Map<String, dynamic>>[
   {'address': '10.27.1.129', 'dialect': null, 'model': 'MF750C', 'maker': 'Canon', 'kind': 'other'},
 ];
 
+/// The screen a frame after it was opened, on a hub that takes 10 ms to answer ([Near]).
+Future<Near> openPrinters(WidgetTester tester, void Function(Near near) arrange) async {
+  final near = Near();
+  final t = await terminal(tester, near: near);
+  tester.view.physicalSize = const Size(1100, 3200);
+  near.hub
+    ..printers = {
+      'printers': [
+        {
+          'id': 'p1',
+          'stations': ['wok1', 'bar'],
+          'address': '10.27.1.14',
+          'dialect': 'escpos',
+          'detected': 'escpos',
+          'fallbacks': <String>[],
+        },
+      ],
+      'takeout_station': 'takeout',
+      'source': 'settings',
+    }
+    ..stations = shared;
+  arrange(near);
+  await tester.pumpWidget(
+    HubLink(
+      api: t.api,
+      child: MaterialApp(
+        home: PrintersScreen(api: t.api, token: 'tok-admin'),
+      ),
+    ),
+  );
+  return near;
+}
+
 void main() {
+  // (docs/nothing-shifts.md, "How a screen opens")
+  group('how it opens', () {
+    final log = find.byKey(const ValueKey('printers-log'));
+
+    testWidgets('it is drawn once, its printers by the names of their stations', (tester) async {
+      final near = await openPrinters(tester, (near) {});
+      expect(log, findsNothing);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      expect(find.text('Wok 1 + Bar printer'), findsOneWidget);
+      expect(find.text('The menu prints at 2 stations with no printer'), findsOneWidget);
+      expect(near.asked, ['/settings/printers', '/print/stations']);
+      expect(near.out, 0);
+      await stop(tester);
+    });
+
+    testWidgets('a list of stations lost on its way is asked for again, and no station is called by its code', (
+      tester,
+    ) async {
+      final near = await openPrinters(tester, (near) => near.lost.add('/print/stations'));
+      for (var waited = 0; waited < 30; waited++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.textContaining('wok1'), findsNothing, reason: 'after ${(waited + 1) * 100} ms');
+      }
+      expect(find.byKey(const ValueKey('printers-error')), findsOneWidget);
+      near.lost.clear();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump();
+      expect(find.text('Wok 1 + Bar printer'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('a hub that has no list of stations calls them by their codes', (tester) async {
+      await openPrinters(tester, (near) => near.hub.failsOn.add('/print/stations'));
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      expect(find.text('wok1 + bar printer'), findsOneWidget);
+      expect(find.byKey(const ValueKey('printers-error')), findsNothing);
+      await stop(tester);
+    });
+  });
+
   testWidgets('the stations the menu prints at with no printer are offered; a tap adds the printer', (tester) async {
     final t = await pumpPrinters(tester, (hub) {
       hub.printers = {
@@ -103,6 +180,41 @@ void main() {
     expect(saved.takeoutStation, 'takeout');
     expect(find.text('Printers saved'), findsOneWidget);
   });
+
+  for (final (how, lost) in const [('', false), (', though the list was lost on its way', true)]) {
+    testWidgets('a station whose printer was taken off is named once that is saved$how', (tester) async {
+      Map<String, dynamic> stations({required List<String> missing}) => {
+        'stations': [
+          station('wok1', 'Wok 1', dishes: 120, printer: 'p1'),
+          station('fryer', 'Fryer', dishes: 42, printer: missing.isEmpty ? 'p2' : null),
+        ],
+        'missing': missing,
+        'takeout_station': null,
+      };
+      final t = await pumpPrinters(tester, (hub) {
+        hub.printers = {
+          'printers': [
+            {'id': 'p1', 'station': 'wok1', 'address': '172.19.1.162', 'dialect': 'escpos', 'fallbacks': []},
+            {'id': 'p2', 'station': 'fryer', 'address': '172.19.1.170', 'dialect': 'escpos', 'fallbacks': []},
+          ],
+          'takeout_station': null,
+          'source': 'settings',
+        };
+        hub.stations = stations(missing: const []);
+      });
+      final none = find.text('The menu prints at a station with no printer');
+      await tester.tap(find.byKey(const ValueKey('printer-delete:p2')));
+      await tester.pumpAndSettle();
+      expect(none, findsNothing);
+      t.hub.stations = stations(missing: const ['fryer']); // what the hub says of them once it is saved
+      if (lost) t.hub.cut.add('/print/stations');
+      await tester.tap(find.byKey(const ValueKey('printers-save')));
+      await tester.pumpAndSettle();
+      expect(none, findsOneWidget);
+      expect(find.text('Fryer · 42 dishes'), findsOneWidget);
+      expect(t.hub.cut, isEmpty);
+    });
+  }
 
   testWidgets('fallbacks come from a list of the other printers and are tried in the order dragged', (tester) async {
     final t = await pumpPrinters(tester, (hub) {

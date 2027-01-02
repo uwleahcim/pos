@@ -26,7 +26,7 @@ from ..menu.defs import Definitions, ReadOnlyError, StaleMenu
 from ..menu.service import MenuService
 from ..menu.sheet import export_workbook, import_workbook
 from .answers import gives
-from .answers.menu_editor import MenuAudit, MenuRead, MenuSaved, WorkbookRead
+from .answers.menu_editor import MenuAudit, MenuHistory, MenuRead, MenuSaved, WorkbookRead
 from .answers.staff import BackOfficeSession
 from .auth import Allowing, address_of, holder, powers_of
 
@@ -193,9 +193,18 @@ def add_menu_admin(app: FastAPI) -> None:
 
     @app.get("/admin/menu/audit", dependencies=[Depends(holder("menu"))], responses=gives(MenuAudit))
     def read_audit(limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
-        """Who changed what, newest first, with each row before and after."""
+        """Who changed what, newest first, with each row before and after as the tables have it: for an app from
+        before `/admin/menu/history`, which says it in words."""
         menu: MenuService = hub.menu
         return {"changes": menu.store.audit(limit) if menu.store is not None else []}
+
+    @app.get("/admin/menu/history", dependencies=[Depends(holder("menu"))], responses=gives(MenuHistory))
+    def read_history(saves: int = Query(30, ge=1, le=100), before: int | None = Query(None, ge=1)) -> dict[str, Any]:
+        """The saves of the menu, newest first: when, by whom, and in words what each changed (docs/
+        menu-editor-look.md). `before` is the number of a save (`save`): the ones before it, for a list that goes
+        on where it ended."""
+        menu: MenuService = hub.menu
+        return menu.history(saves, before)
 
     @app.get("/admin/menu/workbook", dependencies=[Depends(holder("menu"))])
     def download_workbook() -> Response:

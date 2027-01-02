@@ -6,9 +6,12 @@ import '../menu_admin.dart';
 import '../money.dart';
 import '../own_prices.dart';
 import 'fold_away.dart';
+import 'from_the_top.dart';
 import 'menu_editor.dart'
     show asksPrice, leavesLine, leavesOfAPriceTyped, leavesWords, longestLeavesWords, meetsAimWords, optionName;
 import 'middle_words.dart';
+import 'one_line.dart';
+import 'same_again.dart';
 import 'theme.dart' show markedInk;
 
 /// Every cost on one page (docs/cost-per-dish.md, "All the costs on one page"): each dish and size of the
@@ -130,11 +133,11 @@ const optionNotCharged = 'No charge for it: its dish leaves this much less';
 /// The menu as the page lists it: every category that has a dish of its own, in menu order, with each of
 /// its dishes and their sizes.
 List<CostCategory> costCategories(MenuCatalog catalog) {
-  final sizes = catalog.variantsByItem();
+  final sizes = catalog.variantsByItem(), dishes = catalog.itemsByCategory();
   return [
     for (final category in catalog.categories())
       CostCategory(category, [
-        for (final item in catalog.itemsIn(category['code'] as String))
+        for (final item in dishes[category['code']] ?? const <Map<String, dynamic>>[])
           if (sizes[item['code']] case final own?) CostDish(item, own),
       ], catalog.categoryChain(category['code'] as String).skip(1).toList()),
   ].where((category) => category.dishes.isNotEmpty).toList();
@@ -411,6 +414,18 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
     required bool wide,
   }) => SizedBox.shrink(key: key);
 
+  /// The lines as they were last built. The page is built again for every figure typed in a box, which changes its
+  /// own line and what the heading over it counts (docs/menu-editor-look.md, "As a letter is typed").
+  final _kept = SameAgain();
+
+  /// [build], with a line it makes that says what it said before being the very one there was.
+  IndexedWidgetBuilder _keeping(IndexedWidgetBuilder build) =>
+      (context, n) => switch (build(context, n)) {
+        final CostRow row => _kept.of(row.key!, row.says, () => row),
+        final _HeadRow head => _kept.of(head.key!, head.says, () => head),
+        final other => other,
+      };
+
   // The categories opened, by code, and the option groups, as "group:" and their code: the page begins
   // with the categories and the groups alone.
   final _open = <String>{};
@@ -482,6 +497,9 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
     final index = {for (final (n, line) in lines.indexed) line.key(keys): n};
     final filter = this.filter;
     final searching = _query.trim().isNotEmpty;
+    // What the page is for, and what can be done with all of it, stands over its lines. What was searched for has
+    // that room, and the buttons under it: a phone with its keyboard up shows a few lines, and they were not there.
+    final first = searching ? 0 : 1;
     final aim = widget.aim;
     final heldTo = {for (final category in categories) category.code: category.aimOf(aim)};
     // the dishes that aim for a food cost of their own, by code: a dish and its sizes go by that first
@@ -491,19 +509,20 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
         final wide = box.maxWidth >= 700; // a line for each size; under that, what it leaves goes under its name
         final stacked = !wide && MediaQuery.textScalerOf(context).scale(16) / 16 > 1.3;
         final count = theme.textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600);
-        final search = TextField(
-          key: ValueKey('$keys-search'),
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            // (a phone has no room for the longer words beside "No cost yet")
-            hintText: groups.isEmpty
-                ? 'Search dishes'
-                : wide
-                ? 'Search dishes and options'
-                : 'Search',
-            isDense: true,
+        // (a phone has no room for the longer words beside "No cost yet")
+        final hint = groups.isEmpty
+            ? 'Search dishes'
+            : wide
+            ? 'Search dishes and options'
+            : 'Search';
+        final search = _kept.of(
+          'search',
+          hint,
+          () => TextField(
+            key: ValueKey('$keys-search'),
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: hint, isDense: true),
+            onChanged: (text) => setState(() => _query = text),
           ),
-          onChanged: (text) => setState(() => _query = text),
         );
         final missing = filter == null
             ? null
@@ -574,119 +593,135 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
             ),
             const Divider(height: 1),
             Expanded(
-              child: lines.isEmpty
-                  ? MiddleWords(
-                      icon: searching ? Icons.search_off : noneIcon,
-                      words: none(_query.trim(), filtering: _missing != null, options: groups.isNotEmpty),
-                      wordsKey: ValueKey('$keys-none'),
-                    )
-                  : ListView.builder(
-                      key: ValueKey('$keys-list'),
-                      padding: const EdgeInsets.only(bottom: 32),
-                      itemCount: lines.length + 1,
-                      findChildIndexCallback: (key) {
-                        final n = index[key];
-                        return n == null ? null : n + 1;
-                      },
-                      itemBuilder: (context, n) {
-                        if (n == 0) {
-                          final words = Text(
-                            note,
-                            key: ValueKey('$keys-page-note'),
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          );
-                          final under = underNote(context, categories);
-                          return Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                            child: under == null
-                                ? words
-                                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, under]),
-                          );
-                        }
-                        final line = lines[n - 1];
-                        final category = line.category;
-                        if (category != null) {
-                          final held = category.aimOf(aim);
-                          // (a category held to a category's own number says the number)
-                          final own = held != null && category.ownAim(aim) ? ownAimWords(held) : '';
-                          return _HeadRow(
+              child: FromTheTop(
+                of: searching || _missing != null ? (_query.trim(), _missing) : null,
+                child: lines.isEmpty
+                    ? MiddleWords(
+                        icon: searching ? Icons.search_off : noneIcon,
+                        words: none(_query.trim(), filtering: _missing != null, options: groups.isNotEmpty),
+                        wordsKey: ValueKey('$keys-none'),
+                      )
+                    : ListView.builder(
+                        key: ValueKey('$keys-list'),
+                        padding: const EdgeInsets.only(bottom: 32),
+                        itemCount: lines.length + 1,
+                        findChildIndexCallback: (key) {
+                          final n = index[key];
+                          return n == null ? null : n + first;
+                        },
+                        itemBuilder: _keeping((context, n) {
+                          final at = n - first;
+                          if (at < 0 || at == lines.length) {
+                            final under = underNote(context, categories);
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (!searching)
+                                    Text(
+                                      note,
+                                      key: ValueKey('$keys-page-note'),
+                                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                    ),
+                                  ?under,
+                                ],
+                              ),
+                            );
+                          }
+                          final line = lines[at];
+                          final category = line.category;
+                          if (category != null) {
+                            final held = category.aimOf(aim);
+                            // (a category held to a category's own number says the number)
+                            final own = held != null && category.ownAim(aim) ? ownAimWords(held) : '';
+                            return _HeadRow(
+                              key: line.key(keys),
+                              name: nameOf(category.category),
+                              count: '${headCount(category)}$own',
+                              // with the number the count is long: it keeps the room of the longest it can
+                              // come to say, so a box typed in never takes it on to another line
+                              longestCount: own.isEmpty
+                                  ? null
+                                  : '${longestHeadCount(category)}$own'.replaceAll(RegExp(r'\d'), '0'),
+                              under: headUnder(category),
+                              underKey: ValueKey('$keys-category-under:${category.code}'),
+                              countKey: ValueKey('$keys-category-count:${category.code}'),
+                              // with an aim anywhere every heading keeps the flag's place, also that of a
+                              // category held to nothing: the headings stand in one line
+                              over: aim == null ? null : category.overOf(aim),
+                              overKey: ValueKey('$keys-category-over:${category.code}'),
+                              // (no one number to name where a dish of it goes by its own)
+                              aim: category.dishOwn(aim) ? null : held,
+                              open: line.open,
+                              countWidth: box.maxWidth * 0.55,
+                              // while a search shows what it found, a heading has nothing to open or close
+                              onTap: searching ? null : () => _toggle(category.code),
+                            );
+                          }
+                          if (line.options) {
+                            return Padding(
+                              key: line.key(keys),
+                              // (where a search found options alone they are the first of the list)
+                              padding: EdgeInsets.fromLTRB(16, at == 0 ? 12 : 20, 16, 4),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (at > 0) ...[const Divider(height: 1), const SizedBox(height: 16)],
+                                  Text(optionsTitle, style: theme.textTheme.titleSmall),
+                                  if (!searching) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      optionsNote,
+                                      key: ValueKey('$keys-options-note'),
+                                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          }
+                          final group = line.group;
+                          if (group != null) {
+                            return _HeadRow(
+                              key: line.key(keys),
+                              name: nameOf(group.group),
+                              count: groupCount(group),
+                              countKey: ValueKey('$keys-group-count:${group.code}'),
+                              under: groupUnder(group),
+                              underKey: ValueKey('$keys-group-under:${group.code}'),
+                              open: line.open,
+                              countWidth: box.maxWidth * 0.55,
+                              onTap: searching ? null : () => _toggle('group:${group.code}'),
+                            );
+                          }
+                          final option = line.option;
+                          if (option != null) return optionRow(key: line.key(keys), option: option, wide: wide);
+                          if (line.own case final own?) {
+                            return ownRow(
+                              key: line.key(keys),
+                              dish: line.dish!,
+                              size: line.size!,
+                              own: own,
+                              wide: wide,
+                            );
+                          }
+                          final item = line.dish!.item;
+                          // what it is held to: the dish's own number, else what its category is (its own, the
+                          // one above it, or the location's)
+                          final own = ownTo[item['code']];
+                          return sizeRow(
                             key: line.key(keys),
-                            name: nameOf(category.category),
-                            count: '${headCount(category)}$own',
-                            // with the number the count is long: it keeps the room of the longest it can
-                            // come to say, so a box typed in never takes it on to another line
-                            longestCount: own.isEmpty
-                                ? null
-                                : '${longestHeadCount(category)}$own'.replaceAll(RegExp(r'\d'), '0'),
-                            under: headUnder(category),
-                            underKey: ValueKey('$keys-category-under:${category.code}'),
-                            countKey: ValueKey('$keys-category-count:${category.code}'),
-                            // with an aim anywhere every heading keeps the flag's place, also that of a
-                            // category held to nothing: the headings stand in one line
-                            over: aim == null ? null : category.overOf(aim),
-                            overKey: ValueKey('$keys-category-over:${category.code}'),
-                            // (no one number to name where a dish of it goes by its own)
-                            aim: category.dishOwn(aim) ? null : held,
-                            open: line.open,
-                            countWidth: box.maxWidth * 0.55,
-                            // while a search shows what it found, a heading has nothing to open or close
-                            onTap: searching ? null : () => _toggle(category.code),
+                            dish: line.dish!,
+                            size: line.size!,
+                            first: line.first,
+                            wide: wide,
+                            own: own,
+                            held: own ?? heldTo[item['category']],
                           );
-                        }
-                        if (line.options) {
-                          return Padding(
-                            key: line.key(keys),
-                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Divider(height: 1),
-                                const SizedBox(height: 16),
-                                Text(optionsTitle, style: theme.textTheme.titleSmall),
-                                const SizedBox(height: 4),
-                                Text(
-                                  optionsNote,
-                                  key: ValueKey('$keys-options-note'),
-                                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-                        final group = line.group;
-                        if (group != null) {
-                          return _HeadRow(
-                            key: line.key(keys),
-                            name: nameOf(group.group),
-                            count: groupCount(group),
-                            countKey: ValueKey('$keys-group-count:${group.code}'),
-                            under: groupUnder(group),
-                            underKey: ValueKey('$keys-group-under:${group.code}'),
-                            open: line.open,
-                            countWidth: box.maxWidth * 0.55,
-                            onTap: searching ? null : () => _toggle('group:${group.code}'),
-                          );
-                        }
-                        final option = line.option;
-                        if (option != null) return optionRow(key: line.key(keys), option: option, wide: wide);
-                        if (line.own case final own?) {
-                          return ownRow(key: line.key(keys), dish: line.dish!, size: line.size!, own: own, wide: wide);
-                        }
-                        final item = line.dish!.item;
-                        // what it is held to: the dish's own number, else what its category is (its own, the
-                        // one above it, or the location's)
-                        final own = ownTo[item['code']];
-                        return sizeRow(
-                          key: line.key(keys),
-                          dish: line.dish!,
-                          size: line.size!,
-                          first: line.first,
-                          wide: wide,
-                          own: own,
-                          held: own ?? heldTo[item['category']],
-                        );
-                      },
-                    ),
+                        }),
+                      ),
+              ),
             ),
           ],
         );
@@ -859,6 +894,9 @@ class _HeadRow extends StatelessWidget {
   final double countWidth;
   final VoidCallback? onTap;
 
+  /// All that it shows: the same again, and the heading is the same ([SameAgain]).
+  Object get says => (name, count, longestCount, under, over, aim, open, countWidth, onTap != null);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -905,10 +943,8 @@ class _HeadRow extends StatelessWidget {
               FoldArrow(out: open, size: 20, color: scheme.primary),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
+                child: FewLines(
                   name.toUpperCase(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, letterSpacing: 0.6),
                 ),
               ),
@@ -1092,6 +1128,16 @@ class CostRow extends StatefulWidget {
   /// words stand in from that one's, and its box under that one's box.
   final bool under;
 
+  /// All that the row shows now, on a page whose rows hold one kind of amount: the same again, and the row is the
+  /// same ([SameAgain]). The amount is in it, the row it is kept in and what that goes back to: an amount put there
+  /// by somebody other than its box is seen by the box, and so is a menu that was read again.
+  Object get says => (
+    (row, row[field], saved != null, saved?[field], locked),
+    (name, aims, struck, what, price),
+    (leaves(row), meets?.call(row), waits, longest, alsoLong.join('\n')),
+    (wide, under),
+  );
+
   @override
   State<CostRow> createState() => _CostRowState();
 }
@@ -1268,10 +1314,7 @@ class _CostRowState extends State<CostRow> {
                 ),
               ),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 84,
-                child: Text(price, textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
+              SizedBox(width: 84, child: FewLines(price, textAlign: TextAlign.end)),
             ],
             const SizedBox(width: 16),
             box,
@@ -1288,6 +1331,8 @@ class _CostRowState extends State<CostRow> {
         children: [
           if (first) Padding(padding: const EdgeInsets.only(bottom: 4), child: name),
           Row(
+            // (the box beside the size it is for, however much room is kept under that for what may come to be said)
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Padding(

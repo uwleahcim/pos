@@ -6,6 +6,7 @@ import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/screens/dishes_screen.dart';
 import 'package:pos_app/screens/span_report.dart';
 import 'package:pos_app/screens/theme.dart';
+import 'package:pos_app/words.dart' show together;
 
 import 'category_food_cost_test.dart' as held;
 import 'cost_per_dish_test.dart' show costs;
@@ -503,7 +504,7 @@ List<List<String>> rows(WidgetTester tester) => [
 /// The parts of the quieter line of a row, without the dots between them: their words, colour and weight.
 List<({String words, Color? color, FontWeight? weight})> parts(WidgetTester tester, int at) {
   final line = tester
-      .widgetList<Text>(find.descendant(of: key('weeks-row:$at'), matching: find.byType(Text)))
+      .widgetList<Text>(find.descendant(of: key('weeks-row:$at'), matching: find.bySubtype<Text>()))
       .firstWhere((text) => text.textSpan != null);
   return [
     for (final part in (line.textSpan! as TextSpan).children!.cast<TextSpan>())
@@ -558,16 +559,8 @@ void main() {
       expect(weeks[5].categories, isEmpty);
     });
 
-    test('an answer that says no weeks reads as none', () {
-      for (final answer in <Map<String, dynamic>>[
-        {},
-        {'weeks': null},
-        {'weeks': 'eight'},
-        {'weeks': <Object>[]},
-      ]) {
-        expect(FoodCostWeeks.fromJson(answer).weeks, isEmpty, reason: '$answer');
-      }
-      // what is no week is left out, and the others keep their order
+    test('what is no week is left out, and the others keep their order', () {
+      expect(FoodCostWeeks.fromJson({'weeks': <Object>[]}).weeks, isEmpty);
       final some = FoodCostWeeks.fromJson({
         'weeks': [eightWeeks()[1], 7, null, eightWeeks()[0]],
       }).weeks;
@@ -1047,7 +1040,7 @@ void main() {
       expect(find.text('none sold'), findsNothing);
       // the hub is updated: the weeks come
       d.t.hub.dishWeeks = {'EGGROLL': eggRollWeeks()};
-      await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
+      hubIsBack(tester);
       await tester.pumpAndSettle();
       expect(key('weeks-error'), findsNothing);
       expect(rows(tester), hasLength(8));
@@ -1064,7 +1057,7 @@ void main() {
       expect(key('weeks-list'), findsNothing);
       // the dish it was asked for, said back: its weeks are shown
       d.t.hub.weeksDishSaid = null;
-      await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
+      hubIsBack(tester);
       await tester.pumpAndSettle();
       expect(rows(tester), hasLength(8));
       await stop(tester);
@@ -1095,7 +1088,7 @@ void main() {
       // the hub refuses a code its menu does not have, in its own words
       await pumpWeeks(tester, ofDish: {});
       await openDish(tester, 'EGGROLL');
-      expect(said(tester, 'weeks-error'), 'The menu has no such dish now.');
+      expect(said(tester, 'weeks-error'), 'The weeks could not be read. The hub said: The menu has no such dish now.');
       await stop(tester);
       await pumpWeeks(tester, older: true);
       await openDish(tester, 'EGGROLL');
@@ -1105,7 +1098,7 @@ void main() {
       await openDish(tester, 'EGGROLL', weeks: false);
       d.t.hub.down = true;
       await sold.tapKey(tester, 'dish-weeks:EGGROLL');
-      expect(said(tester, 'weeks-error'), 'The hub is not answering');
+      expect(said(tester, 'weeks-error'), 'The weeks could not be read. The hub is not answering.');
       d.t.hub.down = false;
       await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
       await tester.pumpAndSettle();
@@ -1497,7 +1490,7 @@ void main() {
       );
       expect(key('weeks-list'), findsNothing);
       d.t.hub.weeks = eightWeeks();
-      await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
+      hubIsBack(tester);
       await tester.pumpAndSettle();
       expect(key('weeks-error'), findsNothing);
       expect(rows(tester), hasLength(8));
@@ -1508,7 +1501,7 @@ void main() {
       final d = await pumpWeeks(tester);
       d.t.hub.down = true;
       await sold.tapKey(tester, 'dishes-weeks');
-      expect(said(tester, 'weeks-error'), 'The hub is not answering');
+      expect(said(tester, 'weeks-error'), 'The weeks could not be read. The hub is not answering.');
       d.t.hub.down = false;
       await tester.tap(find.descendant(of: find.byType(SpanError), matching: find.text('Try again')));
       await tester.pumpAndSettle();
@@ -1561,7 +1554,7 @@ void main() {
             final row = tester.getRect(key('weeks-row:$at'));
             expect(row.left >= list.left && row.right <= list.right + 0.01, isTrue, reason: '$name, row $at: $row');
             // every text of the row is within it, the figure at its end too
-            for (final text in find.descendant(of: key('weeks-row:$at'), matching: find.byType(Text)).evaluate()) {
+            for (final text in find.descendant(of: key('weeks-row:$at'), matching: find.bySubtype<Text>()).evaluate()) {
               final rect = tester.getRect(find.byWidget(text.widget));
               expect(rect.left >= row.left - 0.01 && rect.right <= row.right + 0.01, isTrue, reason: '$name: $rect');
             }

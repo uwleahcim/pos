@@ -7,24 +7,32 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../choosing.dart';
 import '../dish_names.dart';
 import '../kitchen_notes.dart';
 import '../live.dart';
-import '../local_order.dart' show localPrice;
+import '../local_order.dart' show choicesMissing, localPrice;
 import '../menu.dart';
 import '../menu_search.dart';
 import '../money.dart';
+import 'comes_up_whole.dart';
 import 'compact.dart';
 import 'drill_down.dart';
 import 'expressive.dart';
+import 'foot_in_view.dart';
 import 'landed.dart';
+import 'middle_words.dart';
 import 'not_read.dart';
+import 'number_room.dart';
+import 'one_line.dart';
 import 'one_of_each.dart';
 import 'say.dart';
+import 'second_touch.dart' show Turns;
 import 'tap_focus.dart';
 import 'text_arrows.dart';
 import 'theme.dart';
 import 'under_a_box.dart';
+import 'words_room.dart';
 
 part 'menu/state.dart';
 part 'menu/menus.dart';
@@ -192,6 +200,7 @@ class _MenuPanelState extends _MenuPanelCore
     _load();
     unawaited(_readKitchenNotes());
     unawaited(_readCentRounding());
+    _searchLevel.addListener(_onSearchFocus);
     _watch = Timer.periodic(MenuPanelCheck.every, (_) => _check());
     _live = widget.api.live.changes.listen(_onLive);
   }
@@ -216,7 +225,7 @@ class _MenuPanelState extends _MenuPanelCore
     }
     _trayScroll.dispose();
     _offerScroll.dispose();
-    for (final node in [..._focus.values, _searchFocus, _topLevel, _dishLevel, _choiceLevel]) {
+    for (final node in [..._focus.values, _searchFocus, _searchLevel, _topLevel, _dishLevel, _choiceLevel]) {
       node.dispose();
     }
     super.dispose();

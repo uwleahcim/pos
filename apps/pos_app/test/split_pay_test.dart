@@ -598,7 +598,7 @@ void main() {
         ]) {
           tester.platformDispatcher.textScaleFactorTestValue = scale;
           await pumpTable(tester, size: size, split: split);
-          if (size.width < 720) await tap(tester, find.textContaining('Check ').first);
+          if (size.width < 720) await tap(tester, theCheckTab);
           await openSplit(tester);
           for (final n in [1, 2, 3]) {
             await tester.ensureVisible(payOf(n));

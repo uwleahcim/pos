@@ -269,9 +269,9 @@ program may only read), and the app shows it to **a manager or an owner** who is
 
 | The row | When |
 | --- | --- |
-| The hub has no backup / No backup since Fri Dec 25, 03:41 | The hub makes one every night, and the newest is older than a day and a half |
+| The hub has no backup / No backup since Fri, Dec 25, 3:41 AM | The hub makes one every night, and the newest is older than a day and a half |
 | The last backup tried could not be read back | "Whether a backup can be put back", above |
-| No copy of the hub since Thu Dec 24, 09:15 / No copy of the hub has got to another computer | Copies go to another computer (`docs/hub-copies.md`), and none has got there for three days |
+| No copy of the hub since Thu, Dec 24, 9:15 AM / No copy of the hub has got to another computer | Copies go to another computer (`docs/hub-copies.md`), and none has got there for three days |
 | The hub's disk is 91% full | From 85% |
 | The hub was started again 4 times in a week | From three times. Once or twice it came back by itself, and that is what it is for |
 | The computer the hub runs on was asleep | The first time, and until two days went by without ("The clock", below): it sleeps again tomorrow, and one setting ends that |

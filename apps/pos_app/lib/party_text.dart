@@ -5,6 +5,7 @@
 /// its answer read into names, and the words the screens say about it.
 library;
 
+import 'clock.dart' show lengthWords;
 import 'texts.dart';
 import 'waitlist.dart';
 
@@ -78,7 +79,7 @@ class PartyText {
     final minutes = nowMs <= atMs ? 0 : (nowMs - atMs) ~/ 60000;
     final sent = minutes == 0
         ? const ['text sent just now', 'text sent']
-        : ['text sent ${waitWords(minutes)} ago', 'text ${waitWords(minutes)} ago', 'text ${waitWords(minutes)}'];
+        : ['text sent ${lengthWords(minutes)} ago', 'text ${lengthWords(minutes)} ago', 'text ${lengthWords(minutes)}'];
     return switch (state) {
       '' => const [],
       'waiting' => const ['text going out'],

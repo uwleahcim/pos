@@ -153,13 +153,12 @@ void main() {
       await stop(tester);
     });
 
-    testWidgets('a hub older than the setting counts the guests, has seats, and no switch to flip', (tester) async {
+    testWidgets('a hub older than the setting says so, and there is no switch to flip', (tester) async {
       await pumpLocation(tester, setUp: (hub) => hub.seats = null);
       await bringUp(tester, 'seats-enabled');
-      expect(on(tester), isTrue);
-      expect(tester.widget<SwitchListTile>(find.byKey(seatsSwitch)).onChanged, isNull);
+      expect(tester.widget(find.byKey(seatsSwitch)), isNot(isA<SwitchListTile>()));
       expect(
-        find.text('The hub has not answered about the guests and seats (an older hub: update it)'),
+        find.text('This hub is older than the switch for guests and seats: update it (sudo hubctl update)'),
         findsOneWidget,
       );
       await stop(tester);
@@ -375,7 +374,10 @@ void main() {
       // the quantity stands alone in its box: no "table" under it, and no seat
       final box = find.byKey(ValueKey('qty-${dataOf(added)['line_id']}'));
       expect(
-        [for (final text in tester.widgetList<Text>(find.descendant(of: box, matching: find.byType(Text)))) text.data],
+        [
+          for (final text in tester.widgetList<Text>(find.descendant(of: box, matching: find.bySubtype<Text>())))
+            text.data,
+        ],
         ['1×'],
       );
       expect(find.text('table'), findsNothing);

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .defs import Availability, Definitions, Option
+from .why_not import called
 
 
 class Board:
@@ -110,15 +111,7 @@ class Board:
 
     def target_name(self, target: str) -> str:
         """What a size or an option is called on a screen: the dish, with its size where it has several."""
-        defs, loc = self.defs, self.defs.localizer
-        variant = defs.variants.get(target)
-        if variant is not None:
-            name = loc.text(defs.items[variant.item].names, "en")
-            if len(defs.variants_of(variant.item)) > 1:
-                name += f" ({loc.text(variant.names, 'en')})"
-            return name
-        option = defs.options.get(target)
-        return loc.text(defs.option_names(option), "en") if option else target
+        return called(self.defs, target)
 
     def board_rows(self) -> list[dict[str, Any]]:
         """What cannot be sold now, and every dish with a number left (`left` of the `total` typed), still

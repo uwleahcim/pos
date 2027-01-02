@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pos_app/api.dart';
 import 'package:pos_app/check_history.dart';
 import 'package:pos_app/delivery_fee.dart';
 import 'package:pos_app/menu.dart';
@@ -124,9 +123,9 @@ void main() {
       // off, or on with nothing listed, nothing is asked
       expect(DeliveryFees.fromJson({...Hub.milesFees, 'enabled': false}).asks, isFalse);
       expect(const DeliveryFees().asks, isFalse);
-      expect(DeliveryFees.fromJson(const {'enabled': true, 'by': 'minutes'}).asks, isFalse);
+      expect(DeliveryFees.fromJson(const {'enabled': true, 'by': 'minutes', 'bands': <Object>[]}).asks, isFalse);
       // anything but minutes is miles
-      expect(DeliveryFees.fromJson(const {'by': 'feet'}).by, 'miles');
+      expect(DeliveryFees.fromJson(const {'by': 'feet', 'bands': <Object>[]}).by, 'miles');
     });
 
     test('the words of a band', () {
@@ -168,8 +167,8 @@ void main() {
       ]) {
         expect(OrderFee.of(unreadable), isNull, reason: '$unreadable');
       }
-      expect(Order.fromJson(delivery(fee: carried('2', '3.00'))).deliveryFee, OrderFee.of(carried('2', '3.00')));
-      expect(Order.fromJson(delivery()).deliveryFee, isNull);
+      expect(readOrder(delivery(fee: carried('2', '3.00'))).deliveryFee, OrderFee.of(carried('2', '3.00')));
+      expect(readOrder(delivery()).deliveryFee, isNull);
     });
 
     test('a form sends the band alone, and only what changed', () {
@@ -846,7 +845,7 @@ void main() {
 
     testWidgets('a hub older than the fee says so on the row', (tester) async {
       await pumpLocation(tester);
-      expect(rowWords(tester), 'The hub has not answered about the delivery fee (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than the delivery fee: update it (sudo hubctl update)');
       expect(tester.widget<ListTile>(key('delivery-fee')).onTap, isNull);
       await stop(tester);
     });

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../address_list.dart';
 import '../address_parts.dart';
+import '../clock.dart';
 import '../delivery_fee.dart';
 import '../takeout.dart';
 import 'address_fields.dart';
@@ -77,18 +78,41 @@ class WhenPicker extends StatelessWidget {
           key: const ValueKey('takeout-time'),
           onPressed: pickTime,
           icon: const Icon(Icons.schedule),
-          label: Text(time == null ? 'Time' : time!.format(context)),
+          label: Text(time == null ? 'Time' : hourWords(time!.hour, time!.minute)),
         ),
       ],
     );
   }
 }
 
-/// How a to-go order leaves, on its form: whether it is picked up or delivered, and for a delivery the
-/// address, in its parts ([AddressFields]). A catering order ([guests] given) says how many guests too,
-/// and has a note for the kitchen or the driver about its event (docs/catering.md). Any other order has
-/// no guests to count, and its note is for the driver: asked only of a delivery (docs/delivery.md). Where
-/// the location charges for delivery ([fees]), a delivery also picks what it costs, under the note.
+/// Whether an order is picked up or delivered: a button each, the one picked lit.
+class HandoverChips extends StatelessWidget {
+  const HandoverChips({super.key, required this.handover, required this.onHandover});
+
+  final String handover;
+  final ValueChanged<String> onHandover;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final way in handovers)
+        ChoiceChip(
+          key: ValueKey('handover:$way'),
+          label: Text(handoverLabel(way)),
+          selected: handover == way,
+          onSelected: (_) => onHandover(way),
+        ),
+    ],
+  );
+}
+
+/// How a to-go order leaves, on its form: for a delivery the address, in its parts ([AddressFields]), and a note
+/// for the driver (docs/delivery.md). Whether it is delivered is asked over these, beside the language of its
+/// papers ([HandoverChips]); a catering order ([guests] given) asks it here, beside how many guests it has, and
+/// its note is for the kitchen or the driver about its event (docs/catering.md). Where the location charges for
+/// delivery ([fees]), a delivery also picks what it costs, under the note.
 class EventFields extends StatelessWidget {
   const EventFields({
     super.key,
@@ -176,12 +200,12 @@ class EventFields extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (guests != null)
+        if (guests != null)
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
               SizedBox(
                 width: 110,
                 child: TextField(
@@ -192,15 +216,9 @@ class EventFields extends StatelessWidget {
                   onChanged: (_) => onChanged?.call(),
                 ),
               ),
-            for (final way in handovers)
-              ChoiceChip(
-                key: ValueKey('handover:$way'),
-                label: Text(handoverLabel(way)),
-                selected: handover == way,
-                onSelected: (_) => onHandover(way),
-              ),
-          ],
-        ),
+              HandoverChips(handover: handover, onHandover: onHandover),
+            ],
+          ),
         if (handover == 'delivery') ...[
           const SizedBox(height: 8),
           AddressFields(

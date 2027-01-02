@@ -212,6 +212,35 @@ void main() {
       await stop(tester);
     });
 
+    // They were as wide as the widest table, and ran off the side of a phone with it.
+    testWidgets('what is said of a sheet is read on a phone without pushing the sheet sideways', (tester) async {
+      const wide = 320.0;
+      await pumpTexts(
+        tester,
+        size: const Size(wide, 640),
+        hub: carrying([excel], and: (hub) => hub.textCards['t1/0'] = prices),
+      );
+      await tapKey(tester, 'text-thread:$pat');
+      await tester.tap(key('text-sheet:t1/0'));
+      await tester.pumpAndSettle();
+      final all = key('text-sheet-large');
+      expect(
+        tester.getRect(find.descendant(of: all, matching: find.text('Full tray'))).right,
+        greaterThan(wide),
+        reason: 'the table itself is wider than the phone',
+      );
+      final box = tester.getRect(find.descendant(of: all, matching: find.byType(Material)).first);
+      for (final said in [
+        'Catering',
+        'The sheet goes on: only its first rows and columns are shown.',
+        'One more sheet is not shown.',
+      ]) {
+        final at = tester.getRect(find.descendant(of: all, matching: find.text(said)));
+        expect(box.expandToInclude(at), box, reason: said);
+      }
+      await stop(tester);
+    });
+
     testWidgets('an empty spreadsheet says so', (tester) async {
       await pumpTexts(
         tester,

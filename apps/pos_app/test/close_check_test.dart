@@ -5,6 +5,8 @@ import 'package:pos_app/order_ops.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/pay_dialog.dart';
+import 'package:pos_app/screens/second_touch.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/voids.dart';
 
@@ -50,6 +52,7 @@ Future<Terminal> pumpCheck(
   String paid = '0.00',
   Map<String, dynamic>? fields,
   Size size = const Size(1100, 800),
+  NewBoxes? opened,
 }) async {
   final t = await terminal(tester);
   t.session.staff = const Staff(staffId: 's1', name: 'Amy', role: 'server', method: 'pin');
@@ -64,11 +67,12 @@ Future<Terminal> pumpCheck(
       },
   });
   tester.view.physicalSize = size;
-  await tester.pumpWidget(
-    MaterialApp(
-      home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
-    ),
+  final app = MaterialApp(
+    theme: PosTheme.light(),
+    navigatorObservers: [?opened],
+    home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
   );
+  await tester.pumpWidget(opened == null ? app : SecondTouch(opened: opened, child: app));
   await tester.pumpAndSettle();
   return t;
 }
@@ -255,6 +259,44 @@ void main() {
     expect(find.byType(PayDialog), findsNothing);
     await stop(tester);
   });
+
+  // (what the double tap brings is not to be touched by it: docs/a-second-tap.md)
+  for (final (where, size) in const [('a tablet', Size(1100, 800)), ('a phone', Size(390, 844))]) {
+    for (final (what, fields) in const <(String, Map<String, dynamic>?)>[
+      ('a table', null),
+      ('a to-go order', {'order_type': 'takeout', 'channel': 'phone', 'customer_name': 'Lee', 'stage': 'picked_up'}),
+    ]) {
+      testWidgets('Close tapped twice in a row closes $what on $where, and opens nothing after it', (tester) async {
+        final t = await pumpCheck(tester, paid: '45.01', fields: fields, size: size, opened: NewBoxes());
+        final at = tester.getCenter(closeButton());
+        for (var taps = 0; taps < 2; taps++) {
+          await tester.tapAt(at);
+          for (var gone = 0; gone < 120; gone += 10) {
+            await tester.pump(const Duration(milliseconds: 10));
+          }
+        }
+        await tester.pumpAndSettle();
+        expect(kinds(t), ['close']);
+        expect(tester.state<NavigatorState>(find.byType(Navigator)).canPop(), isFalse, reason: 'something came up');
+        await stop(tester);
+      });
+    }
+
+    testWidgets('and one with money owed asks how it was paid, once, on $where', (tester) async {
+      final t = await pumpCheck(tester, size: size, opened: NewBoxes());
+      final at = tester.getCenter(closeButton());
+      for (var taps = 0; taps < 2; taps++) {
+        await tester.tapAt(at);
+        for (var gone = 0; gone < 120; gone += 10) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(PayDialog), findsOneWidget);
+      expect(t.hub.opsFor('o1'), isEmpty);
+      await stop(tester);
+    });
+  }
 
   testWidgets('on a hub from before this, Close is one tap as it was', (tester) async {
     for (final voids in <Map<String, dynamic>?>[

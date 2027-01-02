@@ -31,7 +31,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 from .. import localtime
@@ -122,7 +121,7 @@ def wanted(order: Mapping[str, Any], *, now_ms: int) -> Wanted:
     notes: list[str] = []
     late = day == today and now_ms > at_ms + LATE_MS
     if late:
-        notes.append(f"it reached the hub after its time ({_clock(at_ms)})")
+        notes.append(f"it reached the hub after its time ({localtime.time_words(at_ms)})")
     ahead = kind == "order_ahead"
     if ahead:
         notes.append(AHEAD_SAID)
@@ -162,7 +161,7 @@ def _words(value: Any, most: int) -> str:
 
 
 def _name(order: Mapping[str, Any]) -> str:
-    """The name a host calls out: the whole name when it fits, otherwise the family name, otherwise the
+    """The name in the book: the whole name when it fits, otherwise the family name, otherwise the
     first name, otherwise as much of the whole as fits."""
     first, last = _words(order.get("client_first_name"), 80), _words(order.get("client_last_name"), 80)
     whole = f"{first} {last}".strip()
@@ -178,11 +177,6 @@ def _note(order: Mapping[str, Any], *, ahead: bool) -> str:
     said = _words(order.get("instructions"), 1000)
     note = " ".join(part for part in (AHEAD if ahead else "", said) if part)
     return note if len(note) <= NOTE_MAX else f"{note[: NOTE_MAX - 1]}…"
-
-
-def _clock(ms: int) -> str:
-    """A moment of today on the restaurant's own clock: "19:30"."""
-    return datetime.fromtimestamp(ms / 1000, localtime.zone()).strftime("%H:%M")
 
 
 __all__ = ["BY", "RESERVATION_TYPES", "Booked", "Wanted", "booking_id_for", "wanted"]

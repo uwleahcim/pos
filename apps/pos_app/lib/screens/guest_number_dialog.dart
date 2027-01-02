@@ -163,8 +163,6 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
       ],
     ];
     return AlertDialog(
-      // a phone's width less a finger at each side: the boxes and the buttons keep their room at large type
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: const Text("Guest's number"),
@@ -180,7 +178,7 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
                 key: const ValueKey('guest-number-why'),
                 style: faint,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               PhoneBox(
                 fieldKey: const ValueKey('guest-number-phone'),
                 controller: _phone,

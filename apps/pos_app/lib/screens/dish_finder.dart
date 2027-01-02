@@ -5,6 +5,7 @@ import '../menu.dart';
 import '../menu_search.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'from_the_top.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 
@@ -34,9 +35,8 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
   final _typed = TextEditingController();
   MenuSearch<Object>? _menu; // a [MenuEntry] each, or a choice's places
 
-  /// That the menu could not be read, in the words a place says it in ([notRead]); null while it is read
-  /// and once it is here.
-  String? _notRead;
+  /// Why the menu could not be read; null while it is read and once it is here.
+  Unread? _notRead;
 
   @override
   void initState() {
@@ -77,7 +77,7 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
         );
       });
     } on ApiException catch (err) {
-      if (mounted) setState(() => _notRead = notRead(err, 'The menu'));
+      if (mounted) setState(() => _notRead = unread(err, 'The menu'));
     }
   }
 
@@ -140,8 +140,8 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
   /// What stands under the box: the dishes found, or why there are none (docs/one-look.md). Words that a
   /// narrow phone with large type makes taller than the room scroll in it ([MiddleWords]).
   Widget _under(List<Object> found) {
-    if (_notRead != null) {
-      return NotRead(words: _notRead!, wordsKey: const ValueKey('dish-finder-not-read'), onAgain: _readMenu);
+    if (_notRead case final why?) {
+      return NotRead.because(why, wordsKey: const ValueKey('dish-finder-not-read'), onAgain: _readMenu);
     }
     if (_menu == null) return const Center(child: ExpressiveLoadingIndicator());
     if (found.isEmpty) {
@@ -159,7 +159,10 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
               wordsKey: const ValueKey('dish-finder-none'),
             );
     }
-    return ListView(padding: EdgeInsets.zero, children: [for (final each in found) _row(each)]);
+    return FromTheTop(
+      of: _typed.text,
+      child: ListView(padding: EdgeInsets.zero, children: [for (final each in found) _row(each)]),
+    );
   }
 
   @override
@@ -167,7 +170,6 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
     return AlertDialog(
       scrollable: onItsSide(context),
       title: Text(widget.title),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       content: SizedBox(
         width: 420,
         child: Column(

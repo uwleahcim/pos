@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../waste.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// The reasons of the waste log a manager lists for the location (docs/waste-log.md): short words, in the
@@ -73,9 +74,7 @@ class _WasteReasonsDialogState extends State<WasteReasonsDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.status == null
-              ? 'The hub is not answering, so the list was not saved.'
-              : err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'the list was not saved');
         });
       }
     }
@@ -87,11 +86,10 @@ class _WasteReasonsDialogState extends State<WasteReasonsDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('Waste reasons'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

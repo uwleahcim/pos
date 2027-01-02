@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/hub_keys.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
@@ -15,7 +16,6 @@ import 'package:pos_app/screens/deliveries_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:pos_app/shipday.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
@@ -225,7 +225,7 @@ void main() {
       expect(ShipdayCheck.fromJson(Hub.shipdayCheck('o-1', 3, status: 'void'))!.words, 'Check #3 · voided');
     });
 
-    test('what is no delivery and no driver is left out, and an empty answer is a hub without a key', () {
+    test('what is no delivery and no driver is left out, and a hub without a key has an empty board', () {
       final board = ShipdayBoard.fromJson({
         'on': true,
         'read': true,
@@ -243,7 +243,7 @@ void main() {
       expect([for (final order in board.orders) order.id], [1]);
       expect(board.done, isEmpty);
       expect([for (final driver in board.drivers) driver.id], [501]);
-      final none = ShipdayBoard.fromJson(const {});
+      final none = ShipdayBoard.fromJson(const {'orders': <dynamic>[]});
       expect((none.on, none.read, none.note), (false, false, null));
       expect(none.orders, isEmpty);
     });
@@ -529,7 +529,7 @@ void main() {
       await pumpShipday(tester, picture: picture, size: tall);
       final banner = find.byKey(const ValueKey('shipday-trouble'));
       expect(
-        tester.widget<Text>(find.descendant(of: banner, matching: find.byType(Text))).data,
+        tester.widget<Text>(find.descendant(of: banner, matching: find.bySubtype<Text>())).data,
         'Shipday is not answering. The hub may have no way out to the internet right now. What is listed of '
         'Shipday here is what it said before ${clockTime(at(18, 20))}.',
       );
@@ -857,7 +857,7 @@ void main() {
       await tapKey(tester, 'shipday-take-7002');
       await tester.tap(find.byKey(const ValueKey('shipday-back-yes')));
       await tester.pumpAndSettle();
-      expect(said(tester), startsWith('Nothing was changed: '));
+      expect(said(tester), 'Something went wrong');
 
       // somebody the hub does not know
       t.hub
@@ -869,7 +869,7 @@ void main() {
       expect(said(tester), 'The hub does not know who is signed in. Nothing was changed.');
       expect(t.hub.shipdayChanges.length, 2, reason: 'the last one was refused before anything was asked');
 
-      // a hub that breaks on it, or no answer at all: it may or may not have been done, and the screen does
+      // a hub that breaks on it, or whose answer is lost: it may or may not have been done, and the screen does
       // not pretend to know
       t.hub
         ..roster = [
@@ -879,14 +879,23 @@ void main() {
       await tapKey(tester, 'shipday-take-7002');
       await tester.tap(find.byKey(const ValueKey('shipday-back-yes')));
       await tester.pumpAndSettle();
-      expect(said(tester), 'The hub did not answer. Look at the list before trying again: it may have been done.');
-      t.hub.shipdayDown = true;
+      expect(said(tester), 'Something went wrong on the hub. It may have been done: look before trying again.');
+      t.hub
+        ..shipdayChangeStatus = null
+        ..deaf = true;
       await tapKey(tester, 'shipday-take-7002');
       await tester.tap(find.byKey(const ValueKey('shipday-back-yes')));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 70));
-      await tester.pump();
-      expect(said(tester), 'The hub did not answer. Look at the list before trying again: it may have been done.');
+      await tester.pumpAndSettle();
+      expect(said(tester), 'The hub took too long to answer. It may have been done: look before trying again.');
+      // and with no way to the hub nothing was done, which it knows
+      t.hub
+        ..deaf = false
+        ..shipdayDown = true;
+      await tester.pump(const Duration(seconds: 9));
+      await tapKey(tester, 'shipday-take-7002');
+      await tester.tap(find.byKey(const ValueKey('shipday-back-yes')));
+      await tester.pumpAndSettle();
+      expect(said(tester), 'The hub is not answering: nothing was changed.');
       t.api.dispose();
       await tester.pump();
     });
@@ -1182,7 +1191,7 @@ void main() {
       await tapKey(tester, 'shipday-mark-7004');
       await tester.tap(find.byKey(const ValueKey('shipday-step-PICKED_UP')));
       await tester.pumpAndSettle();
-      expect(said(tester), 'The hub did not answer. Look at the list before trying again: it may have been done.');
+      expect(said(tester), 'Something went wrong on the hub. It may have been done: look before trying again.');
       expect(tester.takeException(), isNull);
       await stop(tester);
     });
@@ -1262,7 +1271,7 @@ void main() {
 
     /// What a delivery's card says of the check it is on the POS.
     String checkOn(WidgetTester tester, int id) => tester
-        .widget<Text>(find.descendant(of: find.byKey(ValueKey('shipday-check-$id')), matching: find.byType(Text)))
+        .widget<Text>(find.descendant(of: find.byKey(ValueKey('shipday-check-$id')), matching: find.bySubtype<Text>()))
         .data!;
 
     test('what can be said ready is what the hub says, and what came of it is said in words', () {
@@ -1429,7 +1438,7 @@ void main() {
         ..shipdayChangeSays = null
         ..shipdayChangeStatus = 500;
       await tapKey(tester, 'shipday-ready-7004');
-      expect(said(tester), 'The hub did not answer. Look at the list before trying again: it may have been done.');
+      expect(said(tester), 'Something went wrong on the hub. It may have been done: look before trying again.');
       // and a hub from before this, should a screen ever ask one
       t.hub
         ..shipdayChangeStatus = null

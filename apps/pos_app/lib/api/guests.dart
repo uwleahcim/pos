@@ -10,7 +10,7 @@ mixin _GuestsApi on PosTransport {
   /// it suggests. Null from a hub older than that.
   Future<GuestDisplayRules?> guestDisplayRules() async {
     try {
-      return GuestDisplayRules.fromJson(await _get('/settings/guest_display'));
+      return await _get('/settings/guest_display').read(GuestDisplayRules.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -21,12 +21,13 @@ mixin _GuestsApi on PosTransport {
   /// with tip rules of their own. Empty from a hub older than that.
   Future<List<GuestDisplaySeen>> guestDisplays() async {
     try {
-      final json = await _get('/guest-display/displays');
-      return [
-        for (final row in json['displays'] as List? ?? const [])
-          if (row is Map && '${row['device'] ?? ''}'.isNotEmpty)
-            (device: '${row['device']}', of: '${row['of'] ?? ''}', own: row['own'] == true),
-      ];
+      return await _get('/guest-display/displays').read(
+        (json) => [
+          for (final row in json['displays'] as List? ?? const [])
+            if (row is Map && '${row['device'] ?? ''}'.isNotEmpty)
+              (device: '${row['device']}', of: '${row['of'] ?? ''}', own: row['own'] == true),
+        ],
+      );
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return const [];
       rethrow;
@@ -34,16 +35,13 @@ mixin _GuestsApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) sets them: the location's, and each display's own.
-  Future<GuestDisplayRules> saveGuestDisplayRules(String token, GuestDisplayRules rules) async =>
-      GuestDisplayRules.fromJson(
-        await _withFailover(
-          (base) => _client.put(
-            Uri.parse('$base/settings/guest_display'),
-            headers: {'content-type': 'application/json', ..._bearer(token)},
-            body: jsonEncode(rules.toJson()),
-          ),
-        ),
-      );
+  Future<GuestDisplayRules> saveGuestDisplayRules(String token, GuestDisplayRules rules) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/guest_display'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(rules.toJson()),
+    ),
+  ).read(GuestDisplayRules.fromJson);
 
   /// What the hub knows of the customer at this number: the name on their orders, how many they placed,
   /// the note kept about them and their latest orders. Null when nothing answers, from a hub older than
@@ -53,13 +51,20 @@ mixin _GuestsApi on PosTransport {
   /// answer (the strip over a to-go order's check and the order's details both show the customer).
   Future<CustomerCard?> customer(String? phone) {
     final digits = phoneDigits(phone);
-    if (digits.length < customerDigits) return Future.value();
+    if (digits.length < customerDigits) {
+      customerLost = false;
+      return Future.value();
+    }
     return _customersAsked[digits] ??= _askCustomer(digits).whenComplete(() {
       _customersAsked.remove(digits);
     });
   }
 
   final _customersAsked = <String, Future<CustomerCard?>>{};
+
+  /// Whether the last [customer] that was asked for got no answer at all: what came of it says nothing about the
+  /// number, and whoever asked may ask again.
+  bool customerLost = false;
 
   /// Until when the list of numbers is not asked for: a hub older than the list said it has none.
   DateTime? _noPhoneListUntil;
@@ -83,9 +88,14 @@ mixin _GuestsApi on PosTransport {
 
   Future<CustomerCard?> _askCustomer(String digits) async {
     try {
-      final json = await _get('/customers/lookup', query: {'phone': digits});
-      return json['known'] is bool ? CustomerCard.fromJson(json) : null;
-    } on ApiException {
+      final card = await _get(
+        '/customers/lookup',
+        query: {'phone': digits},
+      ).read((json) => json['known'] is bool ? CustomerCard.fromJson(json) : null);
+      customerLost = false;
+      return card;
+    } on ApiException catch (err) {
+      customerLost = err.status == null;
       return null;
     }
   }
@@ -98,12 +108,7 @@ mixin _GuestsApi on PosTransport {
     final digits = phoneDigits(phone);
     if (digits.length < customerDigits) return const [];
     try {
-      final json = await _get('/customers/tags', query: {'phone': digits});
-      return [
-        if (json['tags'] case final List tags)
-          for (final tag in tags)
-            if (tag is String && tag.trim().isNotEmpty) tag,
-      ];
+      return await _get('/customers/tags', query: {'phone': digits}).read(_tags);
     } on ApiException {
       return const [];
     }
@@ -113,15 +118,13 @@ mixin _GuestsApi on PosTransport {
   /// for that guest in the guest list, and for no other (docs/guest-list.md, "Who pays"). [party] is the
   /// [SeatedParty.key] the hub gave. It says who the money counts for and takes none: nothing is written on
   /// the check, and no bill, ticket or sale changes. Hands back the check's guests as they stand now.
-  Future<TableGuests> sayPayer(String staffId, String orderId, String party, {required bool pays}) async =>
-      TableGuests.fromJson(await _post('/orders/$orderId/payer', {'staff_id': staffId, 'party': party, 'pays': pays}));
+  Future<TableGuests> sayPayer(String staffId, String orderId, String party, {required bool pays}) =>
+      _post('/orders/$orderId/payer', {'staff_id': staffId, 'party': party, 'pays': pays}).read(TableGuests.fromJson);
 
   /// Keeps the one line about the customer at this number (an empty one takes it off), with who wrote it.
   /// Hands back the note as the hub keeps it: on one line, cut to its length.
-  Future<String> saveCustomerNote(String phone, String note, {String? by}) async {
-    final json = await _put('/customers/${phoneDigits(phone)}', {'note': note, 'by': ?by});
-    return json['note'] as String? ?? '';
-  }
+  Future<String> saveCustomerNote(String phone, String note, {String? by}) =>
+      _put('/customers/${phoneDigits(phone)}', {'note': note, 'by': ?by}).read((json) => json['note'] as String? ?? '');
 
   /// Tells the hub which order this screen has open, or with null that it has none (`POST
   /// /guest-display/showing`). Whether the hub took it: false from a hub older than guest displays (or one
@@ -175,7 +178,7 @@ mixin _GuestsApi on PosTransport {
   /// than points.
   Future<PointsRules?> pointsRules() async {
     try {
-      return PointsRules.fromJson(await _get('/settings/points'));
+      return await _get('/settings/points').read(PointsRules.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -185,25 +188,34 @@ mixin _GuestsApi on PosTransport {
   /// A manager (token from [adminSession]) sets the rules of the points. What earns counts from today: a
   /// check of an earlier day keeps what it earned. It writes the setting and nothing else. Throws
   /// [ApiException] 422 `bad_value` with the hub's words for a rate or a number of days it does not take.
-  Future<PointsRules> savePoints(String token, PointsChange change) async => PointsRules.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/points'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(change.toJson()),
-      ),
+  Future<PointsRules> savePoints(String token, PointsChange change) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/points'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(change.toJson()),
     ),
-  );
+  ).read(PointsRules.fromJson);
 
   /// What the hub says can be spent of a guest's points on this check (docs/points.md, "Spending points";
   /// `GET /orders/{id}/points`): whether spending is on, the points of the guest whose number is on the
   /// check, the most that fits the check now, and why nothing can be spent where nothing can. Null from a
   /// hub older than spending, or one that does not know the check yet.
-  Future<SpendOffer?> spendable(String orderId) async {
+  ///
+  /// With [soon], for a box that only says whether points can be spent here at all and whether that takes a
+  /// manager's PIN: a hub that takes longer than a tap waits leaves it with the last offer of whatever check, since
+  /// both are the location's and not the check's.
+  Future<SpendOffer?> spendable(String orderId, {bool soon = false}) =>
+      soon ? PosTransport.soonest(_spendable(orderId), () async => _offered) : _spendable(orderId);
+  SpendOffer? _offered;
+
+  Future<SpendOffer?> _spendable(String orderId) async {
     try {
-      return SpendOffer.fromJson(await _get('/orders/$orderId/points'));
+      return _offered = await _get('/orders/$orderId/points').read(SpendOffer.fromJson);
     } on ApiException catch (err) {
-      if (err.status == 404 || err.status == 405) return null;
+      if (err.status == 404 || err.status == 405) {
+        _offered ??= const SpendOffer(); // (nothing can be spent, as far as anybody said)
+        return null;
+      }
       rethrow;
     }
   }
@@ -219,9 +231,11 @@ mixin _GuestsApi on PosTransport {
 
   /// One guest of the list read closely (manager token): more of their favourite dishes and their latest
   /// visits. 404 `no_guest` for a number with no visit in the year that carries no tag.
-  Future<GuestDetail> guestDetail(String token, String phone) async => GuestDetail.fromJson(
-    await _get('/reports/guests/${phoneDigits(phone)}', headers: _bearer(token), timeout: const Duration(seconds: 30)),
-  );
+  Future<GuestDetail> guestDetail(String token, String phone) => _get(
+    '/reports/guests/${phoneDigits(phone)}',
+    headers: _bearer(token),
+    timeout: const Duration(seconds: 30),
+  ).read(GuestDetail.fromJson);
 
   /// A manager gives the guest at this number points ([points] more than nothing) or takes some away
   /// (less), by hand, with why (docs/points.md, "By hand"). [pin] is the manager's, typed for this one
@@ -236,23 +250,23 @@ mixin _GuestsApi on PosTransport {
     required String pin,
     required String device,
     required String id,
-  }) async => GuestDetail.fromJson(
-    await _post('/reports/guests/${phoneDigits(phone)}/points', {
-      'points': points,
-      'reason': reason,
-      'pin': pin,
-      'device': device,
-      'id': id,
-    }, timeout: const Duration(seconds: 30)),
-  );
+  }) => _post('/reports/guests/${phoneDigits(phone)}/points', {
+    'points': points,
+    'reason': reason,
+    'pin': pin,
+    'device': device,
+    'id': id,
+  }, timeout: const Duration(seconds: 30)).read(GuestDetail.fromJson);
 
   /// Every change the managers made to a guest's points by hand in the year the guest list reads, the
   /// newest first (token of whoever may read the guest list). Null from a hub that takes none.
   Future<HandChanges?> pointsByHand(String token) async {
     try {
-      return HandChanges.fromJson(
-        await _get('/reports/guests/points', headers: _bearer(token), timeout: const Duration(seconds: 30)),
-      );
+      return await _get(
+        '/reports/guests/points',
+        headers: _bearer(token),
+        timeout: const Duration(seconds: 30),
+      ).read(HandChanges.fromJson);
     } on ApiException catch (err) {
       // an older hub takes "points" for a guest's number, and has no such guest
       if (err.status == 404 || err.status == 405) return null;
@@ -263,39 +277,44 @@ mixin _GuestsApi on PosTransport {
   /// The checks of the year that wait for who paid (token of whoever may read the guest list): several
   /// guests sat on them and nobody said which of them pays, so their money counts for no guest. The newest
   /// first, each with its guests (docs/guest-list.md, "Who paid, said afterwards").
-  Future<List<PaidCheck>> waitingChecks(String token) async {
-    final json = await _get('/reports/guests/payers', headers: _bearer(token), timeout: const Duration(seconds: 90));
-    return [
-      if (json['checks'] is List)
-        for (final row in json['checks'] as List)
-          if (row is Map) PaidCheck.fromJson(row.cast<String, dynamic>()),
-    ];
-  }
+  Future<List<PaidCheck>> waitingChecks(String token) =>
+      _get('/reports/guests/payers', headers: _bearer(token), timeout: const Duration(seconds: 90)).read(
+        (json) => [
+          if (json['checks'] is List)
+            for (final row in json['checks'] as List)
+              if (row is Map) PaidCheck.fromJson(row.cast<String, dynamic>()),
+        ],
+      );
 
   /// One check with every guest of it and which of them its money counts for, whether it waits or not
   /// (same token). 404 `no_check` for a check that is no visit of the year or has no guest the hub noted.
-  Future<PaidCheck> paidCheck(String token, String orderId) async => PaidCheck.fromJson(
-    await _get('/reports/guests/payers/$orderId', headers: _bearer(token), timeout: const Duration(seconds: 30)),
-  );
+  Future<PaidCheck> paidCheck(String token, String orderId) => _get(
+    '/reports/guests/payers/$orderId',
+    headers: _bearer(token),
+    timeout: const Duration(seconds: 30),
+  ).read(PaidCheck.fromJson);
 
   /// Says, afterwards, which guest paid this check ([pays] false takes the word back): its money counts
   /// for that guest in the guest list and for no other. [guest] is the [PaidGuest.key] the hub gave. It is
   /// the word a tap on the check says, said by whoever may read the guest list (the name behind the
   /// token is kept with it). It takes no money and nothing is written on the check. Hands back the check
   /// as it stands now.
-  Future<PaidCheck> sayPaid(String token, String orderId, String guest, {required bool pays}) async =>
-      PaidCheck.fromJson(
-        await _post('/reports/guests/payers/$orderId', {'guest': guest, 'pays': pays}, headers: _bearer(token)),
-      );
+  Future<PaidCheck> sayPaid(String token, String orderId, String guest, {required bool pays}) => _post(
+    '/reports/guests/payers/$orderId',
+    {'guest': guest, 'pays': pays},
+    headers: _bearer(token),
+  ).read(PaidCheck.fromJson);
 
   /// What the box that tags a guest needs where the guest list was not read, at a reservation or a party on
   /// the waitlist (token of whoever may read the guest list): the tags on offer, what they are held to, and
   /// the tags this number carries now. The number need not have ordered. Null from a hub older than this.
   Future<TagBox?> tagBox(String token, String phone) async {
     try {
-      return TagBox.fromJson(
-        await _get('/reports/guests/tags', query: {'phone': phoneDigits(phone)}, headers: _bearer(token)),
-      );
+      return await _get(
+        '/reports/guests/tags',
+        query: {'phone': phoneDigits(phone)},
+        headers: _bearer(token),
+      ).read(TagBox.fromJson);
     } on ApiException catch (err) {
       // an older hub takes "tags" for a guest's number and knows none (404)
       if (err.status == 404 || err.status == 405) return null;
@@ -324,14 +343,19 @@ mixin _GuestsApi on PosTransport {
     List<String>? tags,
     String? name,
     Map<String, String>? details,
-  }) async => GuestKept.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/reports/guests/${phoneDigits(phone)}'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'note': ?note, 'tags': ?tags, 'name': ?name, 'details': ?details}),
-      ),
-      timeout: details == null ? null : const Duration(seconds: 30),
+  }) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/reports/guests/${phoneDigits(phone)}'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'note': ?note, 'tags': ?tags, 'name': ?name, 'details': ?details}),
     ),
-  );
+    timeout: details == null ? null : const Duration(seconds: 30),
+  ).read(GuestKept.fromJson);
 }
+
+/// The tags an answer holds, those of them that are words.
+List<String> _tags(Map<String, dynamic> json) => [
+  if (json['tags'] case final List tags)
+    for (final tag in tags)
+      if (tag is String && tag.trim().isNotEmpty) tag,
+];

@@ -4,6 +4,7 @@ import '../api.dart';
 import '../made_once.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart';
+import 'bar_note.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
@@ -12,6 +13,7 @@ import 'middle_words.dart';
 import 'not_read.dart';
 import 'reading_column.dart';
 import 'say.dart';
+import 'sheet.dart';
 import 'shift_notes_dialog.dart' show NoteWords;
 import 'span_report.dart' show reportError;
 
@@ -49,8 +51,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
   late String? _token = widget.token;
   MyNotes? _mine;
   NotesBoard? _board;
-  String? _error;
-  bool _old = false; // the hub is older than the notes
+  Unread? _error;
   int _asked = 0;
   // A new note goes under an id of this screen's making, and what was typed is offered again until the hub
   // says the note is up: written again after no answer came it is the same note, and it is up once.
@@ -67,21 +68,28 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
 
   Future<void> _load() async {
     final ask = ++_asked;
-    setState(() => _error = null);
+    // With nothing read yet the middle of the screen says what failed, and the reading mark takes its place while
+    // the hub is asked again. With notes on the screen the bar says it until a read goes through.
+    if (_board == null && _mine == null) setState(() => _error = null);
     try {
       final token = _token;
       if (token != null) {
         final board = await widget.api.notesBoard(token);
         if (!mounted || ask != _asked) return;
-        setState(() => _board = board);
+        setState(() {
+          _board = board;
+          _error = null;
+        });
         return;
       }
       final staff = widget.staff;
       final mine = staff == null ? const MyNotes() : await widget.api.shiftNotes(staff.staffId);
       if (!mounted || ask != _asked) return;
       setState(() {
-        _mine = mine ?? const MyNotes();
-        _old = mine == null;
+        _mine = mine;
+        _error = mine != null
+            ? null
+            : const Unread('This hub is older than the notes for the shift. Update the hub to use them.', older: true);
       });
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
@@ -108,23 +116,24 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
-  /// A manager's PIN, once: the screen then shows who has seen each note and offers the changes.
-  Future<bool> _unlock() async {
-    if (_token != null) return true;
-    final token = await showDialog<String>(
-      context: context,
-      builder: (_) => ManagerPinDialog(
-        api: widget.api,
-        device: widget.device,
-        action: 'Change the notes',
-        what: 'write or change the notes',
-        power: 'notes',
-      ),
-    );
-    if (token == null || !mounted) return false;
-    setState(() => _token = token);
+  /// A manager's PIN, once: the screen then shows who has seen each note and offers the changes. Pressed again after
+  /// a PIN that was right, it reads what the hub did not give then.
+  Future<void> _unlock() async {
+    if (_token == null) {
+      final token = await showDialog<String>(
+        context: context,
+        builder: (_) => ManagerPinDialog(
+          api: widget.api,
+          device: widget.device,
+          action: 'Change the notes',
+          what: 'write or change the notes',
+          power: 'notes',
+        ),
+      );
+      if (token == null || !mounted) return;
+      setState(() => _token = token);
+    }
     await _load();
-    return mounted && _token != null;
   }
 
   Future<void> _change(Future<void> Function(String token) call, String said, String key) async {
@@ -136,7 +145,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
       _say(said, key: key);
     } on ApiException catch (err) {
       if (!mounted || _expired(err)) return;
-      _say(reportError(err, 'the notes for the shift'), key: 'notes-refused');
+      _say(reportError(err, 'the notes for the shift').why, key: 'notes-refused');
     }
     if (mounted) await _load();
   }
@@ -172,8 +181,8 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: boxInset(context),
         title: const Text('Take this note down?'),
+        scrollable: true,
         content: const Text('Nobody is shown it any more. It stays in the list of notes that came down.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it up')),
@@ -190,15 +199,12 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
   }
 
   /// Who has seen a note and when, and who has not yet.
-  Future<void> _whoSaw(ShiftNote note, NotesBoard board) => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
+  Future<void> _whoSaw(ShiftNote note, NotesBoard board) => showSheet<void>(
+    context,
     builder: (context) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
-      final label = theme.textTheme.labelLarge?.copyWith(color: scheme.primary);
+      final label = theme.textTheme.labelLarge;
       final now = _now;
       return SafeArea(
         child: ConstrainedBox(
@@ -341,15 +347,9 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     final mine = _mine;
     final Widget body;
     if (_error != null && board == null && mine == null) {
-      body = NotRead(words: _error!, wordsKey: const ValueKey('notes-error'), onAgain: _load);
+      body = NotRead.because(_error!, wordsKey: const ValueKey('notes-error'), onAgain: _load);
     } else if (board == null && mine == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
-    } else if (_old) {
-      body = const NotRead(
-        older: true,
-        words: 'This hub is older than the notes for the shift. Update the hub to use them.',
-        wordsKey: ValueKey('notes-old'),
-      );
     } else {
       final up = board?.notes ?? mine!.notes;
       final earlier = board?.earlier ?? const <ShiftNote>[];
@@ -357,7 +357,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
       final none = _mayManage
           ? 'No note is up. Write one, and everybody sees it once, the next time they sign in.'
           : 'No note is up.';
-      body = up.isEmpty && earlier.isEmpty && _error == null
+      body = up.isEmpty && earlier.isEmpty
           // nothing to list: it is said in the middle of the screen, as every empty place says it
           ? MiddleWords(icon: Icons.sticky_note_2_outlined, words: none, wordsKey: const ValueKey('notes-none'))
           : GrowIn(
@@ -366,11 +366,6 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
                 key: const ValueKey('notes-list'),
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
                 children: [
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(_error!, key: const ValueKey('notes-error'), style: small),
-                    ),
                   if (up.isEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
@@ -393,11 +388,20 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
               ),
             );
     }
+    // (said in the bar while notes are up: a line over them moved them down, docs/nothing-shifts.md)
+    final failed = board == null && mine == null ? null : _error;
     return Scaffold(
-      appBar: AppBar(title: const Text('Notes for the shift')),
+      appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: failed != null),
+        title: AsksAgain(
+          onAgain: failed == null ? null : _load,
+          lost: failed?.lost ?? false,
+          child: failedTitle('Notes for the shift', failed?.why, noteKey: const ValueKey('notes-error')),
+        ),
+      ),
       // a tablet keeps a note as wide as it reads well
       body: ReadingColumn(child: body),
-      bottomNavigationBar: !_mayManage || _old || (board == null && mine == null)
+      bottomNavigationBar: !_mayManage || (board == null && mine == null)
           ? null
           : ReadingColumn.foot(
               button: board != null
@@ -469,7 +473,6 @@ class _NoteFormDialogState extends State<NoteFormDialog> {
       onSelected: (_) => setState(() => _lasts = value),
     );
     return AlertDialog(
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text(changing ? 'Change the note' : 'A note for the shift'),

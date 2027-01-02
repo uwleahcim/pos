@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/screens/theme.dart';
+import 'package:pos_app/words.dart' show together;
 
 import 'category_food_cost_test.dart' as held;
 import 'dishes_advice_test.dart' as advice;

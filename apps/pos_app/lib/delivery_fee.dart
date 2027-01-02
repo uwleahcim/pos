@@ -3,6 +3,8 @@
 /// the band; the hub fills in what it costs, so no amount is made up here.
 library;
 
+import 'clock.dart';
+
 /// One price of the list: a delivery that goes up to so far costs this much.
 class FeeBand {
   const FeeBand({required this.upTo, required this.fee});
@@ -45,7 +47,7 @@ class DeliveryFees {
     enabled: json['enabled'] == true,
     by: json['by'] == 'minutes' ? 'minutes' : 'miles',
     bands: [
-      for (final band in json['bands'] as List? ?? const [])
+      for (final band in json['bands'] as List)
         if (band is Map) FeeBand.fromJson(band.cast<String, dynamic>()),
     ],
     taxed: json['taxed'] == true,
@@ -188,7 +190,7 @@ class Measured {
   final String? from;
 
   /// "3.2 mi · 9 min".
-  String get words => '$miles mi · $minutes min';
+  String get words => '$miles mi · ${lengthWords(minutes)}';
 
   Map<String, dynamic> toJson() => {
     'miles': miles,

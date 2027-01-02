@@ -139,6 +139,28 @@ void main() {
     expect(await again.get('floor'), {'tables': <dynamic>[]});
   });
 
+  test(
+    'whoever is given the copy can see that, and why, until a backend answers: were it "the one you have"',
+    () async {
+      final (hub, api, cache) = await device();
+      final floor = await api.floor();
+      expect(api.whyCopied('floor'), isNull);
+
+      hub.down = true;
+      expect((await api.floor()).tables, hasLength(floor.tables.length));
+      expect(api.whyCopied('floor')?.away, isTrue);
+      expect(api.whyCopied('waitlist'), isNull, reason: 'each reading says it of itself');
+
+      hub.down = false;
+      await api.health();
+      expect(api.whyCopied('floor')?.away, isTrue, reason: 'the hub is there, and was not asked for the floor yet');
+      expect(identical(await api.floor(), floor), isTrue);
+      expect(hub.unchanged, 1);
+      expect(api.whyCopied('floor'), isNull);
+      await cache.settled();
+    },
+  );
+
   test('only the most recently used answers are kept', () async {
     final (hub, api, _) = await device();
     for (var i = 0; i < 80; i++) {

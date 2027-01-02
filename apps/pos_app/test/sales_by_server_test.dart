@@ -363,7 +363,7 @@ void main() {
       await tapKey(tester, 'sales-server-row:s1');
       Color? moved(String key) {
         final text = tester
-            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)))
+            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()))
             .firstWhere((text) => text.textSpan != null);
         return (text.textSpan! as TextSpan).children!.last.style?.color;
       }

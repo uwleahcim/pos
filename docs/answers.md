@@ -200,7 +200,8 @@ the order is answered ([A log from before the door](operations.md#a-log-from-bef
    its answer as a busy table has, so the declaration is read even if every other test of it goes.
 5. `POS_ROUTES_WRITE=1 pytest tests/contract` writes the call's new line in `routes.txt` and the app's
    file of declared answers. Read the difference.
-6. Give the call its line in the app's test (`reads`, "The app's side" below).
+6. Give the call its line in the app's test (`reads`, and `own` for the lists the answer is about; "The app's
+   side" below).
 
 ## Changing an answer
 
@@ -231,6 +232,12 @@ The app's models are written by hand, and a test holds them to the declarations.
   model must read that too. A list whose things are one of several shapes (the steps of a history) is
   made with one of each, and the history is then put into words as the screen does it, since that is
   where a step's keys are read.
+
+- **The lists an answer is about** stand in that test too (`own`), and its model throws where one of them is
+  gone or is something else: the page then says that it could not be read, and not that there is nothing
+  ([An answer this app does not know](hub-reliability.md#an-answer-this-app-does-not-know)). An answer whose
+  lists may be missing says why in `readWithout`; a new answer with a list that the hub always sends stands in
+  one of the two, or the test fails.
 
 What this catches, before a tablet does:
 

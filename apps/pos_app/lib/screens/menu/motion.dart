@@ -82,12 +82,20 @@ class _CategoryScrollController extends ScrollController {
   double fromScrollOffset = 0.0;
   double fromViewportHeight = 0.0;
 
+  /// Where the grid stood as what a search found took its place, for when it is back.
+  double _stood = 0.0;
+
+  void keepPlace() {
+    if (hasClients) _stood = offset;
+  }
+
   void captureStart({required bool resetScroll}) {
     if (resetScroll) {
+      _stood = 0.0;
       fromScrollOffset = 0.0;
       fromViewportHeight = 0.0;
     } else {
-      fromScrollOffset = hasClients ? offset : 0.0;
+      fromScrollOffset = hasClients ? offset : _stood;
       fromViewportHeight = hasClients && position.haveDimensions ? position.viewportDimension : 0.0;
     }
     syncActive = true;
@@ -153,7 +161,13 @@ class _CategoryScrollController extends ScrollController {
 
   @override
   ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) {
-    return _CategoryScrollPosition(controller: this, physics: physics, context: context, oldPosition: oldPosition);
+    return _CategoryScrollPosition(
+      controller: this,
+      physics: physics,
+      context: context,
+      initialPixels: _stood,
+      oldPosition: oldPosition,
+    );
   }
 
   void syncToDesired() {
@@ -177,6 +191,7 @@ class _CategoryScrollPosition extends ScrollPositionWithSingleContext {
     required this.controller,
     required super.physics,
     required super.context,
+    super.initialPixels,
     super.oldPosition,
   });
 

@@ -39,7 +39,7 @@ def test_a_batch_flagged_offline_prints_headed_late_with_the_time_it_was_taken()
     assert client.post("/orders/o1/ops", json=sent).json()["print_jobs"] == ["c:kitchen"]
     ticket = decode(service.store.all()[0].data)
     assert ticket.text[0].strip() == "*** LATE ***" and ticket.text[1] == "KITCHEN"
-    when = datetime.fromtimestamp((T0 + taken) / 1000, localtime.zone()).strftime("%H:%M")
+    when = localtime.time_words(T0 + taken)
     assert any(t.startswith(f"taken {when} offline, printed ") for t in ticket.text)
     assert "*** LATE ***" in ticket.inverted
     assert "1 x Spring Roll" in ticket.text

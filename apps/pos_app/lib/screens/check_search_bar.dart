@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../customers.dart';
+import '../clock.dart';
+import '../words.dart' show capital;
 
 /// The way into the search of the list of checks: a square with a magnifier beside the chips, or, with no
 /// chips to sit beside, a pill that says what it does.
@@ -140,7 +141,7 @@ class CheckSearchBar extends StatelessWidget {
           else
             InputChip(
               key: const ValueKey('find-day'),
-              label: Text(_capital(dayLabel(day.millisecondsSinceEpoch, DateTime.now()))),
+              label: Text(capital(dayGone(day, DateTime.now()))),
               labelStyle: theme.textTheme.labelLarge?.copyWith(color: scheme.onSecondaryContainer),
               backgroundColor: scheme.secondaryContainer,
               visualDensity: VisualDensity.compact,
@@ -161,5 +162,3 @@ class CheckSearchBar extends StatelessWidget {
     );
   }
 }
-
-String _capital(String words) => words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);

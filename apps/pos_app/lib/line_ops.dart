@@ -10,8 +10,13 @@
 /// and keeps its place on the ticket it went out on.
 library;
 
+import 'dart:convert';
+
 import 'api.dart';
 import 'check_order.dart';
+import 'choosing.dart';
+import 'menu.dart';
+import 'money.dart';
 import 'voids.dart' show VoidWord;
 
 typedef Op = (String, Map<String, dynamic>);
@@ -38,6 +43,33 @@ class LineChange {
     newLineId: newLineId,
     voidsFired: voidsFired,
   );
+}
+
+/// Whether [qty] of [request], with [note], is the dish of [line] as it stands: opened to be changed, looked at, and
+/// closed with Update. The kitchen has it already, and would get a VOID and the same dish again. [groups] are the
+/// dish's questions, for a line that does not say all of their answers ([fillUnsaid]). [was] is what one of it costs on
+/// the check and [now] what it costs today, where they are known: at another price it is a change, as whoever pressed
+/// Update has read.
+bool isAsItWas(
+  Line line,
+  LineRequest request, {
+  required int qty,
+  required String note,
+  required List<GroupDetail> groups,
+  String? was,
+  String? now,
+}) {
+  final asked = line.request;
+  if (asked == null || qty != line.qty || note.trim() != line.note.trim()) return false;
+  if (was != null && now != null && cents(was) != cents(now)) return false;
+  final before = asked.copy();
+  fillUnsaid(groups, before);
+  // (in whatever order the choices were tapped)
+  String said(LineRequest request) => jsonEncode({
+    ...request.toJson(),
+    'selections': [for (final one in request.selectionsJson()) jsonEncode(one)]..sort(),
+  });
+  return said(before) == said(request);
 }
 
 /// The operations that make `line` hold `qty`. Zero takes it off (a void once fired). On a check that is

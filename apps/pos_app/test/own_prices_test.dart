@@ -680,6 +680,8 @@ void main() {
       await typeOwn(tester, lateQuart, '16.5');
       await tester.tap(find.byTooltip('Reload'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
       expect(ownBoxOf(tester, lateQuart), '14.00');
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes');
       await pumpCosts(tester, hub);

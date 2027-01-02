@@ -6,18 +6,31 @@ part of '../menu_editor.dart';
 /// Its rows are cards of one make ([_ListRow]), laid out as they come into view.
 mixin _MenuEditorList on _MenuEditorCore {
   final _find = TextEditingController();
-  String _query = '';
+  final _query = ValueNotifier('');
+
+  /// The rows and the box over them as they were last built. The editor is built again for every letter typed
+  /// anywhere on it, and a letter changes one row of the list or none.
+  final _kept = SameAgain();
 
   @override
   void dispose() {
     _find.dispose();
+    _query.dispose();
     super.dispose();
   }
 
-  Widget _list(MenuCatalog catalog) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final q = _query.toLowerCase();
+  /// The list, for a menu that differs from the one that was read by [changes]. A letter typed in its Search
+  /// builds the list again and nothing beside it.
+  Widget _list(MenuCatalog catalog, List<Map<String, dynamic>> changes) {
+    final changed = MenuCatalog.keysOf(changes);
+    return ValueListenableBuilder(
+      valueListenable: _query,
+      builder: (context, query, _) => _listed(catalog, changed, query),
+    );
+  }
+
+  Widget _listed(MenuCatalog catalog, Set<(String, String)> changed, String query) {
+    final q = query.toLowerCase();
     bool matches(Map<String, dynamic> row) =>
         q.isEmpty ||
         '${row['code']}'.toLowerCase().contains(q) ||
@@ -25,114 +38,128 @@ mixin _MenuEditorList on _MenuEditorCore {
     void pick(String kind, String key) => setState(() => _selected = _Selection(kind, key));
     bool picked(String kind, String key) => _selected?.kind == kind && _selected?.key == key;
     final rows = <Widget>[];
+    // A row of a dish, a group or a category, and a page of its own ahead of them: each the one there was while it
+    // says the same.
+    void row(String kind, String key, String title, String subtitle, {bool off = false, bool mark = false}) {
+      final lit = picked(kind, key);
+      rows.add(
+        _kept.of('$kind:$key', (title, subtitle, off, mark, lit), () {
+          final at = ValueKey('editor-row:$kind:$key');
+          void open() => pick(kind, key);
+          return kind == 'category'
+              ? _CategoryRow(key: at, name: title, picked: lit, onTap: open)
+              : _ListRow(key: at, title: title, subtitle: subtitle, off: off, changed: mark, picked: lit, onTap: open);
+        }),
+      );
+    }
+
+    void page(
+      String name,
+      IconData icon,
+      String title,
+      String subtitle, {
+      required VoidCallback onTap,
+      Key? subtitleKey,
+      bool opens = false,
+      bool mark = false,
+      bool lit = false,
+    }) => rows.add(
+      _kept.of(
+        name,
+        (title, subtitle, mark, lit),
+        () => _ListRow(
+          key: ValueKey(name),
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          subtitleKey: subtitleKey,
+          lines: 2,
+          opens: opens,
+          changed: mark,
+          picked: lit,
+          onTap: onTap,
+        ),
+      ),
+    );
+
     var found = 0; // dishes or groups listed: none, and the list says so in its middle
     if (_pane == _Pane.dishes) {
-      if (catalog.keepsCosts && q.isEmpty) {
-        // every dish's cost on one page, ahead of the dishes (docs/cost-per-dish.md)
-        rows.add(
-          _ListRow(
-            key: const ValueKey('costs-tile'),
-            icon: Icons.request_quote_outlined,
-            title: 'All the costs on one page',
-            subtitle: costsLine(costCategories(catalog), costGroups(catalog)),
+      // (the dishes, their sizes and what the two pages list, worked out once for the whole menu)
+      final dishes = catalog.itemsByCategory(), sizes = catalog.variantsByItem();
+      if (q.isEmpty) {
+        final listed = costCategories(catalog);
+        if (catalog.keepsCosts) {
+          // every dish's cost on one page, ahead of the dishes (docs/cost-per-dish.md)
+          page(
+            'costs-tile',
+            Icons.request_quote_outlined,
+            'All the costs on one page',
+            costsLine(listed, costGroups(catalog)),
             subtitleKey: const ValueKey('costs-tile-count'),
-            lines: 2,
-            end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
+            opens: true,
             onTap: () => setState(() => _costs = true),
-          ),
-        );
-      }
-      if (q.isEmpty) {
+          );
+        }
         // and every dish's price, to raise prices down the list (docs/prices-page.md)
-        rows.add(
-          _ListRow(
-            key: const ValueKey('prices-tile'),
-            icon: Icons.sell_outlined,
-            title: 'All the prices on one page',
-            subtitle: pricesLine(catalog, costCategories(catalog), null, priceGroups(catalog)),
-            subtitleKey: const ValueKey('prices-tile-count'),
-            lines: 2,
-            end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
-            onTap: () => setState(() => _prices = true),
-          ),
+        page(
+          'prices-tile',
+          Icons.sell_outlined,
+          'All the prices on one page',
+          pricesLine(catalog, listed, null, priceGroups(catalog)),
+          subtitleKey: const ValueKey('prices-tile-count'),
+          opens: true,
+          onTap: () => setState(() => _prices = true),
         );
-      }
-      if (q.isEmpty) {
         // and the menus the order screen tabs, with the hours of each (docs/menus.md)
-        rows.add(
-          _ListRow(
-            key: const ValueKey('menus-tile'),
-            icon: Icons.schedule,
-            title: 'The menus and their hours',
-            subtitle: menusLine(catalog),
-            subtitleKey: const ValueKey('menus-tile-line'),
-            lines: 2,
-            changed: catalog.menus().any((menu) => catalog.isChanged('menu', menu['code'] as String)),
-            picked: _selected?.kind == 'menus',
-            onTap: () => setState(() => _selected = const _Selection('menus', '')),
-          ),
+        page(
+          'menus-tile',
+          Icons.schedule,
+          'The menus and their hours',
+          menusLine(catalog),
+          subtitleKey: const ValueKey('menus-tile-line'),
+          mark: catalog.menus().any((menu) => changed.contains(('menu', menu['code']))),
+          lit: _selected?.kind == 'menus',
+          onTap: () => setState(() => _selected = const _Selection('menus', '')),
         );
       }
       for (final category in catalog.categories()) {
         final code = category['code'] as String;
-        final items = catalog.itemsIn(code).where(matches).toList();
+        final items = (dishes[code] ?? const <Map<String, dynamic>>[]).where(matches).toList();
         if (items.isEmpty && q.isNotEmpty) continue;
-        rows.add(
-          _CategoryRow(
-            key: ValueKey('editor-row:category:$code'),
-            name: nameOf(category),
-            picked: picked('category', code),
-            onTap: () => pick('category', code),
-          ),
-        );
+        row('category', code, nameOf(category), '');
         found += items.length;
         for (final item in items) {
           final key = item['code'] as String;
-          final sizes = catalog.variantsOf(key);
-          rows.add(
-            _ListRow(
-              key: ValueKey('editor-row:item:$key'),
-              title: nameOf(item),
-              off: item['active'] == false,
-              subtitle: [
-                if (nameOf(item, 'zh') != nameOf(item)) nameOf(item, 'zh'),
-                sizes.map((v) => '\$${v['base_price']}').join(' / '),
-              ].join(' · '),
-              changed: catalog.isChanged('item', key) || sizes.any((v) => catalog.isChanged('variant', v['id'])),
-              picked: picked('item', key),
-              onTap: () => pick('item', key),
-            ),
+          final its = sizes[key] ?? const <Map<String, dynamic>>[];
+          final name = nameOf(item), chinese = nameOf(item, 'zh');
+          row(
+            'item',
+            key,
+            name,
+            [if (chinese != name) chinese, its.map((v) => '\$${v['base_price']}').join(' / ')].join(' · '),
+            off: item['active'] == false,
+            mark: changed.contains(('item', key)) || its.any((v) => changed.contains(('variant', v['id']))),
           );
         }
       }
     } else {
       if (catalog.pricesWords && q.isEmpty) {
         // what the one-tap words charge on every group, ahead of the groups
-        rows.add(
-          _ListRow(
-            key: const ValueKey('words-tile'),
-            icon: Icons.price_change_outlined,
-            title: pricedWords.values.join(', '),
-            subtitle: wordsLine(catalog),
-            lines: 2,
-            changed: pricedWords.keys.any((word) => catalog.isChanged('word', word)),
-            picked: _selected?.kind == 'words',
-            onTap: () => setState(() => _selected = const _Selection('words', '')),
-          ),
+        page(
+          'words-tile',
+          Icons.price_change_outlined,
+          pricedWords.values.join(', '),
+          wordsLine(catalog),
+          mark: pricedWords.keys.any((word) => changed.contains(('word', word))),
+          lit: _selected?.kind == 'words',
+          onTap: () => setState(() => _selected = const _Selection('words', '')),
         );
       }
+      final options = catalog.optionsByGroup();
       for (final group in catalog.groups().where(matches)) {
         final key = group['code'] as String;
         found++;
-        rows.add(
-          _ListRow(
-            key: ValueKey('editor-row:group:$key'),
-            title: nameOf(group),
-            subtitle: catalog.optionsOf(key).map((o) => optionName(catalog, o)).join(', '),
-            picked: picked('group', key),
-            onTap: () => pick('group', key),
-          ),
-        );
+        row('group', key, nameOf(group), (options[key] ?? const []).map((o) => optionName(catalog, o)).join(', '));
       }
     }
     return Column(
@@ -155,45 +182,54 @@ mixin _MenuEditorList on _MenuEditorCore {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-          child: TextField(
-            key: const ValueKey('editor-find'),
-            controller: _find,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(Icons.search, size: 20),
-              hintText: 'Search',
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear',
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        _find.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
+          child: _kept.of(
+            'find',
+            query.isEmpty,
+            () => TextField(
+              key: const ValueKey('editor-find'),
+              controller: _find,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                hintText: 'Search',
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _find.clear();
+                          _query.value = '';
+                        },
+                      ),
+              ),
+              onChanged: (v) => _query.value = v,
             ),
-            onChanged: (v) => setState(() => _query = v),
           ),
         ),
         Expanded(
-          child: found == 0 && q.isNotEmpty
-              ? MiddleWords(
-                  key: const ValueKey('editor-none'),
-                  icon: Icons.search_off,
-                  words: _pane == _Pane.dishes
-                      ? 'No dish has that in its name.'
-                      : 'No option group has that in its name.',
-                )
-              : ListView.builder(
-                  // (one list for each of the two: each keeps where it was scrolled to)
-                  key: PageStorageKey('editor-list:${_pane.name}'),
-                  // the room under the last row is the button's that adds a dish or a group
-                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 88),
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) => rows[i],
-                ),
+          child: FromTheTop(
+            of: q.isEmpty ? null : (_pane, q),
+            child: found == 0 && q.isNotEmpty
+                ? MiddleWords(
+                    key: const ValueKey('editor-none'),
+                    icon: Icons.search_off,
+                    words: _pane == _Pane.dishes
+                        ? 'No dish has that in its name.'
+                        : 'No option group has that in its name.',
+                  )
+                : ListView.builder(
+                    // (one list for each of the two: each whole one keeps where it was scrolled to)
+                    key: q.isEmpty
+                        ? PageStorageKey('editor-list:${_pane.name}')
+                        : ValueKey('editor-list:${_pane.name}'),
+                    // the room under the last row is the button's that adds a dish or a group
+                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 88),
+                    itemCount: rows.length,
+                    itemBuilder: (context, i) => rows[i],
+                  ),
+          ),
         ),
       ],
     );
@@ -212,7 +248,7 @@ class _ListRow extends StatelessWidget {
     required this.onTap,
     this.subtitleKey,
     this.icon,
-    this.end,
+    this.opens = false,
     this.lines = 1,
     this.off = false,
     this.changed = false,
@@ -227,8 +263,8 @@ class _ListRow extends StatelessWidget {
   /// A sign at its front: the two pages have one, a dish and a group none.
   final IconData? icon;
 
-  /// What stands at its end in place of the mark of a change.
-  final Widget? end;
+  /// It opens a page of its own over the whole editor: an arrow stands at its end in place of the mark of a change.
+  final bool opens;
 
   /// How many lines the words under the name may take.
   final int lines;
@@ -275,7 +311,7 @@ class _ListRow extends StatelessWidget {
                       if (subtitle.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text(
+                          child: UnbrokenText(
                             subtitle,
                             key: subtitleKey,
                             maxLines: lines,
@@ -291,14 +327,14 @@ class _ListRow extends StatelessWidget {
                 ),
                 SizedBox(
                   width: 24,
-                  child:
-                      end ??
-                      (changed
-                          ? Tooltip(
-                              message: 'Changed, not saved yet',
-                              child: Icon(Icons.edit, size: 16, color: scheme.primary),
-                            )
-                          : null),
+                  child: opens
+                      ? Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant)
+                      : changed
+                      ? Tooltip(
+                          message: 'Changed, not saved yet',
+                          child: Icon(Icons.edit, size: 16, color: scheme.primary),
+                        )
+                      : null,
                 ),
               ],
             ),

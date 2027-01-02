@@ -6,7 +6,7 @@
 /// has no word, so a kitchen that works off paper shows nothing here.
 library;
 
-import 'takeout.dart' show clockTime;
+import 'clock.dart';
 
 /// How long a dish that is ready stays pointed at (the badge on its table, the strip over its check) when
 /// nobody says it went out: a kitchen with no screen at the pass has nobody to say so, and a table is not
@@ -50,7 +50,7 @@ class KitchenWord {
   /// Ready, and made so lately that it is still pointed at ([readyShownMs]).
   bool waitsAt(int nowMs) => isReady && nowMs - readyMs! < readyShownMs;
 
-  /// The line under the dish on its check: "went out 18:52", "ready 18:50", or for a dish of two stations
+  /// The line under the dish on its check: "went out 6:52 PM", "ready 6:50 PM", or for a dish of two stations
   /// with one still cooking, "Wok ready · waiting on Sushi bar". Null when there is nothing to say.
   String? get words {
     if (outMs case final at?) return 'went out ${clockTime(at)}';

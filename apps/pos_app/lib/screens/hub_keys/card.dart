@@ -37,23 +37,34 @@ mixin _HubKeysCard on _HubKeysCore, _HubKeysChanging, _HubKeysAccounts, _HubKeys
                 Expanded(
                   child: Padding(
                     padding: EdgeInsets.symmetric(vertical: account != null ? 8 : 0),
-                    child: Text(info.title, style: theme.textTheme.titleMedium),
-                  ),
-                ),
-                if (account != null && account.test)
-                  Container(
-                    key: ValueKey('account-${account.id}-test'),
-                    margin: const EdgeInsets.only(left: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: scheme.inverseSurface, borderRadius: BorderRadius.circular(4)),
-                    child: Text(
-                      'For testing',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onInverseSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    // what it is for goes under a title that needs the line for itself: beside it on a phone, a word
+                    // of the title was broken in the middle
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(info.title, style: theme.textTheme.titleMedium),
+                        if (account != null && account.test)
+                          Container(
+                            key: ValueKey('account-${account.id}-test'),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: scheme.inverseSurface,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'For testing',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onInverseSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                ),
                 // its name and whether it is for testing: at the title it changes, and off the row of
                 // buttons, which a fourth one would push onto a second line on a phone
                 if (account != null)
@@ -69,7 +80,7 @@ mixin _HubKeysCard on _HubKeysCore, _HubKeysChanging, _HubKeysAccounts, _HubKeys
               ],
             ),
             if (account == null) const SizedBox(height: 4),
-            Text(
+            UnbrokenText(
               key.words(widget.clock()),
               key: ValueKey('key-${key.name}-state'),
               style: theme.textTheme.bodyMedium?.copyWith(color: key.unreadable ? scheme.error : null),
@@ -157,7 +168,11 @@ mixin _HubKeysCard on _HubKeysCore, _HubKeysChanging, _HubKeysAccounts, _HubKeys
         ],
       ),
       const SizedBox(height: 2),
-      Text(way.words(widget.clock()), key: const ValueKey('texts-way-state'), style: theme.textTheme.bodyMedium),
+      UnbrokenText(
+        way.words(widget.clock()),
+        key: const ValueKey('texts-way-state'),
+        style: theme.textTheme.bodyMedium,
+      ),
       if (way.on && way.door == false)
         Text(
           'The hub could not tell its push door of the address, so the door turns Twilio away. Update the hub '
@@ -228,7 +243,7 @@ mixin _HubKeysCard on _HubKeysCore, _HubKeysChanging, _HubKeysAccounts, _HubKeys
       final tunnel = way.tunnel;
       return [
         const SizedBox(height: 2),
-        Text(
+        UnbrokenText(
           tunnel.words(widget.clock()),
           key: const ValueKey('tunnel-state'),
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -304,7 +319,7 @@ mixin _HubKeysCard on _HubKeysCore, _HubKeysChanging, _HubKeysAccounts, _HubKeys
     return [
       if (words != null) ...[
         const SizedBox(height: 2),
-        Text(
+        UnbrokenText(
           words,
           key: const ValueKey('shipday-state'),
           style: theme.textTheme.bodyMedium?.copyWith(color: shipday.trouble != null ? theme.colorScheme.error : null),

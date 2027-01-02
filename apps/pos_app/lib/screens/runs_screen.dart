@@ -11,6 +11,7 @@ import 'bar_note.dart';
 import 'expressive.dart';
 import 'not_read.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// The drivers' runs of a day of service (docs/delivery.md, "Runs"): for each driver who took a delivery
 /// out, their runs in the order they left, and what became of every bag. It opens on the day that is
@@ -36,7 +37,7 @@ class _RunsScreenState extends State<RunsScreen> {
   String? _today; // the day that is running, as the hub last named it
   bool _read = false; // the hub answered once for this day
   bool _old = false; // a hub from before the runs
-  bool _away = false; // the last read got no answer
+  Unread? _wrong; // why the last read failed; null once one is read
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _load);
   StreamSubscription<LiveChange>? _live;
@@ -69,16 +70,19 @@ class _RunsScreenState extends State<RunsScreen> {
       final report = await widget.api.runs(day: asked);
       if (!mounted || asked != _day) return; // another day was asked for meanwhile: its own read follows
       // the same answer as last time comes back as the same object: nothing to draw again
-      if (_read && !_away && identical(report, _report)) return;
+      if (_read && _wrong == null && identical(report, _report)) return;
       setState(() {
         _report = report;
         _old = report == null;
         if (asked == null && report != null) _today = report.day;
         _read = true;
-        _away = false;
+        _wrong = null;
       });
-    } on ApiException {
-      if (mounted && asked == _day && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      _poll.missed();
+      if (!mounted || asked != _day) return;
+      final wrong = unread(err, 'The runs');
+      if (wrong.words != _wrong?.words) setState(() => _wrong = wrong);
     }
   }
 
@@ -92,7 +96,7 @@ class _RunsScreenState extends State<RunsScreen> {
       _day = next == today ? null : next;
       _report = null;
       _read = false;
-      _away = false;
+      _wrong = null;
     });
     unawaited(_reader.now());
   }
@@ -106,21 +110,20 @@ class _RunsScreenState extends State<RunsScreen> {
     final shown = _day ?? today;
     final Widget body;
     if (_old) {
-      body = const NotRead(
+      body = const NotRead.because(
+        Unread('This hub does not list runs yet. Update the hub.', older: true),
         key: ValueKey('runs-old'),
-        older: true,
-        words: 'This hub does not list runs yet. Update the hub.',
       );
     } else if (report == null) {
-      body = _away
-          ? NotRead(
-              words: 'The hub is not answering.',
+      body = _wrong == null
+          ? const Center(child: ExpressiveLoadingIndicator())
+          : NotRead.because(
+              _wrong!,
               onAgain: () {
-                setState(() => _away = false); // reading again, and it shows
+                setState(() => _wrong = null); // reading again, and it shows
                 unawaited(_reader.now());
               },
-            )
-          : const Center(child: ExpressiveLoadingIndicator());
+            );
     } else {
       final me = widget.session.staff?.staffId;
       final drivers = report.mineFirst(me);
@@ -177,18 +180,13 @@ class _RunsScreenState extends State<RunsScreen> {
         },
       );
     }
-    final behind = _away && report != null;
+    final behind = report == null ? null : _wrong?.why;
     return Scaffold(
-      // While the hub is not answering the bar says so, in its colour and under its title: the day's row
+      // While it cannot be read again the bar says so, in its colour and under its title: the day's row
       // and the list under it stay where they are (bar_note.dart).
       appBar: AppBar(
-        backgroundColor: awayBarColor(context, away: behind),
-        title: BarTitle(
-          title: const Text('Runs'),
-          note: behind ? awayWords : null,
-          briefer: awayBriefer,
-          noteKey: const ValueKey('runs-away'),
-        ),
+        backgroundColor: awayBarColor(context, away: behind != null),
+        title: failedTitle('Runs', behind, noteKey: const ValueKey('runs-away')),
       ),
       body: Column(
         children: [
@@ -204,12 +202,15 @@ class _RunsScreenState extends State<RunsScreen> {
                     icon: const Icon(Icons.chevron_left),
                   ),
                   Expanded(
-                    child: Text(
-                      shown == null || today == null ? 'Today' : _dayTitle(shown, today),
-                      key: const ValueKey('runs-day'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium,
-                    ),
+                    // (which day it is, is the hub's to say)
+                    child: shown == null || today == null
+                        ? const SizedBox.shrink()
+                        : Text(
+                            _dayTitle(shown, today),
+                            key: const ValueKey('runs-day'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleMedium,
+                          ),
                   ),
                   IconButton(
                     key: const ValueKey('runs-later'),
@@ -227,7 +228,7 @@ class _RunsScreenState extends State<RunsScreen> {
   }
 }
 
-/// "Today · Mon 16 Nov", "Yesterday · Sun 15 Nov", "Sat 14 Nov"
+/// "Today · Mon, Nov 16", "Yesterday · Sun, Nov 15", "Sat, Nov 14"
 String _dayTitle(String day, String today) {
   final called = runsDayWords(day, today);
   final dated = runsDayWords(day, '');
@@ -286,7 +287,7 @@ class _Driver extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  UnbrokenText(
                     'Run ${index + 1} · ${run.words}',
                     style: theme.textTheme.titleSmall?.copyWith(fontFeatures: PosTheme.tabular),
                   ),
@@ -314,7 +315,7 @@ class _Bag extends StatelessWidget {
       fontFeatures: PosTheme.tabular,
       color: switch (bag.outcome) {
         'delivered' => scheme.onSurface,
-        'back' => scheme.tertiary,
+        'back' => markedInk(context),
         'void' => scheme.error,
         'handed' => scheme.onSurfaceVariant,
         _ => scheme.primary,
@@ -336,7 +337,7 @@ class _Bag extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(bag.title, style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
-                Text(bag.words, style: said),
+                UnbrokenText(bag.words, style: said),
               ],
             ),
           ),

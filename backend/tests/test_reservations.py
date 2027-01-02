@@ -357,7 +357,7 @@ def test_a_party_sits_down_at_a_table():
     okafor = add(c, "Okafor", 6, "18:00", day=SAT)
     r = c.post(f"/reservations/{okafor['id']}/seat", json={**WHO, "table": "A7"})
     assert refused(r) == (409, "not_today")
-    assert "Sat 21 Nov" in r.json()["detail"]["message"]
+    assert "Sat, Nov 21" in r.json()["detail"]["message"]
     # one that was cancelled is put back first
     c.post(f"/reservations/{garcia['id']}/cancel", json=WHO)
     assert refused(c.post(f"/reservations/{garcia['id']}/seat", json={**WHO, "table": "A7"})) == (409, "not_booked")

@@ -30,11 +30,8 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       return;
     }
     final current = roster.servers.where(checks.first.isServedBy).firstOrNull;
-    final held = await showModalBottomSheet<Held>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final held = await showSheet<Held>(
+      context,
       builder: (context) =>
           HeldSheet(table: table, plan: plan, servers: roster.servers, current: current, moves: plan.moves),
     );
@@ -71,6 +68,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     final there = plan.checksAt(to.id);
     var queue = moveTableOps(checks.map((check) => check.orderId), to.id, by: staff);
     var merged = false;
+    var joining = const <Line>[]; // the dishes that go onto the other check
     if (there.isEmpty) {
       final go = await _bookedOk(plan, to, go: 'Move ${from.label} here');
       if (go != true || !mounted) return; // still moving: another table can be tapped
@@ -80,16 +78,17 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       Future<Order> read(String id) async => withLocalOps(await widget.api.order(id), widget.outbox.localOps(id));
       List<Order>? moving;
       Order? onto;
+      ApiException? failed;
       try {
         moving = [for (final check in checks) await read(check.orderId)];
         onto = await read(there.first.orderId);
-      } on ApiException {
-        // nothing to read them from: they can still sit at one table as two checks
+      } on ApiException catch (err) {
+        failed = err; // they can still sit at one table as two checks
       }
       if (!mounted) return;
-      final blocked = moving == null
-          ? 'The hub cannot be reached right now, so the two checks cannot be put together.'
-          : moving.map(cannotMerge).nonNulls.map((why) => '${from.label}\'s check $why.').firstOrNull;
+      final blocked = failed != null
+          ? notDone(failed, 'the two checks cannot be put together')
+          : moving!.map(cannotMerge).nonNulls.map((why) => '${from.label}\'s check $why.').firstOrNull;
       final landing = await showDialog<Landing>(
         context: context,
         builder: (_) => LandingDialog(
@@ -102,6 +101,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       if (landing == null || !mounted) return; // still moving: another table can be tapped
       if (landing == Landing.merge && moving != null && onto != null) {
         merged = true;
+        joining = [for (final check in moving) ...check.activeLines];
         queue = [];
         for (final check in moving) {
           final ops = mergeOps(from: check, onto: onto!, newId: widget.outbox.newId, by: staff);
@@ -115,7 +115,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       }
     }
     for (final (orderId, ops) in queue) {
-      await widget.outbox.addAll(orderId, ops);
+      await widget.outbox.addAll(orderId, ops, known: knownAlong(ops, joining));
     }
     if (!mounted) return;
     setState(() => _moving = null);
@@ -137,11 +137,8 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     final checks = plan.checksAt(table.id);
     if (checks.length == 1) return _open(checks.single.orderId);
     if (checks.length > 1) {
-      final picked = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true, // as tall as its rows, on a phone held sideways too
-        useSafeArea: true,
+      final picked = await showSheet<String>(
+        context,
         builder: (context) => SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
@@ -156,7 +153,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
                     title: Text(
                       [table.label, if (c.guests case final guests?) guestWords(guests), ?c.server].join(' · '),
                     ),
-                    subtitle: Text('${c.items} items · ${c.total ?? ''}'),
+                    subtitle: Text([itemWords(c.items), if (c.total case final total?) dollars(total)].join(' · ')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).pop(c.orderId),
                   ),

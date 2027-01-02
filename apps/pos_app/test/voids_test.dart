@@ -48,11 +48,12 @@ Future<Terminal> pumpOrder(
   WidgetTester tester,
   Map<String, dynamic> lines, {
   Map<String, dynamic>? voids = rules,
+  bool closed = false,
 }) async {
   final t = await terminal(tester);
   t.session.staff = const Staff(staffId: 's1', name: 'Amy', role: 'server', method: 'pin');
   t.hub.voids = voids;
-  t.hub.orders.add(table('o1', lines));
+  t.hub.orders.add({...table('o1', lines), if (closed) 'status': 'closed'});
   await tester.pumpWidget(
     MaterialApp(
       home: OrderScreen(api: t.api, outbox: t.outbox, photos: t.photos, orderId: 'o1', session: t.session),
@@ -211,18 +212,55 @@ void main() {
     await stop(tester);
   });
 
+  /// The sheet of the dish on the check, as it stands under a void of it.
+  Future<void> openDish(WidgetTester tester) async {
+    await tester.tap(find.text("General Tso's Chicken (Quart)").last);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200)); // the sheet prices the dish as it opens
+    await tester.pumpAndSettle();
+  }
+
+  // Looked at and closed with Update, a dish the kitchen had was voided and fired again: a VOID and a ticket for the same.
+  testWidgets('Update with nothing changed leaves a sent dish as it is, whatever its line did not say', (tester) async {
+    final sold = gtc()..['priced'] = {...gtc()['priced'] as Map<String, dynamic>, 'unit_price': '26.95'};
+    final t = await pumpOrder(tester, {'L1': sold..['note'] = 'well done'});
+    await openDish(tester); // (its line says the rice, and nothing of the spice it is made with)
+    await tester.tap(find.byKey(const ValueKey('choice:rice:white@0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('choice:rice:brown@0'))); // another rice, and the first one after all
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(t.hub.opsFor('o1'), isEmpty);
+
+    // each of these is a change: another choice, a note, how many
+    Future<void> changed(Future<void> Function() change) async {
+      final before = t.hub.opsFor('o1').length;
+      await openDish(tester);
+      await change();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      expect(t.hub.opsFor('o1').sublist(before).map((op) => op['kind']), ['void_line', 'add_line', 'fire']);
+    }
+
+    await changed(() => tester.tap(find.byKey(const ValueKey('choice:spice:mild@0'))));
+    await changed(() => tester.enterText(find.byKey(const ValueKey('line-note')), 'well done, no onions'));
+    await changed(() => tester.tap(find.byTooltip('One more')));
+    await stop(tester);
+  });
+
   testWidgets('changing a sent dish asks nothing, but fewer of it on the way is a void of the difference', (
     tester,
   ) async {
     final t = await pumpOrder(tester, {'L1': gtc(qty: 2)});
-    Future<void> openDish() async {
-      await tester.tap(find.text("General Tso's Chicken (Quart)").last); // the dish as it stands, under its void
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 200)); // the sheet prices the dish as it opens
-      await tester.pumpAndSettle();
-    }
-
-    await openDish();
+    await openDish(tester);
+    await tester.tap(find.byKey(const ValueKey('choice:rice:white@0')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Update'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
@@ -231,7 +269,7 @@ void main() {
     expect(dataOf(ops[0]), {'line_id': 'L1', 'reason': 'changed', 'by': 'Amy', 'by_id': 's1'});
     final changed = dataOf(ops[1])['line_id'] as String;
 
-    await openDish();
+    await openDish(tester);
     await tester.ensureVisible(find.byIcon(Icons.remove)); // the quantity sits at the foot of a tall sheet
     await tester.tap(find.byIcon(Icons.remove));
     await tester.pumpAndSettle();
@@ -336,7 +374,7 @@ void main() {
     final t = await pumpOrder(tester, {'L1': line('Egg roll', fired: true)});
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Check')); // a phone shows the check and the menu as two tabs
+    await tester.tap(theCheckTab);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('bin-L1')));
     await tester.pumpAndSettle();
@@ -373,6 +411,30 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.textContaining('needs a hub or the cloud'), findsOneWidget);
     expect(t.outbox.pendingOps, isEmpty);
+    await stop(tester);
+  });
+
+  // (said of a hub that is there, "none answers now" sends somebody to look at the network)
+  testWidgets('with a hub that fails on the rules, a sent dish stays, and it is not said that none answers', (
+    tester,
+  ) async {
+    final t = await pumpOrder(tester, {'L1': line('Egg roll', fired: true)});
+    t.hub.failsOn.add('/settings/voids');
+    await tester.tap(find.byKey(const ValueKey('bin-L1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Something went wrong on the hub: nothing was voided.'), findsOneWidget);
+    expect(t.hub.opsFor('o1'), isEmpty);
+    await stop(tester);
+  });
+
+  testWidgets('nor of a closed check that is not opened again for it', (tester) async {
+    final t = await pumpOrder(tester, {'L1': gtc()}, closed: true);
+    t.hub.failsOn.add('/settings/voids');
+    await tester.tap(find.text('Reopen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Something went wrong on the hub: the check stays closed.'), findsOneWidget);
+    expect(t.hub.opsFor('o1'), isEmpty);
     await stop(tester);
   });
 
@@ -477,7 +539,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('The hub has not answered about voids (an older hub: update it)'), findsOneWidget);
+    expect(find.text('This hub is older than the void rules: update it (sudo hubctl update)'), findsOneWidget);
     expect(tester.widget<ListTile>(find.byKey(const ValueKey('voids'))).onTap, isNull);
     await stop(tester);
   });

@@ -3,12 +3,10 @@ part of '../location_settings_screen.dart';
 /// What a manager comes to look at, at the top of the screen: what is sold out, how the online orders are
 /// doing, the contests, and the report of what came off the checks. (The other reports are a row each in
 /// `view.dart`: they keep nothing here.)
-mixin _LocationReports on _LocationSettingsCore {
+mixin _LocationReports on _LocationSettingsCore, _LocationAsking {
   ContestList? _contests; // the contests the location keeps (docs/contests.md); null from an older hub
   List<BoardRow>? _board; // what is sold out and what has a number left; null until the hub answers
   OnlineStatus? _online; // how the online orders are doing; null until the hub answers (an older hub)
-
-  Future<void> _readContests() => _ask('contests', widget.api.contestList, (contests) => _contests = contests);
 
   /// The contests for the staff (docs/contests.md): every one the location keeps with its whole board, and,
   /// for a manager or an owner, setting one up.
@@ -23,13 +21,11 @@ mixin _LocationReports on _LocationSettingsCore {
         ),
       ),
     );
-    if (mounted) await _readContests();
+    if (mounted) await _ask(_Ask.contests);
   }
 
   /// One line on the contests: the ones on the staff's screens by name, or that there is none.
-  String get _contestsSummary {
-    final contests = _contests;
-    if (contests == null) return _noWord('contests');
+  String _contestsSummary(ContestList contests) {
     final running = [
       for (final c in contests.contests)
         if (c.state == 'running') c.name,
@@ -45,8 +41,6 @@ mixin _LocationReports on _LocationSettingsCore {
         : 'None running';
   }
 
-  Future<void> _readOnline() => _ask('online orders', widget.api.onlineStatus, (online) => _online = online);
-
   /// How the online orders are doing, on a screen of its own; the row says how they stand once it is left.
   Future<void> _openOnline() async {
     await Navigator.of(context).push(
@@ -54,7 +48,7 @@ mixin _LocationReports on _LocationSettingsCore {
         builder: (_) => OnlineOrdersScreen(api: widget.api, by: widget.by ?? '', status: _online),
       ),
     );
-    await _readOnline();
+    if (mounted) await _ask(_Ask.online);
   }
 
   /// The 86 board: what is sold out and what is running low, read again each time it is opened.

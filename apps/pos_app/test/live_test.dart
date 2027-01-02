@@ -198,6 +198,101 @@ void main() {
     });
   });
 
+  // Until 2026-12-27 a hub that was back was found by whatever a screen asked next. A page that had asked once
+  // (Sales, Location, the menu editor) asked nothing more, so while it stood on the screen the terminal said that
+  // no hub answers for as long as nobody touched it.
+  test('while no hub answers the feed looks for one by itself, less often the longer it takes', () {
+    fakeAsync((async) {
+      final (hub, api) = device();
+      hub.beats();
+      api.live.start();
+      unawaited(api.health());
+      async.flushMicrotasks();
+      hub.hello();
+      async.flushMicrotasks();
+      hub.down = true;
+      hub.drop();
+      async.elapse(const Duration(seconds: 1));
+      expect(api.connection.value.isOnline, isFalse);
+
+      int looked(Duration time) {
+        final before = hub.missed;
+        async.elapse(time);
+        return hub.missed - before;
+      }
+
+      expect(looked(const Duration(seconds: 10)), 4, reason: 'every 2 seconds and a little more each time');
+      expect(looked(const Duration(seconds: 50)), inInclusiveRange(8, 16));
+      async.elapse(const Duration(minutes: 5));
+      expect(looked(const Duration(minutes: 5)), 20, reason: 'every 15 seconds, for as long as it takes');
+
+      hub.down = false; // back, and nobody touches this screen
+      async.elapse(const Duration(seconds: 15));
+      expect((api.connection.value.isOnline, hub.opened, api.live.state), (true, 2, LiveState.connecting));
+      hub.hello();
+      async.flushMicrotasks();
+      hub.hub.requests.clear();
+      async.elapse(const Duration(minutes: 1));
+      expect(hub.hub.requests, isEmpty, reason: 'found: nothing is looked for any more');
+
+      // the next outage is a new one: looked for every 2 seconds again
+      hub.down = true;
+      hub.drop();
+      async.elapse(const Duration(seconds: 1));
+      expect(looked(const Duration(seconds: 10)), 4);
+      api.dispose();
+      expect(looked(const Duration(minutes: 5)), 0);
+      hub.close();
+    });
+  });
+
+  test('a device that comes back in front in an outage looks for its hub at once', () {
+    fakeAsync((async) {
+      final (hub, api) = device();
+      hub
+        ..beats()
+        ..down = true;
+      api.live.start();
+      async.elapse(const Duration(minutes: 10));
+      expect(api.connection.value.isOnline, isFalse);
+      // asleep in a pocket meanwhile: the hub is back, and no timer of the device's ran
+      hub.down = false;
+      api.live.wake();
+      async.flushMicrotasks();
+      expect((api.connection.value.isOnline, hub.opened), (true, 1));
+
+      // and one that wakes with the hub away still goes on looking, every 2 seconds at first
+      hub
+        ..hello()
+        ..down = true
+        ..drop();
+      async.elapse(const Duration(minutes: 10));
+      hub.missed = 0;
+      api.live.wake();
+      async.elapse(const Duration(seconds: 3));
+      expect(hub.missed, 2, reason: 'at once, and two seconds later');
+      api.dispose();
+      hub.close();
+    });
+  });
+
+  test('a device that starts with no hub answering finds it when it comes', () {
+    fakeAsync((async) {
+      final (hub, api) = device();
+      hub
+        ..beats()
+        ..down = true;
+      api.live.start();
+      async.elapse(const Duration(seconds: 30));
+      expect((api.connection.value.isOnline, hub.opened), (false, 0));
+      hub.down = false;
+      async.elapse(const Duration(seconds: 15));
+      expect((api.connection.value.isOnline, hub.opened), (true, 1));
+      api.dispose();
+      hub.close();
+    });
+  });
+
   test('the screens of a location do not all come back in the same instant', () {
     fakeAsync((async) {
       // Twenty terminals lose the feed in the same instant when the hub restarts. Each waits a time of its
@@ -396,6 +491,56 @@ void main() {
       hub.drop();
       async.flushMicrotasks();
       expect(poll.due(), isTrue);
+      api.dispose();
+    });
+  });
+
+  // The feed tells of a change once. With the read it told of lost on the Wi-Fi, a ticket came up on the kitchen's
+  // screen when the next thirty seconds were over.
+  test('under a live feed a read that came to nothing is asked again at the next tick, and ever more rarely', () {
+    fakeAsync((async) {
+      final (hub, api) = device();
+      api.live.start();
+      unawaited(api.health());
+      async.flushMicrotasks();
+      hub.hello();
+      async.flushMicrotasks();
+      final poll = SafetyPoll(api.live);
+      int ticks() {
+        var ticks = 1;
+        while (!poll.due()) {
+          ticks++;
+        }
+        poll.asked();
+        return ticks;
+      }
+
+      poll.asked();
+      expect(ticks(), 15);
+      // a hub that cannot do this one thing is not asked every two seconds by every screen of the house
+      final waits = <int>[];
+      for (var time = 0; time < 7; time++) {
+        poll.missed();
+        waits.add(ticks());
+      }
+      expect(waits, [1, 2, 4, 8, 15, 15, 15]);
+      // nor after it has been in trouble all night
+      for (var time = 0; time < 1000; time++) {
+        poll
+          ..missed()
+          ..asked();
+      }
+      poll.missed();
+      expect(ticks(), 15);
+      // the last one was answered: from here on it is as before, and the next one lost is asked again at once
+      expect((ticks(), ticks()), (15, 15));
+      poll.missed();
+      expect(ticks(), 1);
+      // (a read made of two calls that are both lost is one read)
+      poll
+        ..missed()
+        ..missed();
+      expect(ticks(), 2);
       api.dispose();
     });
   });

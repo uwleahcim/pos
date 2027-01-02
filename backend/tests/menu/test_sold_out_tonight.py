@@ -406,7 +406,7 @@ def test_a_refused_dish_is_called_by_its_name_and_its_size():
     mark(c, "TSINGTAO:bottle")
     assert said(add(c, "o1", "L2", 2, {"variant_id": "TSINGTAO:bottle"})) == ["Tsingtao is sold out"]
     service.engine.set_availability("TSINGTAO:bottle", "hidden")
-    assert said(add(c, "o1", "L3", 3, {"variant_id": "TSINGTAO:bottle"})) == ["Tsingtao is hidden"]
+    assert said(add(c, "o1", "L3", 3, {"variant_id": "TSINGTAO:bottle"})) == ["Tsingtao is sold out"]
     shown = c.post("/menu/price", json=QUART).json()["problems"]
     assert [p["message"] for p in shown] == ["General Tso's Chicken (Quart) is sold out"]
 

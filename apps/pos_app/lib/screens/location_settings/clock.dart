@@ -2,7 +2,7 @@ part of '../location_settings_screen.dart';
 
 /// The time clock's card: whether the location uses it and how it counts the hours (the switches wait for
 /// the screen's Save), and the way to the hours themselves.
-mixin _LocationClock on _LocationSettingsCore {
+mixin _LocationClock on _LocationSettingsCore, _LocationAsking {
   /// The way to the hours: under the time clock's switches for a manager, by itself for someone who was
   /// handed the hours and not the settings.
   Widget _hoursRow(BuildContext context) => ListTile(
@@ -20,19 +20,15 @@ mixin _LocationClock on _LocationSettingsCore {
 
   /// The time clock: whether the location uses it (off until a manager turns it on), whether a break counts
   /// as time worked, the day the pay week starts on, and the way to the hours. Each waits for Save. A
-  /// hub older than the clock has none of it.
+  /// hub older than the clock has none of it, and the hours are there to read where only the switches are not.
   Widget _clockCard(BuildContext context) {
     final clock = _clockDraft ?? _clock;
     void set(ClockSetting next) => setState(() => _clockDraft = next);
     if (clock == null) {
       return ExpressiveCardGroup(
         children: [
-          ListTile(
-            key: const ValueKey('time-clock-none'),
-            leading: const Icon(Icons.punch_clock_outlined),
-            title: const Text('Time clock'),
-            subtitle: Text(_noWord('the time clock')),
-          ),
+          _without(_Ask.clock, key: 'time-clock', icon: Icons.punch_clock_outlined, title: 'Time clock'),
+          if (!_lacks(_Ask.clock)) _hoursRow(context),
         ],
       );
     }

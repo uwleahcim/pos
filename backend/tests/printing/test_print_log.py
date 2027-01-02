@@ -127,21 +127,21 @@ def test_the_script_says_the_paper_line_by_line():
 
 def test_a_reprint_is_headed_once_however_often_it_is_printed_again():
     script = pages(render(DEMO, dialect=SCRIPT))
-    again = reprinted(script, "FIRST PRINTED FRI JAN 15 03:00")
+    again = reprinted(script, "FIRST PRINTED FRI JAN 15 3:00 AM")
     head = [step for step in again[0] if step.get("re")]
-    assert [step["text"] for step in head] == [REPRINT, "FIRST PRINTED FRI JAN 15 03:00"]
+    assert [step["text"] for step in head] == [REPRINT, "FIRST PRINTED FRI JAN 15 3:00 AM"]
     assert head[0]["invert"] and head[0]["big"]  # white on black, as big as a dish
     assert again[0][0]["k"] == "beep"  # the heading is the first thing on the paper, under the beep
     assert original(again) == script
-    assert reprinted(again, "FIRST PRINTED FRI JAN 15 03:00") == again
+    assert reprinted(again, "FIRST PRINTED FRI JAN 15 3:00 AM") == again
     # a fallback printer's copy says whose printer is down, under the heading
-    down = reprinted(script, "FIRST PRINTED FRI JAN 15 03:00", whose="Wok")
+    down = reprinted(script, "FIRST PRINTED FRI JAN 15 3:00 AM", whose="Wok")
     assert [s["text"] for s in down[0] if s.get("re")][-1] == "WOK PRINTER DOWN, PRINTED HERE"
     # and on the screen, a paper that came out at a fallback says so on top
     assert texts(carried(script, "Wok"))[0] == "WOK PRINTER DOWN, PRINTED HERE"
     assert texts(carried(again, "Wok"))[:3] == [
         REPRINT,
-        "FIRST PRINTED FRI JAN 15 03:00",
+        "FIRST PRINTED FRI JAN 15 3:00 AM",
         "WOK PRINTER DOWN, PRINTED HERE",
     ]
 
@@ -333,7 +333,7 @@ def test_a_reprint_is_the_same_paper_headed_reprint():
     # white on black across the top, with when the first came out; then the ticket as it was, word for word
     assert paper.inverted[0] == REPRINT
     said = [line.strip() for line in paper.text if line.strip()]
-    assert said[:3] == [REPRINT, "FIRST PRINTED FRI JAN 15 03:00", "*** MODIFY *** WOK"]
+    assert said[:3] == [REPRINT, "FIRST PRINTED FRI JAN 15 3:00 AM", "*** MODIFY *** WOK"]
     assert said[2:] == [line.strip() for line in decode(first_bytes).text if line.strip()]
     assert paper.beeps == decode(first_bytes).beeps and paper.cuts == 1
     # the first counts it and says who asked
@@ -353,7 +353,7 @@ def test_a_reprint_of_a_reprint_repeats_the_first_paper():
     _, twice = printing.reprint(once.job_id, by="Amy")
     assert (twice.reprint_of, twice.first_ms) == ("t1", T0)
     said = texts(printing.log.get(twice.job_id)[1])
-    assert said.count(REPRINT) == 1 and said[1] == "FIRST PRINTED FRI JAN 15 03:00"
+    assert said.count(REPRINT) == 1 and said[1] == "FIRST PRINTED FRI JAN 15 3:00 AM"
     assert printing.log.get("t1")[0].reprints == 2 and printing.log.get(once.job_id)[0].reprints == 0
 
 
@@ -365,7 +365,7 @@ def test_a_reprint_of_a_ticket_that_never_came_out_says_so():
     before.queue(DEMO, before.printers[0], job_id="t1")
     after = service(log=log)  # started again with the ticket never printed
     _, made = after.reprint("t1")
-    assert texts(log.get(made.job_id)[1])[:2] == [REPRINT, "FIRST SENT FRI JAN 15 03:00, DID NOT PRINT"]
+    assert texts(log.get(made.job_id)[1])[:2] == [REPRINT, "FIRST SENT FRI JAN 15 3:00 AM, DID NOT PRINT"]
 
 
 def test_a_reprint_can_go_to_another_printer_in_that_printers_language():
@@ -391,7 +391,7 @@ def test_a_reprint_whose_printer_is_down_goes_to_its_fallback_and_says_both():
     wires.down = {"10.0.0.1"}
     job, made = printing.reprint("t1")
     address, data = job.fallbacks[0]
-    wanted = reprinted(printing.log.get("t1")[1], "FIRST PRINTED FRI JAN 15 03:00", whose="Wok")
+    wanted = reprinted(printing.log.get("t1")[1], "FIRST PRINTED FRI JAN 15 3:00 AM", whose="Wok")
     assert address == "10.0.0.2" and data == play(wanted, DIALECTS["star"])
     for _ in range(FALLBACK_AFTER + 1):
         printing.retry_pending()
@@ -399,7 +399,7 @@ def test_a_reprint_whose_printer_is_down_goes_to_its_fallback_and_says_both():
     assert made.printed and made.elsewhere and made.printed_name == "Bar"
     assert texts(printing.paper(made.job_id)[1])[:3] == [
         REPRINT,
-        "FIRST PRINTED FRI JAN 15 03:00",
+        "FIRST PRINTED FRI JAN 15 3:00 AM",
         "WOK PRINTER DOWN, PRINTED HERE",
     ]
 

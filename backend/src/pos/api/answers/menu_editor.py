@@ -322,6 +322,51 @@ class MenuAudit(TypedDict):
     changes: list[MenuAuditRow]
 
 
+class SaveHead(TypedDict):
+    """What every list of saves says of one: when it was and whose (`pos.menu.price_changes.headed`)."""
+
+    save: int  # its number: what one is printed or put back by, and what the ones before it are asked by
+    at: str  # when it was saved, ISO 8601 with its offset
+    # When its prices were kept, for a save nobody pressed Save for that day: the start of prices kept for a
+    # day (`pos.menu.ahead`), by whoever kept them (`by`). None for a save somebody made then and there.
+    ahead: str | None
+    # Where somebody changed those prices while they waited: when they last did (ISO 8601) and who. Both
+    # None for prices nobody changed, and for a save that was no start.
+    ahead_changed: str | None
+    ahead_changed_by: str | None
+    # For a save that put prices back after a stretch of days: the day that stretch began ("2026-12-31").
+    # None for every other save.
+    ahead_back_from: str | None
+    # Where that was somebody's press, before the stretch's last day: the save is theirs (`by`).
+    ahead_early: bool
+    # What the prices that started were called, where whoever kept them gave them a name ("New Year's
+    # Eve"): on the start of a stretch and on the save that ended it. None for every other save.
+    ahead_name: str | None
+    by: str  # "Mike", "an import of the menu", "nobody named"
+
+
+class MenuSaveLine(TypedDict):
+    """One thing a save touched: a dish, a category, an option group, a menu."""
+
+    what: str  # what it is called: "General Tso's Chicken", "Option group: Rice", "New dish: Crab Rangoon"
+    did: str  # added | removed | changed
+    says: list[str]  # what was changed of it, a sentence each: "Quart: $24.95 to $25.95"; may be none
+
+
+class MenuSave(SaveHead):
+    """One save of the menu, in words (`pos.menu.history`)."""
+
+    lines: list[MenuSaveLine]
+    more: int  # how many things it touched beyond those
+
+
+class MenuHistory(TypedDict):
+    """`GET /admin/menu/history`: the newest first."""
+
+    saves: list[MenuSave]
+    older: bool  # whether there are saves before these
+
+
 class PriceOfSize(TypedDict):
     """What one size sells for, before a save and after it, named as the menu names it now. A price a menu has
     of its own for a size is one too, after those of the sizes: it says that menu."""
@@ -365,30 +410,12 @@ class PriceOfOptionSaved(PriceOfOption):
     back: Money | None
 
 
-class PriceSave(TypedDict):
+class PriceSave(SaveHead):
     """One save of the menu that changed a price, and every price it changed (`pos.menu.price_changes`)."""
 
-    save: int  # what names it to `POST /admin/menu/price-changes/print`
-    at: str  # when it was saved, ISO 8601 with its offset
-    # When its prices were kept, for a save nobody pressed Save for that day: the start of prices kept for a
-    # day (`pos.menu.ahead`), by whoever kept them (`by`). None for a save somebody made then and there.
-    ahead: str | None
-    # Where somebody changed those prices while they waited: when they last did (ISO 8601) and who. Both
-    # None for prices nobody changed, and for a save that was no start.
-    ahead_changed: str | None
-    ahead_changed_by: str | None
-    # For a save that put prices back after a stretch of days: the day that stretch began ("2026-12-31").
-    # None for every other save.
-    ahead_back_from: str | None
-    # Where that was somebody's press, before the stretch's last day: the save is theirs (`by`).
-    ahead_early: bool
-    # What the prices that started were called, where whoever kept them gave them a name ("New Year's
-    # Eve"): on the start of a stretch and on the save that ended it. None for every other save.
-    ahead_name: str | None
     # For the save that began a stretch of days whose end still waits: the day the prices from before come
     # back ("2027-01-02"). Such a save is ended, not put back. None for every other save.
     ends: str | None
-    by: str  # "Mike", "an import of the menu", "nobody named"
     up: int  # how many prices it took up,
     down: int  # and how many down
     sizes: list[PriceOfSizeSaved]  # in menu order: category, dish, size
@@ -538,6 +565,7 @@ class PricesAheadPrinted(TypedDict):
 
 __all__ = [
     "MenuAudit",
+    "MenuHistory",
     "MenuRead",
     "MenuSaved",
     "PriceChanges",

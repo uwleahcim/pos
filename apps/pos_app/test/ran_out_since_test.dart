@@ -141,9 +141,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final box = tester.widget<AnimatedContainer>(find.byType(AnimatedContainer)).decoration! as BoxDecoration;
+      final drawn = tester.widget<AnimatedContainer>(find.byType(AnimatedContainer));
       expect(find.text('86'), available ? findsNothing : findsOneWidget);
-      return (box.color, (box.border! as Border).top.color);
+      final (box, edge) = (drawn.decoration! as BoxDecoration, drawn.foregroundDecoration! as BoxDecoration);
+      return (box.color, (edge.border! as Border).top.color);
     }
 
     final lit = (colors.primaryContainer, colors.primary);

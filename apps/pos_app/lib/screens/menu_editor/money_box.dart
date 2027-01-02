@@ -165,6 +165,9 @@ class _MoneyBoxState extends State<_MoneyBox> {
   /// Whether what stands in the box was typed and cannot be kept. What the box started with is not judged.
   bool _wrong = false;
 
+  /// The field, kept while it says the same (as a box of words keeps its own: `blocks.dart`).
+  Widget? _field;
+
   /// What the row had as the box was built: what a row that is new goes back to. (The box is keyed by its
   /// row, and a row that is new is gone with the menu read again: a box never gets another such row.)
   Object? _first;
@@ -175,10 +178,23 @@ class _MoneyBoxState extends State<_MoneyBox> {
     _first = widget.row[widget.field];
   }
 
+  static Object _says(_MoneyBox box) => (box.name, box.label, box.hint, box.wrong);
+
+  @override
+  void didUpdateWidget(_MoneyBox old) {
+    super.didUpdateWidget(old);
+    if (_says(old) != _says(widget)) _field = null;
+  }
+
   void _typed(String typed) {
     final amount = widget.reads(typed.trim());
     final wrong = identical(amount, notAnAmount);
-    if (wrong != _wrong) setState(() => _wrong = wrong);
+    if (wrong != _wrong) {
+      setState(() {
+        _wrong = wrong;
+        _field = null;
+      });
+    }
     final keeps = !wrong
         ? amount
         : widget.saved != null
@@ -191,14 +207,14 @@ class _MoneyBoxState extends State<_MoneyBox> {
   }
 
   @override
-  Widget build(BuildContext context) => TextFormField(
+  Widget build(BuildContext context) => _field ??= TextFormField(
     key: ValueKey(widget.name),
     initialValue: widget.value,
     decoration: InputDecoration(
       labelText: widget.label,
       hintText: widget.hint,
-      // (its label stays on the edge of an empty box, so that the hint can be read)
-      floatingLabelBehavior: widget.hint == null ? null : FloatingLabelBehavior.always,
+      // (its label stays on the edge of an empty box: it is whole there, and so is the hint)
+      floatingLabelBehavior: FloatingLabelBehavior.always,
       prefixText: '\$',
       isDense: true,
       border: const OutlineInputBorder(),

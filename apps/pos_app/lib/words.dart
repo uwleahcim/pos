@@ -27,3 +27,34 @@ String cut(String text, int most) {
   }
   return kept.toString();
 }
+
+/// [words] with no place to break a line in: they are written on one line, or all on the next. So is a phone number
+/// that stands among other words: it is read, and dialled, in one go.
+String together(String words) => words.replaceAll(' ', '\u00A0');
+
+/// [words] whose times of day, dates and lengths of time stay in one piece where a line ends: "7:34 PM", "Nov 3, 2026"
+/// and "1 h 5 min", and not "7:34" with "PM" under it (docs/one-look.md, "One clock, one way to write a day"). A row or
+/// a sentence is an `UnbrokenText`, which does this as it is drawn; this is for the hint of a field and for measuring.
+String unbroken(String words) => words.replaceAllMapped(_inOnePiece, (it) => together(it[0]!));
+
+final _inOnePiece = RegExp(
+  r'\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(?:, \d{4})?\b'
+  r'|\b\d{1,2}(?::\d\d)? (?:AM|PM)\b|\b\d+ h \d+ min\b|\b\d+ (?:h|min|mi)\b',
+);
+
+/// An address or a fingerprint, which may be wider than its line: it goes on in the next one after a dot or a colon, and
+/// not in the middle of a part.
+String inParts(String words) => words.replaceAllMapped(RegExp('[.:]'), (it) => '${it[0]}\u200B');
+
+/// What is said of a tag, its [last] letters: "…4f2a", on one line.
+String endingIn(String last) => '…\u2060$last';
+
+/// [words] as a line begins with them: "Yesterday 9:50 PM".
+String capital(String words) => words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
+
+/// [words] as a sentence: a capital first, and a full stop where nothing ends it. A hub's own words for a
+/// refusal start small at times and end without one: "no such item".
+String sentence(String words) {
+  final said = capital(words.trim());
+  return said.isEmpty || RegExp(r'[.!?…]$').hasMatch(said) ? said : '$said.';
+}

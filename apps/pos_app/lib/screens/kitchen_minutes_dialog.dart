@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../kitchen_screen.dart';
+import '../why_not.dart';
 import 'compact.dart';
+import 'number_room.dart';
 import 'theme.dart';
 
 /// The colours of a ticket on the stations' screens, as a manager sets them for the location: the minutes a
@@ -58,7 +60,7 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -88,13 +90,13 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
               Expanded(child: Text(says, style: theme.textTheme.bodyMedium)),
               const SizedBox(width: 8),
               SizedBox(
-                width: 58,
+                width: numberWide(context),
                 child: TextField(
                   key: ValueKey(key),
                   controller: controller,
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
-                  decoration: const InputDecoration(isDense: true),
+                  decoration: const InputDecoration(isDense: true, contentPadding: numberInside),
                 ),
               ),
             ],
@@ -102,18 +104,16 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
         );
     return AlertDialog(
       title: const Text('Kitchen screens'),
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'A ticket on a station\'s screen changes colour by the minutes it has been in the kitchen. 0 is '
-                'never.',
+                'A ticket on a station\'s screen changes color by the minutes it has been in the kitchen. '
+                'With 0 it never does.',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 8),

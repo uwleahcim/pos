@@ -485,7 +485,7 @@ void main() {
       expect(before('prices-ahead-last:7', 'prices-ahead-name:7'), isTrue);
       expect(before('prices-ahead-name:7', 'prices-ahead-back:7'), isTrue);
       expect(
-        tester.widget<Text>(find.descendant(of: key('prices-ahead-name:7'), matching: find.byType(Text))).data,
+        tester.widget<Text>(find.descendant(of: key('prices-ahead-name:7'), matching: find.bySubtype<Text>())).data,
         'Name',
       );
       expect(enabled(tester, 'prices-ahead-name:7'), isTrue);
@@ -893,7 +893,7 @@ void main() {
       expect(name.top, again.top, reason: 'one row of buttons');
       expect(name.left, greaterThan(again.right));
       expect(
-        tester.widget<Text>(find.descendant(of: key('prices-ran-name:21'), matching: find.byType(Text))).data,
+        tester.widget<Text>(find.descendant(of: key('prices-ran-name:21'), matching: find.bySubtype<Text>())).data,
         'Name',
       );
       await press(tester, 'prices-ran-row:2');

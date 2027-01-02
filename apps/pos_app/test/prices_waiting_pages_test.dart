@@ -229,9 +229,14 @@ void main() {
       final now = stands(tester, 'GTC:');
       final line = now.remove('GTC:quart/waits')!;
       for (final name in general.keys) {
-        // (a quart's price waits: what stands under its box is lower by the line and the room it stands in)
+        // (a quart's price waits: what stands under its box is lower by the line and the room it stands in, and
+        // the row that holds it all is that much higher)
+        final more = line.height + 8;
+        final was = general[name]!;
         final lower = name.endsWith('GTC:quart/cost') || name == 'GTC:quart/leaves';
-        expect(now[name], lower ? general[name]!.shift(Offset(0, line.height + 8)) : general[name], reason: name);
+        final row = name == 'GTC:quart/row';
+        final at = row ? Rect.fromLTRB(was.left, was.top, was.right, was.bottom + more) : was;
+        expect(now[name], lower ? was.shift(Offset(0, more)) : at, reason: name);
       }
     });
 
@@ -536,6 +541,16 @@ void main() {
       await box.cancel(tester);
       await box.priceOf(tester, 'GTC');
       expect(anyBoxLine, findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('it says so though the answer was lost on its way: the hub is asked once more', (tester) async {
+      final d = await pump(tester, waiting: [soldRaise()]);
+      d.t.hub.cut.add('/admin/menu/prices-ahead');
+      await box.priceOf(tester, 'GTC');
+      expect(d.t.hub.cut, isEmpty);
+      expect(boxLineOf(tester, 'GTC:quart'), soldQuartWaits);
+      expect(d.t.hub.pricesAheadAsks, 1, reason: 'the other one never reached it');
       await stop(tester);
     });
 

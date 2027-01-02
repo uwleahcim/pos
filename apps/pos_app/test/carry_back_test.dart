@@ -108,7 +108,7 @@ void main() {
         // with MiddleWords (NotRead)
         expect(
           File('lib/screens/$screen.dart').readAsStringSync(),
-          matches('MiddleWords\\(|NotRead\\('),
+          matches('MiddleWords\\(|NotRead(\\.because)?\\('),
           reason: screen,
         );
       }
@@ -255,11 +255,12 @@ void main() {
       expect(button.center.dx, 590);
     });
 
-    testWidgets('the contests keep the column they had, now the shared one', (tester) async {
+    testWidgets('the contests stand in the same column as the notes, the log and the orders ahead', (tester) async {
+      // (it was 760 wide, the one list that was: its button and its cards jumped out as Contests was opened)
       await pumpContests(tester, token: 'tok-admin', size: _tablet, hub: maiTais);
       expect(find.byType(ReadingColumn), findsOneWidget);
-      expect(tester.getRect(_key('contest:mai-tai-month')).width, 760 - 24);
-      expect(tester.getRect(_key('contest-new')).width, 760 - 32);
+      expect(tester.getRect(_key('contest:mai-tai-month')).width, ReadingColumn.atMost - 24);
+      expect(tester.getRect(_key('contest-new')).width, ReadingColumn.atMost - 32);
     });
   });
 

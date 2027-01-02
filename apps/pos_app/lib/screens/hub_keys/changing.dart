@@ -25,6 +25,7 @@ mixin _HubKeysChanging on _HubKeysCore, _HubKeysSaying, _HubKeysTunnel {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Remove this key?'),
+        scrollable: true,
         content: Text('${info.title}. ${info.removing} It can be typed again at any time.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it')),

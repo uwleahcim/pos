@@ -110,23 +110,27 @@ class MenusEditor extends StatelessWidget {
                   key: ValueKey('menu-from:$code:$i'),
                   style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
                   onPressed: () => pick(i, start: true),
-                  child: Text('From ${timeWords(opensAt(opening))}'),
+                  child: Text('From ${menuHour(opensAt(opening))}'),
                 ),
                 OutlinedButton(
                   key: ValueKey('menu-until:$code:$i'),
                   style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
                   onPressed: () => pick(i, start: false),
-                  child: Text('Until ${timeWords(closesAt(opening))}'),
+                  child: Text('Until ${menuHour(closesAt(opening))}'),
                 ),
                 if (all.length > 1)
-                  IconButton(
-                    key: ValueKey('menu-hours-remove:$code:$i'),
-                    tooltip: 'Remove these hours',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      setOpenings(menu, [...all]..removeAt(i));
-                      onChanged();
-                    },
+                  // (the row after it moves up under the finger with a bin of its own: docs/a-second-tap.md)
+                  KeyedSubtree(
+                    key: ValueKey(all.length),
+                    child: IconButton(
+                      key: ValueKey('menu-hours-remove:$code:$i'),
+                      tooltip: 'Remove these hours',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () {
+                        setOpenings(menu, [...all]..removeAt(i));
+                        onChanged();
+                      },
+                    ),
                   ),
               ],
             ),

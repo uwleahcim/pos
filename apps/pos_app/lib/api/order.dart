@@ -19,6 +19,8 @@ class Line {
     this.itemId,
     this.entryId,
     this.unitPrice,
+    this.taxClass,
+    this.modifiers = const [],
     this.zhName,
     this.replaces,
     this.moreOf,
@@ -48,6 +50,8 @@ class Line {
     itemId: (json['priced'] as Map?)?['item'] as String?,
     entryId: (json['priced'] as Map?)?['entry_id'] as String?,
     unitPrice: (json['priced'] as Map?)?['unit_price'] as String?,
+    taxClass: (json['priced'] as Map?)?['tax_class'] as String?,
+    modifiers: shownModifiers((json['priced'] as Map?)?['modifiers']),
     zhName: chineseLineName(json['priced']),
     replaces: json['replaces'] as String?,
     moreOf: json['more_of'] as String?,
@@ -95,6 +99,12 @@ class Line {
   /// What one of it costs as the hub priced it ("24.95"); null on a line the hub has not priced or answered
   /// for yet. A sent dish changed into one that comes to less is a void (docs/voids.md).
   final String? unitPrice;
+
+  /// The class it was taxed as when it was sold, and the choices a check lists under it with the price of each: with
+  /// [unitPrice] all that the hub says of it on a check, for a screen that has the order and not its check
+  /// (docs/through-an-outage.md). Null, and none, on a line the hub has not priced.
+  final String? taxClass;
+  final List<CheckModifier> modifiers;
 
   /// What the dish is called in Chinese, for a person who reads its names that way (docs/dish-names.md);
   /// null where the menu names it in English only. [item] stays what the line is recorded as.
@@ -177,6 +187,8 @@ class Line {
     itemId: itemId,
     entryId: entryId,
     unitPrice: unitPrice,
+    taxClass: taxClass,
+    modifiers: modifiers,
     zhName: zhName,
     replaces: replaces,
     moreOf: moreOf,
@@ -233,16 +245,16 @@ class Order {
       seated = const [];
 
   factory Order.fromJson(Map<String, dynamic> json) {
-    final lines = (json['lines'] as Map<String, dynamic>? ?? const {}).entries
+    final lines = (json['lines'] as Map<String, dynamic>).entries
         .map((e) => Line.fromJson(e.key, e.value as Map<String, dynamic>))
         .toList();
     return Order(
       orderId: json['order_id'] as String,
       status: json['status'] as String? ?? 'open',
-      fields: Map<String, dynamic>.from(json['fields'] as Map? ?? const {}),
+      fields: Map<String, dynamic>.from(json['fields'] as Map),
       lines: lines,
       fired: Map<String, String>.from(json['fired'] as Map? ?? const {}),
-      payments: (json['payments'] as Map<String, dynamic>? ?? const {}).entries
+      payments: (json['payments'] as Map<String, dynamic>).entries
           .map((e) => Payment.fromJson(e.key, e.value as Map<String, dynamic>))
           .toList(),
       allergies: [

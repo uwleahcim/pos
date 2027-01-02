@@ -7,6 +7,7 @@ mixin _OrdersView
         _OrdersCore,
         _OrdersRoster,
         _OrdersReads,
+        _OrdersOpening,
         _OrdersBooking,
         _OrdersChecks,
         _OrdersFinding,
@@ -14,10 +15,17 @@ mixin _OrdersView
         _OrdersTables,
         _OrdersWaysOut,
         _OrdersCheckRow {
+  /// Nothing of the screen is drawn, or takes a tap, before its bar has its buttons ([_OrdersOpening]).
   @override
-  Widget build(BuildContext context) => RoomToType(builder: (typed) => _drawn(context, typed));
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: Offstage(
+      offstage: !_whole,
+      child: RoomToType(builder: (typed) => _home(context, typed)),
+    ),
+  );
 
-  Widget _drawn(BuildContext context, Typed typed) {
+  Widget _home(BuildContext context, Typed typed) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final posColors = PosColors.of(context);
@@ -120,6 +128,7 @@ mixin _OrdersView
           // what there is to look at is counted on its button, which stands in a manager's bar on a tablet or
           // a Mac for that; while no order is reaching the POS the button is the colour of trouble
           note: _online!.mark,
+          briefer: [if (_online!.urgent != null) 'Not arriving'],
           count: _online!.urgent == null ? _online!.news : 0,
           attention: _online!.alert != null,
           trouble: _online!.urgent != null,
@@ -143,6 +152,9 @@ mixin _OrdersView
           Icons.local_fire_department_outlined,
           _rush,
           note: runs ? '+${rush.minutes} min until ${clockTime(rush.until)}' : null,
+          briefer: [
+            if (runs) ...['+${rush.minutes} until ${clockTime(rush.until)}', '+${rush.minutes} min'],
+          ],
           on: runs,
         ),
       if (_clockOn)
@@ -224,7 +236,7 @@ mixin _OrdersView
             });
             _endSeating(); // and so is a tab seated there
           },
-          status: StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone),
+          status: StatusIcon(api: widget.api, outbox: widget.outbox, phone: widget.phone, behind: _behind),
           entries: entries,
           // (a phone has no button for the online orders in its bar: what a manager has to look at is said
           // under their name there)
@@ -364,46 +376,49 @@ mixin _OrdersView
                   : listed.isEmpty && !_ordersRead
                   // nothing a hub said yet: reading, or (no hub answered) not read. Never "No checks are open".
                   ? (_ordersNotRead != null
-                        ? NotRead(
+                        ? NotRead.because(
+                            _ordersNotRead!,
                             key: const ValueKey('checks-away'),
-                            words: _ordersNotRead!,
                             onAgain: () {
                               setState(() => _ordersNotRead = null); // reading again, and it shows
                               unawaited(_refresh());
                             },
                           )
                         : const Center(child: ExpressiveLoadingIndicator()))
-                  // Each way the list can be empty says so as every screen does (docs/one-look.md): a sign of
-                  // what would be there over its words, in the middle.
-                  : listed.isEmpty && finding
-                  ? MiddleWords(
-                      key: const ValueKey('empty-find'),
-                      icon: Icons.search_off,
-                      words: _find.text.trim().isEmpty
-                          ? 'No checks were opened ${_findDay == null ? 'in the last day' : 'that day'}.'
-                          : 'No check matches.',
-                    )
-                  : listed.isEmpty && tabsOnly
-                  ? const MiddleWords(
-                      key: ValueKey('empty-chip:tabs'),
-                      icon: Icons.local_bar_outlined,
-                      words: 'No tabs are open.',
-                    )
-                  : listed.isEmpty && chip != null
-                  ? MiddleWords(
-                      key: ValueKey('empty-chip:${chip.name}'),
-                      icon: Icons.shopping_bag_outlined,
-                      words: chip.none,
-                    )
-                  : listed.isEmpty
-                  ? const MiddleWords(
-                      key: ValueKey('empty-orders'),
-                      icon: Icons.receipt_long_outlined,
-                      // It told people to "Tap + to start one" long after the + had become the two buttons
-                      // under the list, which say what they start themselves.
-                      words: 'No checks are open.',
-                    )
-                  : _checkRows(listed, now: now, finding: finding),
+                  : FromTheTop(
+                      of: finding ? (_find.text, _findDay) : (tabsOnly ? _tabsOnly : chip),
+                      // Each way the list can be empty says so as every screen does (docs/one-look.md): a sign of
+                      // what would be there over its words, in the middle.
+                      child: listed.isNotEmpty
+                          ? _checkRows(listed, now: now, finding: finding)
+                          : finding
+                          ? MiddleWords(
+                              key: const ValueKey('empty-find'),
+                              icon: Icons.search_off,
+                              words: _find.text.trim().isEmpty
+                                  ? 'No checks were opened ${_findDay == null ? 'in the last day' : 'that day'}.'
+                                  : 'No check matches.',
+                            )
+                          : tabsOnly
+                          ? const MiddleWords(
+                              key: ValueKey('empty-chip:tabs'),
+                              icon: Icons.local_bar_outlined,
+                              words: 'No tabs are open.',
+                            )
+                          : chip != null
+                          ? MiddleWords(
+                              key: ValueKey('empty-chip:${chip.name}'),
+                              icon: Icons.shopping_bag_outlined,
+                              words: chip.none,
+                            )
+                          : const MiddleWords(
+                              key: ValueKey('empty-orders'),
+                              icon: Icons.receipt_long_outlined,
+                              // It told people to "Tap + to start one" long after the + had become the two buttons
+                              // under the list, which say what they start themselves.
+                              words: 'No checks are open.',
+                            ),
+                    ),
             ),
           ),
         ],
@@ -412,11 +427,11 @@ mixin _OrdersView
       // just off it, To go names the caller (the order starts with the number), and on a phone Tab makes
       // room for that by being its glass alone. While a tab is being seated the next tap is a table's, so
       // neither shows. On a phone's floor map the two stand above the words under the map (what the colours
-      // of a table say), where the map leaves room anyway.
+      // of a table say), where the map leaves room anyway; held on its side a phone has no words there.
       floatingActionButton: _seating != null || _seatingParty != null
           ? null
           : Padding(
-              padding: EdgeInsets.only(bottom: small && _floor ? 44 : 0),
+              padding: EdgeInsets.only(bottom: small && _floor && !onItsSide(context) ? 44 : 0),
               // The narrowest phone with large type has no room for the two side by side while To go names a
               // caller: they are drawn a little smaller then, and never run off the screen.
               child: ConstrainedBox(

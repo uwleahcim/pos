@@ -4,18 +4,16 @@ part of '../api.dart';
 /// calls.
 mixin _CallsApi on PosTransport {
   /// Which screen each desk phone is linked to, as the hub keeps it.
-  Future<DeskPhoneLinks> deskPhones() async => DeskPhoneLinks.fromJson(await _get('/settings/desk_phones'));
+  Future<DeskPhoneLinks> deskPhones() => _get('/settings/desk_phones').read(DeskPhoneLinks.fromJson);
 
   /// A manager (token from [adminSession]) links the desk phones to screens for the whole location.
-  Future<DeskPhoneLinks> saveDeskPhones(String token, DeskPhoneLinks links) async => DeskPhoneLinks.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/desk_phones'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(links.toJson()),
-      ),
+  Future<DeskPhoneLinks> saveDeskPhones(String token, DeskPhoneLinks links) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/desk_phones'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(links.toJson()),
     ),
-  );
+  ).read(DeskPhoneLinks.fromJson);
 
   /// The calls answered in the last two minutes on the desk phones linked to [device], each with when it was
   /// picked up on [clock], whether any phone is linked to the device at all, and the hub's cursor. With
@@ -27,16 +25,13 @@ mixin _CallsApi on PosTransport {
     Duration hold = Duration.zero,
     DateTime Function() clock = DateTime.now,
   }) async {
-    final json = await _get(
+    final answer = await _get(
       '/phones/answered',
       query: {'device': device, 'after': '$after', if (hold > Duration.zero) 'wait': '${hold.inSeconds}'},
       timeout: hold > Duration.zero ? hold + const Duration(seconds: 5) : null,
     );
     final now = clock();
-    // (read as a failure of the call when it is of another shape than this app knows: the watcher asks again,
-    // where an error of the program's own ended its asking)
-    return PosTransport._read(
-      json,
+    return answer.read(
       (json) => AnsweredCalls(
         linked: json['linked'] as bool? ?? false,
         calls: [
@@ -45,20 +40,19 @@ mixin _CallsApi on PosTransport {
         ],
         cursor: (json['cursor'] as num?)?.toInt() ?? 0,
       ),
-      200,
     );
   }
 
   /// How the hub stands with the PBX: whether a PBX is configured and reached, and what it has seen.
-  Future<Map<String, dynamic>> pbxStatus() => _get('/phones/status');
+  Future<PbxLink> pbxStatus() => _get('/phones/status').read(PbxLink.fromJson);
 
   /// Where a call stands on the hub, by the id a push carried: ringing, answered (and where), ended, unknown.
-  Future<CallOnHub> callState(String callId) async => CallOnHub.fromJson(await _get('/phones/calls/$callId'));
+  Future<CallOnHub> callState(String callId) => _get('/phones/calls/$callId').read(CallOnHub.fromJson);
 
   /// Registers one of this screen's push tokens with the hub: `voip` (iOS, for calls, with the extension the
-  /// phone registers as) or `alert` (for a desk-phone pick-up). The answer says whether the hub has a key to
-  /// push with (`configured`).
-  Future<Map<String, dynamic>> registerPush({
+  /// phone registers as) or `alert` (for a desk-phone pick-up). Whether the hub has a key to push with, where it
+  /// says so.
+  Future<bool?> registerPush({
     required String device,
     required String platform,
     required String kind,
@@ -70,45 +64,58 @@ mixin _CallsApi on PosTransport {
     'kind': kind,
     'token': token,
     'extension': extension,
-  });
+  }).read((json) => json['configured'] as bool?);
 
   /// No more pushes to this token (the phone was switched off here).
   Future<void> unregisterPush(String token) => _delete('/push/devices/$token');
 
-  /// The hub's push relay: its key, the tokens registered, the extensions marked on the PBX, what went out.
-  Future<Map<String, dynamic>> pushStatus() => _get('/push/status');
+  /// The screens that registered with the hub for notifications, by name: the ones [testPush] can be asked for.
+  Future<List<String>> pushScreens() => _get('/push/status').read(
+    (json) => {
+      for (final row in json['list'] as List? ?? const [])
+        if (row is Map && row['kind'] == 'alert' && row['device'] is String) row['device'] as String,
+    }.toList()..sort(),
+  );
 
-  /// A notification to this screen by hand, to see that the hub reaches it.
-  Future<Map<String, dynamic>> testPush(String device) => _post('/push/test', {'device': device});
+  /// A notification to this screen by hand, to see that the hub reaches it: how many went out, and where none did,
+  /// the reason Apple gave for the first ('' for none given).
+  Future<({int sent, String why})> testPush(String device) => _post('/push/test', {'device': device}).read((json) {
+    final results = json['results'] as List? ?? const [];
+    return (
+      sent: (json['sent'] as num?)?.toInt() ?? 0,
+      why: results.isNotEmpty && results.first is Map ? '${(results.first as Map)['reason'] ?? ''}' : '',
+    );
+  });
 
   /// The PBX's extensions as the hub sees them, lowest first, each with whether a phone is on it; empty while
   /// the hub is not watching a PBX. A manager picks a desk phone from them.
-  Future<List<PbxExtension>> extensions() async {
-    final json = await _get('/phones/extensions');
-    return [
+  Future<List<PbxExtension>> extensions() => _get('/phones/extensions').read(
+    (json) => [
       for (final ext in json['extensions'] as List? ?? const [])
         if (PbxExtension.fromJson(ext as Map<String, dynamic>) case final found when found.extension.isNotEmpty) found,
-    ];
-  }
+    ],
+  );
 
   // An order's recorded calls (docs/call-recordings.md). -----------------------------------------------------
 
   /// Whether the hub reads a phone server's recordings, as it last said with an order's calls; false until
   /// it has said. An order's screen keeps a place for its calls from its first frame by it, so that the
   /// first recording moves nothing when it comes (docs/nothing-shifts.md).
-  bool recordsCalls = false;
+  bool get recordsCalls => _recordsCalls ?? _keptOffer('calls') == true;
+  set recordsCalls(bool does) => _recordsCalls = does;
+  bool? _recordsCalls;
 
   /// The recorded calls that go with an order, oldest first. None from a hub older than call recordings.
-  /// Null while it cannot be said: no hub answers, or none has heard of the order yet (it was only just
-  /// rung in), so whoever asks may ask again.
+  /// Null where the hub has not heard of the order yet (it was only just rung in): whoever asks may ask again.
   Future<OrderCalls?> orderCalls(String orderId) async {
     try {
-      final calls = OrderCalls.fromJson(await _get('/orders/$orderId/calls'));
+      final calls = await _get('/orders/$orderId/calls').read(OrderCalls.fromJson);
       recordsCalls = calls.linked;
+      await _keepOffer('calls', calls.linked);
       return calls;
     } on ApiException catch (err) {
-      if (err.status == 404 && err.word != Refusal.unknownId) return OrderCalls.none;
-      return null;
+      if (err.status != 404) rethrow;
+      return err.word == Refusal.unknownId ? null : OrderCalls.none;
     }
   }
 
@@ -119,6 +126,7 @@ mixin _CallsApi on PosTransport {
     final response = await _send(
       (base) => _client.get(Uri.parse('$base/orders/$orderId/calls/$callId/audio'), headers: _bearer(token)),
       timeout: const Duration(seconds: 60), // a long call is fetched from the phone server first
+      reading: true,
     );
     if (response.statusCode >= 400) throw _refused(response);
     return response.bodyBytes;

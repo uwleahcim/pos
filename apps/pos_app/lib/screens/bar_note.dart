@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../why_not.dart';
+import 'one_line.dart';
+import 'words_room.dart';
+
+export 'words_room.dart';
 
 // Nothing drops into a screen by itself and pushes the rest of it down (the owner's rule, 2026-11-30: "Don't
 // have elements in the UI that pop out of no where or disappear that causes whole parts of the UI to
@@ -14,8 +19,20 @@ import '../api.dart';
 /// What a list says under its title while the hub is not answering: what it shows is as it was last read.
 const awayWords = 'The hub is not answering: this may be behind';
 
-/// The same where the bar is too narrow for that (a phone, with buttons beside the title).
-const awayBriefer = ['The hub is not answering'];
+/// The same where the bar is too narrow for that (a phone, with buttons beside the title), the longest first.
+const awayBriefer = [hubAway, 'No hub answers', 'No hub'];
+
+/// What is said of [why] (`whyNot`, `Unread.why`) where a bar has no room for all of it, the longest first: as far as
+/// its first colon or full stop, since what comes after is what to do about it, and then in fewer words. The last
+/// stands in any bar there is: beside the arrow back and four buttons the smallest phone with large type leaves it
+/// the room of eight letters.
+List<String> brieferOf(String why) => switch (firstOf(why)) {
+  hubAway => awayBriefer,
+  hubFailed => const [hubFailed, 'The hub failed', 'Not read'],
+  hourOver || pinHourOver => [firstOf(why), "The PIN's hour is over", 'Sign in'],
+  final first when first.startsWith('This hub is older') => [first, 'This hub is older', 'Old hub'],
+  final first => [first, 'May be behind', 'Not read'],
+};
 
 /// What the order screen says under its title while no backend answers and orders are only taken down
 /// (ADR 6). The whole card is one tap away, on the red cloud in the same bar.
@@ -24,16 +41,17 @@ const captureWords = 'Nothing prints, cash only, prices are estimates';
 /// The same in fewer words, for a phone's bar with its four buttons.
 const captureBriefer = ['Nothing prints, cash only', 'Nothing prints'];
 
-/// What a check says under its title while no backend answers and it is shown as this device last read it,
-/// at [at] on its clock: the check may have moved on at another screen since. With [capturing], what the
+/// What a check says under its title while no backend gives it, [why], and it is shown as this device last read
+/// it, at [at] on its clock: the check may have moved on at another screen since. With [capturing], what the
 /// outage means for taking orders goes along ([captureWords]).
-String asReadWords(String at, {required bool capturing}) =>
-    capturing ? 'As read at $at. $captureWords' : 'The hub is not answering: this check is as read at $at';
+String asReadWords(String at, {required bool capturing, String why = hubAway}) =>
+    capturing ? 'As read at $at. $captureWords' : '$why: this check is as read at $at';
 
-/// The same in fewer words, for a phone's bar: when it was read is the last to go.
-List<String> asReadBriefer(String at, {required bool capturing}) => [
+/// The same in fewer words, for a phone's bar: when it was read goes last, and leaves [why] in the fewest.
+List<String> asReadBriefer(String at, {required bool capturing, String why = hubAway}) => [
   if (capturing) 'As read at $at. Nothing prints',
   'As read at $at',
+  brieferOf(why).last,
 ];
 
 /// What a check says under its title while no backend answers, this device has no copy of it and something
@@ -62,8 +80,7 @@ Color awayInk(BuildContext context) => Theme.of(context).colorScheme.onErrorCont
 ///
 /// The title stands in the middle of the bar's height whether the line is there or not, and the line goes in
 /// the room the bar has under it: it is drawn a little smaller where that room is short (large type), said
-/// in fewer words where the bar is narrow (a phone), and cut short with "…" where even those do not fit. So
-/// a line that comes or goes moves nothing.
+/// in fewer words where the bar is narrow (a phone). So a line that comes or goes moves nothing.
 class BarTitle extends StatelessWidget {
   const BarTitle({super.key, required this.title, this.note, this.briefer = const [], this.noteKey, this.noteColor});
 
@@ -101,11 +118,7 @@ class BarTitle extends StatelessWidget {
                         Theme.of(context).textTheme.labelSmall
                             ?.copyWith(color: noteColor ?? awayInk(context), fontWeight: FontWeight.w700, height: 1.15),
                       );
-                      final words = [note, ...briefer];
-                      final said = words.firstWhere(
-                        (words) => wordsWide(context, words, style) <= box.maxWidth,
-                        orElse: () => words.last,
-                      );
+                      final said = firstThatFits(context, [note, ...briefer], style, box.maxWidth);
                       return FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.topLeft,
@@ -131,49 +144,21 @@ class BarTitle extends StatelessWidget {
 }
 
 /// The title of a list's top bar, with what its last read said when it failed and the list still shows what
-/// was read before: [failed] is that (`reportError`'s words, or the hub's own), null while nothing failed.
+/// was read before: [failed] is that (`Unread.why`, or `whyNot`), null while nothing failed.
 /// The bar is the place for it ([awayBarColor] with it): a line of its own over the list, or at its foot,
 /// came and went with the hub's answers and moved the list each time.
 ///
 /// That no hub answers is said as every list says it ([awayWords]). What a hub refused is said in its own
-/// words, and where the bar is narrow as far as their first colon or full stop: what comes after is what
-/// to do about it.
-BarTitle failedTitle(String title, String? failed, {Key? noteKey}) => BarTitle(
-  title: Text(title),
+/// words, and in fewer where the bar is narrow ([brieferOf]).
+BarTitle failedTitle(String title, String? failed, {Key? noteKey, String? shorter}) => BarTitle(
+  title: OneLine(title, shorter: shorter),
   note: failed == null ? null : (failed == hubAway ? awayWords : failed),
-  briefer: failed == null ? const [] : (failed == hubAway ? awayBriefer : [firstOf(failed)]),
+  briefer: failed == null ? const [] : brieferOf(failed),
   noteKey: noteKey,
 );
 
 /// The first thing [words] say: as far as their first colon or full stop.
 String firstOf(String words) => words.split(RegExp(r'[:.](\s|$)')).first;
-
-/// How wide [words] are on one line in [style], at the size of type the device is set to.
-double wordsWide(BuildContext context, String words, TextStyle? style) {
-  final painter = TextPainter(
-    text: TextSpan(text: words, style: style),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final wide = painter.width;
-  painter.dispose();
-  return wide;
-}
-
-/// How tall [lines] lines of words are in [style], at the size of type the device is set to: the room kept
-/// for words that may come to take that many, so that nothing under them moves when they do.
-double linesTall(BuildContext context, int lines, TextStyle? style) {
-  final painter = TextPainter(
-    text: TextSpan(text: List.filled(lines, '').join('\n'), style: style),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: lines,
-  )..layout();
-  final tall = painter.height;
-  painter.dispose();
-  return tall;
-}
 
 /// A screen's top bar as it is while no backend answers and as it is otherwise, for the screens that take
 /// orders through an outage: the home screen and a check's.

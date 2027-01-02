@@ -5,7 +5,7 @@ import 'package:pos_app/hub_finder.dart';
 import 'package:pos_app/screens/hubs_found.dart';
 import 'package:pos_app/screens/theme.dart';
 
-// The line of hubs found on the network, as it stands over the box of the backend addresses
+// The line of hubs found on the network, as it stands over the box of the hub addresses
 // (docs/finding-hubs.md).
 
 const hub1 = FoundHub(name: 'pos-hub1', address: 'http://172.19.1.179:8000');

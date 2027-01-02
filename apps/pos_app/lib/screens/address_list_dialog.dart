@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../address_list.dart';
 import '../api.dart';
+import '../why_not.dart';
+import '../words.dart' show sentence;
 import 'compact.dart';
 import 'service_badge.dart';
 
@@ -77,7 +79,7 @@ class _AddressListDialogState extends State<AddressListDialog> {
       if (mounted) {
         setState(() {
           _busy = null;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -104,9 +106,7 @@ class _AddressListDialogState extends State<AddressListDialog> {
           ? '$who gave no list.'
           : tried.message;
     } on ApiException catch (err) {
-      said = err.status == null
-          ? 'The hub is not answering.'
-          : err.detail?['message'] as String? ?? 'It could not be tried.';
+      said = sentence(whyNot(err));
     }
     if (!mounted) return;
     setState(() {
@@ -338,10 +338,10 @@ class _AddressListDialogState extends State<AddressListDialog> {
     final drags = _drags;
     final any = _on.values.any((on) => on);
     return AlertDialog(
-      insetPadding: boxInset(context), // a phone keeps its width
+      constraints: roomyBox,
       title: const Text('Address list'),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 520, expandedWidth: 620),
+        width: roomyWidth(context),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -53,10 +53,7 @@ void main() {
       expect(on.summary, endsWith('2 dishes for points · free dishes on the bill'));
       // beside the other words of the bill, each switch says its own
       final all = PointsRules.fromJson({...twoDishes, 'on_bill': true, 'rewards_on_bill': true, 'ask_number': true});
-      expect(
-        all.summary,
-        endsWith('2 dishes for points · on the bill · free dishes on the bill · bills ask for a number'),
-      );
+      expect(all.summary, endsWith('2 dishes for points · on the bill with free dishes · bills ask for a number'));
       // no dish listed: there is nothing for a bill to name, and the line does not say it names any
       final none = PointsRules.fromJson({...Hub.pointsSpent, 'rewards_on_bill': true});
       expect(none.rewardsOnBill, isTrue);

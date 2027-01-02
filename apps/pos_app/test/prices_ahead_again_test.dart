@@ -144,7 +144,7 @@ Future<void> pickFirst(WidgetTester tester, int day) async {
 
 /// What a button of the box says.
 String says(WidgetTester tester, String name) =>
-    tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data!;
 
 bool turning(WidgetTester tester, String name) =>
     find.descendant(of: key(name), matching: find.byType(CircularProgressIndicator)).evaluate().isNotEmpty;

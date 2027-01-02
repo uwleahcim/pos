@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../shipday.dart';
+import '../why_not.dart';
 import 'compact.dart';
 
 /// What Shipday is told of the restaurant with a delivery the POS sends it (docs/shipday.md, "Sending a POS
@@ -52,7 +53,7 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -66,11 +67,10 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
     String empty(String has, String from, String none) => has.isEmpty ? none : 'Left empty: $has ($from)';
     return AlertDialog(
       title: const Text('Shipday pickup'),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 580),
+        width: boxWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -90,11 +90,10 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
                   labelText: "Restaurant's name",
                   hintText: known.name.isEmpty ? null : known.name,
                   helperText: empty(known.name, "the hub's name", 'The hub has no name of its own for the restaurant'),
-                  helperMaxLines: 3,
                   counterText: '',
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('shipday-pickup-address'),
                 controller: _address,
@@ -109,7 +108,6 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
                     "the delivery fee's address",
                     'No address is set for the delivery fee either',
                   ),
-                  helperMaxLines: 3,
                   counterText: '',
                 ),
               ),

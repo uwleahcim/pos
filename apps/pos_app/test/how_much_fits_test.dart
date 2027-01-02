@@ -5,11 +5,13 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/dish_names.dart';
 import 'package:pos_app/screens/menu_panel.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/reservations_screen.dart';
@@ -108,8 +110,16 @@ Future<Terminal> pumpBook(
     ..bookings = bookings ?? week(),
 );
 
-/// The menu by itself in the app's own look.
-Future<void> pumpMenu(WidgetTester tester, Map<String, dynamic> menu, {required Size size, double? type}) async {
+/// The menu by itself in the app's own look, before somebody who reads the dishes in [chinese] first or in English; so
+/// many of every dish are [onTheCheck].
+Future<void> pumpMenu(
+  WidgetTester tester,
+  Map<String, dynamic> menu, {
+  required Size size,
+  double? type,
+  bool chinese = false,
+  ValueListenable<int>? onTheCheck,
+}) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
@@ -118,15 +128,22 @@ Future<void> pumpMenu(WidgetTester tester, Map<String, dynamic> menu, {required 
   final api = PosApi(
     Settings(device: 't1', endpoints: ['http://hub:8000']),
     client: MockClient(
-      (request) async =>
-          http.Response.bytes(utf8.encode(jsonEncode(request.url.path == '/menu' ? menu : {'revision': 0})), 200),
+      (request) async => http.Response.bytes(
+        utf8.encode(jsonEncode(request.url.path == '/menu' ? menu : {'revision': 0})),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
     ),
   );
   await tester.pumpWidget(
     MaterialApp(
       theme: PosTheme.light(),
+      builder: (context, child) => DishLanguage(chinese: chinese, child: child!),
       home: Scaffold(
-        body: MenuPanel(api: api, onChosen: (_) {}),
+        body: ValueListenableBuilder(
+          valueListenable: onTheCheck ?? const AlwaysStoppedAnimation(0),
+          builder: (context, many, _) => MenuPanel(api: api, onChosen: (_) {}, qtyOf: (_) => many),
+        ),
       ),
     ),
   );
@@ -208,7 +225,7 @@ void main() {
       final long = find.ancestor(of: key('ready-o9'), matching: find.byType(RowCard));
       final card = tester.getRect(long);
       expect(card.height, greaterThan(RowCard.minHeight));
-      final words = find.descendant(of: long, matching: find.byType(Text));
+      final words = find.descendant(of: long, matching: find.bySubtype<Text>());
       for (final text in tester.widgetList<Text>(words)) {
         expect((text.maxLines, text.overflow), (null, null), reason: '${text.data}');
       }
@@ -396,16 +413,18 @@ void main() {
       }
     });
 
-    testWidgets('grows with larger type, and is never taller than a dish\'s', (tester) async {
-      await pumpMenu(tester, six, size: phone, type: 1.4);
-      expect(tile(tester, 'dinner/apps').height, closeTo(72 * 1.4, 0.01));
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      tester.platformDispatcher.clearTextScaleFactorTestValue();
-
-      await pumpMenu(tester, six, size: phone, type: 2);
-      expect(tile(tester, 'dinner/apps').height, closeTo(dishTile(phone.width).height, 0.01));
-      await tester.pumpWidget(const SizedBox());
+    testWidgets('grows with larger type, and stays lower than a dish\'s, which does as well', (tester) async {
+      for (final type in [1.4, 2.0]) {
+        await pumpMenu(tester, six, size: phone, type: type);
+        expect(tile(tester, 'dinner/apps').height, closeTo(72 * type, 0.01));
+        await tester.tap(key('s:dinner/apps'));
+        await tester.pumpAndSettle();
+        // (how tall a dish's is at the least stands in dish_tile_test.dart)
+        expect(dishTiles(tester).first.height, closeTo(18 + 74 * type, 0.01));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      }
     });
 
     testWidgets('holds a name of two lines and how many dishes it has', (tester) async {

@@ -389,16 +389,12 @@ _CHOICE_GONE = frozenset({"option_hidden", "group_not_attached", "unknown_group"
 
 
 def _why(problems: Sequence[dict[str, Any]]) -> str:
-    """Why the menu will not sell a past dish today, in the words an operator tells the customer. The
-    menu's own problems say which size or choice it is (`California roll is sold out`); here the dish stands
-    beside them already."""
+    """Why the menu will not sell a past dish today, in the words an operator tells the customer: the dish is
+    named beside them already."""
     first = problems[0] if problems else {}
     code = str(first.get("code") or "")
     if code in ("sold_out", "none_left"):
-        if first.get("option_id"):
-            return "One of its choices is sold out today."
-        hidden = str(first.get("message") or "").endswith("hidden")
-        return "It is off the menu today." if hidden else "It is sold out today."
+        return "One of its choices is sold out today." if first.get("option_id") else "It is sold out today."
     if code in _GONE:
         return "It is no longer on the menu."
     if code in _CHOICE_GONE:

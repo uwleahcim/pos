@@ -187,6 +187,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('found:printers')));
     await tester.pumpAndSettle();
     expect(openedLocationEntry?.row, 'printers');
+
+    // The row that stands on Location while the hub has not given the clock's switches is not a second time clock.
+    await tester.enterText(find.byKey(const ValueKey('location-search-box')), 'time clock');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('found:time-clock-enabled')), findsOneWidget);
+    expect(find.byKey(const ValueKey('found:time-clock')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

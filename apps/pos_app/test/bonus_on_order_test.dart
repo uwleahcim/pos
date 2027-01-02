@@ -28,7 +28,7 @@ Map<String, dynamic> lindaBack({Object? points = 240, int due = 50, int? away = 
 };
 
 String stripSays(WidgetTester tester, String name) =>
-    tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data!;
+    tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data!;
 
 void main() {
   group('what the hub says, and the words for it', () {

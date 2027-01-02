@@ -69,16 +69,18 @@ void main() {
         'rows': [
           ['2026-11-16', '1.00', '2'],
         ],
+        'total': <String>[],
       });
       expect(sheet.text, 'Day\tFood and more\t7\n2026-11-16\t1.00\t2');
       expect(sheet.total, isEmpty);
       expect(sheet.copied, 'Copied 1 day. Paste it into a spreadsheet.');
     });
 
-    test('an answer with nothing in it is a table with nothing in it', () {
-      final sheet = SalesSheet.fromJson(const {});
+    test('a table with nothing in it is no text, and an answer without its table is none', () {
+      final sheet = SalesSheet.fromJson(const {'columns': <String>[], 'rows': <dynamic>[], 'total': <String>[]});
       expect([sheet.columns, sheet.rows, sheet.total], everyElement(isEmpty));
       expect(sheet.text, '');
+      expect(() => SalesSheet.fromJson(const {}), throwsA(isA<TypeError>()));
     });
   });
 

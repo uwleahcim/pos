@@ -456,7 +456,7 @@ def test_an_order_that_reaches_the_hub_after_its_time_is_on_the_pos_and_not_sent
     late = place(told, now=NOW + 60 * MINUTE)  # the hub had no internet until 19:01
     assert late.late is True and late.look
     assert kinds(late) == ["create", "add_line", "pay"]  # the sale and its payment, and no ticket
-    assert "it reached the hub after its time (18:25" in late.said
+    assert "it reached the hub after its time (6:25 PM" in late.said
     assert "not sent to the kitchen" in late.said
     assert all(line.fired_at is None for line in state_of(late).lines.values())
 

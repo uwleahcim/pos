@@ -6,7 +6,7 @@ library;
 class KitchenNotes {
   const KitchenNotes([this.notes = const []]);
   factory KitchenNotes.fromJson(Map<String, dynamic> json) => KitchenNotes([
-    for (final note in json['notes'] as List? ?? const [])
+    for (final note in json['notes'] as List)
       if (note is String && note.trim().isNotEmpty) note.trim(),
   ]);
 

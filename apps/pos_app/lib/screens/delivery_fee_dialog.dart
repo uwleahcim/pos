@@ -4,6 +4,7 @@ import '../api.dart';
 import '../delivery_fee.dart';
 import '../drive_lookups.dart';
 import '../takeout.dart';
+import '../why_not.dart';
 import 'address_box.dart';
 import 'compact.dart';
 import 'drive_services.dart';
@@ -32,7 +33,14 @@ import 'drive_services.dart';
 /// day's lookups are left (the owner's words, 2026-11-25: "Apply these concepts to other api services").
 /// Save keeps the order with the prices.
 class DeliveryFeeDialog extends StatefulWidget {
-  const DeliveryFeeDialog({super.key, required this.api, required this.token, required this.fees, this.lookups});
+  const DeliveryFeeDialog({
+    super.key,
+    required this.api,
+    required this.token,
+    required this.fees,
+    this.lookups,
+    this.lookupsNot,
+  });
 
   final PosApi api;
   final String token;
@@ -41,6 +49,9 @@ class DeliveryFeeDialog extends StatefulWidget {
   /// The map services the hub can ask how far a delivery goes, in the order it asks them; null from a hub
   /// older than the order, which shows none.
   final DriveOrder? lookups;
+
+  /// What stands in their place where the hub has an order and did not give it.
+  final String? lookupsNot;
 
   @override
   State<DeliveryFeeDialog> createState() => _DeliveryFeeDialogState();
@@ -182,7 +193,7 @@ class _DeliveryFeeDialogState extends State<DeliveryFeeDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = err.detail?['message'] as String? ?? err.message;
+          _message = notDone(err, 'nothing was saved');
         });
       }
     }
@@ -198,12 +209,12 @@ class _DeliveryFeeDialogState extends State<DeliveryFeeDialog> {
     final finds = lookups?.asking.any((service) => service.name == 'mapbox' || service.name == 'azure') ?? false;
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
+      constraints: roomyBox,
       title: const Text('Delivery fee'),
-      insetPadding: boxInset(context), // a phone keeps its width
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
+      contentPadding: boxInside(context),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 520, expandedWidth: 620),
+        width: roomyWidth(context),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -242,6 +253,7 @@ class _DeliveryFeeDialogState extends State<DeliveryFeeDialog> {
                 key: const ValueKey('fee-bands-says'),
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
+              const SizedBox(height: 4), // (and the 8 over each price: 12)
               for (final band in _bands)
                 Focus(
                   key: ValueKey('fee-band-row:${band.key}'),
@@ -375,9 +387,14 @@ class _DeliveryFeeDialogState extends State<DeliveryFeeDialog> {
                               'a delivery is, and ${mapServiceName(widget.fees.services[1])} when that gives no '
                               'distance. The form picks the price. Each is sent the two addresses and nothing else.',
                     key: const ValueKey('fee-maps'),
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    style: quiet,
                   ),
-                const SizedBox(height: 8),
+                if (widget.lookupsNot case final not?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(not, key: const ValueKey('fee-services-not'), style: quiet),
+                  ),
+                const SizedBox(height: 12),
                 // the list under it holds no customer's delivery: a map service's answers, where that is on
                 AddressBox(
                   fieldKey: const ValueKey('fee-origin'),

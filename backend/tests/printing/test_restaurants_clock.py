@@ -70,9 +70,9 @@ def test_a_ticket_is_timed_by_the_restaurants_clock():
     sent = client.post("/orders/o1/ops", json=own_dishes(client, [payload(o) for o in batch]))
     assert sent.json()["print_jobs"] == ["c:kitchen"]
     text = decode(service.store.all()[0].data).text
-    assert f"READY BY {at_home(due):%H:%M}" in text
+    assert f"READY BY {localtime.clock_words(at_home(due))}" in text
     assert any(line.endswith(f"{at_home(NOW):%Y-%m-%d %H:%M:%S}") for line in text)
-    assert any(line.rstrip().endswith(f"{at_home(NOW):%H:%M}") and line.startswith("#") for line in text)
+    assert any(line.rstrip().endswith(localtime.clock_words(at_home(NOW))) and line.startswith("#") for line in text)
 
 
 def test_a_late_ticket_says_when_it_was_taken_by_the_restaurants_clock():
@@ -85,7 +85,8 @@ def test_a_late_ticket_says_when_it_was_taken_by_the_restaurants_clock():
     ]
     client.post("/orders/o1/ops", json=own_dishes(client, [payload(o) for o in batch]))
     text = decode(service.store.all()[0].data).text
-    assert f"taken {at_home(T0 + taken):%H:%M} offline, printed {at_home(NOW):%H:%M}" in text
+    then, printed = localtime.clock_words(at_home(T0 + taken)), localtime.clock_words(at_home(NOW))
+    assert f"taken {then} offline, printed {printed}" in text
 
 
 def test_when_a_batch_was_taken_offline_is_a_time_on_the_restaurants_clock():
@@ -147,7 +148,7 @@ def test_a_text_that_an_order_runs_late_gives_the_new_time_on_the_restaurants_cl
     before = replay(ops)
     after = replay([*ops, make_op("set_field", at=3, promised_at=now)])
     told = Notifier(LogMessenger(), location="China Sky", unpaid=lambda state: False)._change(before, after)
-    assert told is not None and told.kind == "delayed" and f"at {at_home(now):%H:%M}." in told.body
+    assert told is not None and told.kind == "delayed" and f"at {localtime.clock_words(at_home(now))}." in told.body
 
 
 def test_an_order_whose_time_was_no_time_is_not_said_to_run_late_when_it_is_given_one():

@@ -281,7 +281,7 @@ void main() {
     });
   });
 
-  test('"find hubs" in the search of Settings leads to the backend addresses', () {
+  test('"find hubs" in the search of Settings leads to the hub addresses', () {
     for (final typed in ['find hub', 'discover', 'automatic', 'look for hub']) {
       expect(
         findSettings(typed, terminalSettings).map((entry) => entry.row),

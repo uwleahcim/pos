@@ -5,6 +5,7 @@ import 'fold_away.dart';
 import 'prices_ahead_last.dart';
 import 'prices_ahead_name.dart';
 import 'span_report.dart' show ReportLine;
+import 'unbroken_text.dart';
 
 /// Prices of a stretch of days, kept again (docs/prices-ahead.md, "Use holiday prices again"): under the
 /// sets that wait, the screen lists the prices that were kept with a last day and whose days are over
@@ -182,7 +183,7 @@ class PricesRanSection extends StatelessWidget {
                         nameKey: ValueKey('prices-ran-called:$id'),
                         style: theme.textTheme.titleMedium,
                       ),
-                      Text(
+                      UnbrokenText(
                         [keptWords(set.by, set.savedAt, now), againWords(one)].join(' · '),
                         key: ValueKey('prices-ran-says:$id'),
                         style: small,
@@ -246,10 +247,7 @@ class PricesRanSection extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(_in, 10, 16, 2),
-      child: Text(
-        words.toUpperCase(),
-        style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary, letterSpacing: 0.6),
-      ),
+      child: Text(words.toUpperCase(), style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 0.6)),
     );
   }
 

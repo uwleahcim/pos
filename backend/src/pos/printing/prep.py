@@ -168,10 +168,6 @@ def _many(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else many or one + 's'}"
 
 
-def _clock(ms: int) -> str:
-    return f"{datetime.fromtimestamp(ms / 1000, localtime.zone()):%H:%M}"
-
-
 def summed(prep: Mapping[str, Any]) -> str:
     """The day in a line: "3 orders, 38 guests, 42 dishes"."""
     said = [_many(prep["count"], "order")]
@@ -211,7 +207,7 @@ def render_prep(paper: PrepPaper, *, dots: int = 576, font: str | None = None, d
     b.line("THE ORDERS", bold=True)
     for order in prep["orders"]:
         number = f"#{order['order_no']} " if order["order_no"] is not None else ""
-        said = [f"{_clock(order['promised_ms'])}  {number}{order['customer_name']}".rstrip()]
+        said = [f"{localtime.time_words(order['promised_ms'])}  {number}{order['customer_name']}".rstrip()]
         if order["guests"]:
             said.append(_many(order["guests"], "guest"))
         if order["handover"]:
@@ -223,7 +219,7 @@ def render_prep(paper: PrepPaper, *, dots: int = 576, font: str | None = None, d
         b.rule()
         b.line(str(station["name"]).upper(), bold=True)
         for row in station["rows"]:
-            by = f"by {_clock(row['first_ms'])}" if len(times) > 1 else ""
+            by = f"by {localtime.time_words(row['first_ms'])}" if len(times) > 1 else ""
             words = f"{row['qty']} x {row['label']}"
             if by:
                 b.columns(words, by, bold=True)

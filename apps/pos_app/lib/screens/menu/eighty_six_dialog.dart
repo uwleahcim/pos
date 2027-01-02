@@ -93,7 +93,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
         by: widget.by,
       );
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.detail?['message'] as String? ?? err.message);
+      if (mounted) setState(() => _error = notDone(err, 'it is as it was'));
       return;
     }
     // (the box may have been closed while the hub was asked: the board has it, and whoever opened the box hears it)
@@ -146,7 +146,8 @@ class _EightySixDialogState extends State<EightySixDialog> {
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       SizedBox(
-        width: 132,
+        // as wide as its label, which stands in the empty box
+        width: labelWide(context, 'Number left', least: 132),
         child: TextField(
           key: ValueKey('left:${row.id}'),
           controller: _number[row.id],
@@ -173,7 +174,6 @@ class _EightySixDialogState extends State<EightySixDialog> {
     final rows = _rows;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text('86 ${widget.what}'),
@@ -267,7 +267,7 @@ Future<void> eightySixChoice(
     return; // nothing answers and no menu is saved: there is nobody to tell
   }
   // (on a hub that lags something else may have been opened meanwhile: what opened first stands)
-  if (!context.mounted || !(ModalRoute.of(context)?.isCurrent ?? true) || !menus.marks(option)) return;
+  if (!context.mounted || !_inFront(context) || !menus.marks(option)) return;
   final dish = menus.dishOf(option);
   await showDialog<void>(
     context: context,
@@ -276,3 +276,6 @@ Future<void> eightySixChoice(
         : EightySixDialog(api: api, entry: dish, by: by, onMarked: onMarked),
   );
 }
+
+/// Whether the screen that [context] stands in is the one in front, with nothing opened over it.
+bool _inFront(BuildContext context) => ModalRoute.of(context)?.isCurrent ?? true;

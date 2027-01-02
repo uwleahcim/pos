@@ -233,7 +233,7 @@ class _MyTableRow extends StatelessWidget {
                           ),
                           if (checks.length == 1 && check.total != null)
                             Text(
-                              '\$${check.total}',
+                              dollars(check.total!),
                               style: theme.textTheme.titleSmall?.copyWith(fontFeatures: PosTheme.tabular),
                             ),
                         ],
@@ -297,7 +297,7 @@ class _MyTableRow extends StatelessWidget {
                             color: level == TimerLevel.late ? colors.timerLate : colors.timerWarn,
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Text(
+                          child: UnbrokenText(
                             waits,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -308,7 +308,7 @@ class _MyTableRow extends StatelessWidget {
                           ),
                         )
                       else
-                        Text(
+                        UnbrokenText(
                           waits,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,

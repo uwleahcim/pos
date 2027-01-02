@@ -8,6 +8,7 @@ import '../kitchen_screen.dart';
 import '../live.dart';
 import '../outbox.dart';
 import '../printers.dart';
+import '../why_not.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
@@ -16,9 +17,7 @@ import 'kitchen_stations.dart';
 import 'landed.dart';
 import 'moment.dart';
 import 'theme.dart';
-
-/// What a kitchen screen says in its bar while the hub is not answering: a ticket may be missing from it.
-const kitchenAwayWords = 'May be behind: the hub is not answering';
+import 'unbroken_text.dart';
 
 /// How much larger a kitchen screen draws its tickets where its device was told "Larger text".
 const kitchenLargeScale = 1.35;
@@ -121,7 +120,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
   KitchenBoard _board = const KitchenBoard(); // the same with this screen's own marks laid over it
   bool _asked = false; // the hub answered once
   bool _old = false; // the hub is older than the screens
-  bool _away = false; // the last read got no answer: the screen may be behind
+  ApiException? _failed; // why the last read came to nothing: the screen may be behind
   bool _recall = false; // looking at the last ones finished
   bool _counts = false; // looking at the all-day counts
   String _ages = ''; // every ticket's colour and minutes as drawn
@@ -186,9 +185,11 @@ class _KitchenScreenState extends State<KitchenScreen> {
   }
 
   /// The screen's name: its stations by their names, as the hub's tickets say them; until those are in, as
-  /// the location's stations name them; a station nobody has named yet, by its code.
+  /// the location's stations name them; a station nobody has named, by its code. Nothing at all until the hub
+  /// was heard, or is known not to answer: the codes stood there for a moment each time the screen came up.
   String get _names {
     if (_board.title.isNotEmpty) return _board.title;
+    if (!_asked && _failed == null && _stations == null) return '';
     return [
       if (widget.pass) 'The pass',
       for (final code in widget.stations) _stations?.nameOf(code) ?? code,
@@ -293,15 +294,16 @@ class _KitchenScreenState extends State<KitchenScreen> {
         if (widget.outbox.seen(orderId, mark)) settled = true;
         if (widget.outbox.localOps(orderId).isEmpty) _marked.remove(orderId);
       }
-      final news = !identical(board, _hub) || settled || !_asked || _away || _old != (board == null);
+      final news = !identical(board, _hub) || settled || !_asked || _failed != null || _old != (board == null);
       _hub = board;
       _asked = true;
       _old = board == null;
-      _away = false;
+      _failed = null;
       if (news) _draw();
       if (_stations == null) unawaited(_askStations()); // the hub is back, or was never asked
-    } on ApiException {
-      if (mounted && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      _poll.missed();
+      if (mounted && !sameWhy(_failed, err)) setState(() => _failed = err);
     }
   }
 
@@ -360,6 +362,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final shown = _recall ? board.recent : board.tickets;
     final counts = _counts ? board.counts : const <({String label, int qty})>[];
     final aside = _recall || _counts; // off the tickets, with Back to them
+    // What the bar says while the tickets cannot be read: that one may be missing, and why. Of tickets that never
+    // were read, why alone.
+    final failed = _failed;
+    final behind = failed == null ? null : '${_asked ? 'May be behind. ' : ''}${whyNot(failed)}';
     final colors = PosColors.of(context);
     return Scaffold(
       // The tickets are paper on a counter: bright cards on a tinted ground, each told from the next by its
@@ -383,7 +389,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                 // station's name, where the count of tickets stands otherwise: the tickets under it stay
                 // where they are, for a cook who is reading one (bar_note.dart).
                 ColoredBox(
-                  color: awayBarColor(context, away: _away) ?? Colors.transparent,
+                  color: awayBarColor(context, away: failed != null) ?? Colors.transparent,
                   child: Padding(
                     // (the name's own edge is 6 inside this one: the words stand 14 from the screen's)
                     padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
@@ -413,7 +419,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                                   ),
                                 ),
                               ),
-                              if (_away) ...[
+                              if (behind != null) ...[
                                 const SizedBox(width: 10),
                                 if (narrow)
                                   // (no room for the words beside large text: the cloud, and what it means
@@ -423,12 +429,12 @@ class _KitchenScreenState extends State<KitchenScreen> {
                                     key: const ValueKey('kitchen-away'),
                                     size: 20,
                                     color: awayInk(context),
-                                    semanticLabel: kitchenAwayWords,
+                                    semanticLabel: behind,
                                   )
                                 else
                                   Flexible(
                                     child: Text(
-                                      kitchenAwayWords,
+                                      behind,
                                       key: const ValueKey('kitchen-away'),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -438,7 +444,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                                       ),
                                     ),
                                   ),
-                              ] else if (!aside) ...[
+                              ] else if (!aside && _asked && !_old) ...[
                                 const SizedBox(width: 10),
                                 if (narrow)
                                   // (no room for the words beside large text: the number, in a pill)
@@ -607,7 +613,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
                                                       : 'This hub is older than the kitchen screens. Update the hub and '
                                                             'the tickets show here.')
                                                 : !_asked
-                                                ? (_away ? 'The hub is not answering yet.' : '')
+                                                ? (failed == null ? '' : notRead(failed, 'The tickets', said: !narrow))
                                                 : widget.pass
                                                 ? 'Nothing at the pass right now.'
                                                 : 'Nothing to make right now.',
@@ -940,7 +946,8 @@ class _TicketCard extends StatelessWidget {
                         ticket.title,
                         style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: ink),
                       ),
-                      if (detail.isNotEmpty) Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: ink)),
+                      if (detail.isNotEmpty)
+                        UnbrokenText(detail, style: theme.textTheme.bodySmall?.copyWith(color: ink)),
                     ],
                   ),
                 ),
@@ -1186,11 +1193,14 @@ class _LineRow extends StatelessWidget {
                 child: Landed(
                   landing: made ? landing : null,
                   id: ('tick', key), // (a dish of several parts has several rows: each jumps)
-                  child: Icon(
-                    made ? Icons.check_circle : Icons.radio_button_unchecked,
-                    size: 26 * larger,
-                    color: made ? PosColors.of(context).firedBorder : scheme.outline,
-                    semanticLabel: pass ? (made ? 'Went out' : 'To go out') : (made ? 'Made' : 'To make'),
+                  child: Semantics(
+                    checked: made, // (which also keeps a double tap from taking the tick off again: [SecondTouch])
+                    child: Icon(
+                      made ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 26 * larger,
+                      color: made ? PosColors.of(context).firedBorder : scheme.outline,
+                      semanticLabel: pass ? (made ? 'Went out' : 'To go out') : (made ? 'Made' : 'To make'),
+                    ),
                   ),
                 ),
               ),

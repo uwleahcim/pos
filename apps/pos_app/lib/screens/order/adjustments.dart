@@ -5,7 +5,7 @@ part of '../order_screen.dart';
 mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
   /// A discount or a charge from the location's rules. The hub refuses what its rules do not allow, so the
   /// sheet shows them first; a reason that needs a manager asks for the PIN before anything is sent.
-  Future<void> _discount() async {
+  Future<void> _discount() => _oneTap('discount', () async {
     if (!widget.api.connection.value.isOnline) {
       _say('Discounts need a hub or the cloud, and none answers now.');
       return;
@@ -15,21 +15,19 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     // Asked together: the sheet used to wait for one answer, then for the other.
     final asked = widget.api.pricingRules();
     // whether a guest's points can be spent here, where the hub knows of spending at all
-    final spending = widget.api.spendable(widget.orderId)..ignore(); // (heard below, or not at all)
+    final spending = widget.api.spendable(widget.orderId, soon: true)..ignore(); // (heard below, or not at all)
     try {
       rules = await asked;
       points = await spending;
     } on ApiException catch (err) {
-      _say(err.message);
+      _say(notRead(err, 'The discounts'));
       return;
     }
     if (!mounted) return;
     // the check as the screen shows it, like a dish's comp menu: a dish this screen just took off is not
     // offered, and a discount that was on it holds nothing back, though the hub has not answered yet
     final order = _order;
-    final check = order == null
-        ? _readCheck
-        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
+    final check = order == null ? _readCheck : _checkOf(order);
     final choice = await showDialog<Adjustment>(
       context: context,
       builder: (_) => DiscountSheet(
@@ -37,7 +35,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
         lines: check?.lines ?? const [],
         existing: check?.discounts ?? const [],
         // offered by a hub that knows of it, on a check that pays its tax now
-        taxExempt: (check?.exempts ?? false) && check?.exempt == null,
+        taxExempt: (check?.does.exempts ?? false) && check?.exempt == null,
         // offered once the owner set what points are worth, or listed a dish to be had for them: until
         // then nothing here says points
         points: points?.any ?? false,
@@ -46,7 +44,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     );
     if (choice == null || !mounted) return;
     await _apply(choice);
-  }
+  });
 
   /// A guest's points spent on the check (docs/points.md, "Spending points"): the hub says whose points
   /// (the number on the check), how many they have and the most this check takes; the box asks how many;
@@ -61,7 +59,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     try {
       offer = await widget.api.spendable(widget.orderId);
     } on ApiException catch (err) {
-      _say(err.message);
+      _say(notRead(err, 'The points'));
       return;
     }
     if (!mounted) return;
@@ -112,7 +110,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
 
   /// A comp on one dish, from a hold on its price: the menu at the price offers the reasons the rules allow
   /// on an item (and takes off one already there); a reason that needs a manager asks for the PIN first.
-  Future<void> _compLine(Line line, BuildContext anchor) async {
+  Future<void> _compLine(Line line, BuildContext anchor) => _oneTap('comp', () async {
     if (!widget.api.connection.value.isOnline) {
       _say('Comps need a hub or the cloud, and none answers now.');
       return;
@@ -121,15 +119,13 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     try {
       rules = await widget.api.pricingRules();
     } on ApiException catch (err) {
-      _say(err.message);
+      _say(notRead(err, 'The comps'));
       return;
     }
     if (!mounted || !anchor.mounted) return;
     // the check as the screen shows it: a comp that followed an edited dish counts on the new line
     final order = _order;
-    final check = order == null
-        ? _readCheck
-        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
+    final check = order == null ? _readCheck : _checkOf(order);
     final priced = check?.line(line.lineId);
     final choice = await showCompMenu(
       anchor,
@@ -141,7 +137,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     );
     if (choice == null || !mounted) return;
     await _apply(choice);
-  }
+  });
 
   /// Does what was chosen from the sheet or the comp menu. A discount or a charge is sent; a removal goes
   /// as it is; tax exempt and points are asked more about first.
@@ -207,6 +203,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Charge sales tax again?'),
+        scrollable: true,
         content: Text(
           'This check is tax exempt for ${exempt.organisation}. Taking that off puts the sales tax back on it. '
           'Marking it exempt again needs a manager.',
@@ -232,7 +229,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
   /// An automatic charge (the gratuity on a large party) comes off only with a manager when the rules say
   /// so; one that staff put on comes off freely. A delivery's fee is no such charge: it was picked with how
   /// the order leaves, and a tap opens that again ("No fee" is among its buttons).
-  Future<void> _removeCharge(CheckCharge charge) async {
+  Future<void> _removeCharge(CheckCharge charge) => _oneTap('charge', () async {
     if (charge.isDeliveryFee) {
       _details.currentState?.open();
       return;
@@ -243,7 +240,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       try {
         needsManager = (await widget.api.pricingRules()).charge(charge.chargeId)?.needsManagerToRemove ?? true;
       } on ApiException catch (err) {
-        _say(err.message);
+        _say(notRead(err, 'Who may take off ${charge.name}'));
         return;
       }
       if (!mounted) return;
@@ -253,5 +250,5 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       }
     }
     await _append(removeChargeOp(charge.chargeId, approval: approval));
-  }
+  });
 }

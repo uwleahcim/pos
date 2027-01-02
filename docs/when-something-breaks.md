@@ -40,7 +40,7 @@ over the phone cannot. Nothing of it leaves the device.
 
 ## The hub's address is mistyped
 
-A line in **Settings › Backend addresses** that is no address (two addresses on one line, a note after the
+A line in **Settings › Hub addresses** that is no address (two addresses on one line, a note after the
 port, a blank in it) is said under the box while it is typed, "Line 2 is not an address", and **Save**
 keeps nothing until it is put right. The words are few on purpose: they stand in the room the box's help
 has, so nothing under the box moves as they come and go (`nothing-shifts.md`, "Under a box"). A line like
@@ -56,7 +56,7 @@ every start, because the system refuses to read it.
   date the device believes it is, so the device sends nothing and is cut off. Every message, the sign-in
   pad and the cloud's card say **This device's date or time looks wrong**; the card says first to set the
   date and time in the device's own settings (waiting cures nothing, so it does not say to wait ten
-  minutes), and **What the system said** names the date and time the device has ("Jan 1, 2001 09:05").
+  minutes), and **What the system said** names the date and time the device has ("Jan 1, 2001 9:05 AM").
   Before, this was "The hub is not answering" and "Hubs and internet down", and Settings advised
   forgetting the hub's authority, which cures nothing (`tls.md`, "A device with a wrong date"). A list's
   top bar says what it says in any outage: what it shows may be behind.
@@ -110,7 +110,7 @@ round 7, fourth part):
 
 - the kitchen screen's minutes and the pickup board (`kitchen-screens.md`, `pickup-board.md`);
 - the floor map's rings, the waitlist and the reservations (they always did);
-- on a check: "sent 18:42, 23 min ago", and whether food made still waits at the pass (a quarter of an
+- on a check: "sent 6:42 PM, 23 min ago", and whether food made still waits at the pass (a quarter of an
   hour from the moment the kitchen marked it);
 - on the list of checks and on Deliveries: whether an order sent ahead is with the kitchen yet (the hub
   prints its ticket by its own clock), the marks of an order for later, whether tonight's rush still runs
@@ -124,9 +124,9 @@ round 7, fourth part):
   kitchen has the ticket of an order sent ahead yet (the quote moves only until it has);
 - when a bag left with a driver (`out_at`): the screen stamps it, by the hub's clock, and every screen
   reads it;
-- on Today: whether the rush is on; on Screens: "heard 4 minutes ago".
+- on Today: whether the rush is on; on Screens: "heard 4 min ago".
 
-What stays the device's own: a time of day as it is read (18:42 is the device's local time of that
+What stays the device's own: a time of day as it is read (6:42 PM is the device's local time of that
 moment), which day a calendar opens on, a time somebody types (it is read as the device's time of day; on
 a to-go order's details, whether it has passed is then asked of the hub's clock), and everything the
 device stamps and compares only with itself (how long a message shows, when a file was saved here, how

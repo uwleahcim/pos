@@ -152,8 +152,10 @@ class DriveOrder {
 class DriveLookups {
   const DriveLookups({this.distance = const DriveOrder(), this.traffic = const DriveOrder()});
 
-  factory DriveLookups.fromJson(Map<String, dynamic> json) =>
-      DriveLookups(distance: DriveOrder.fromJson(json['distance']), traffic: DriveOrder.fromJson(json['traffic']));
+  factory DriveLookups.fromJson(Map<String, dynamic> json) => DriveLookups(
+    distance: DriveOrder.fromJson(json['distance'] as Map),
+    traffic: DriveOrder.fromJson(json['traffic'] as Map),
+  );
 
   final DriveOrder distance;
   final DriveOrder traffic;

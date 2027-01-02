@@ -9,7 +9,7 @@ import 'package:pos_app/screens/report_cards.dart';
 import 'package:pos_app/screens/theme.dart';
 
 import 'costs_page_test.dart' show CostsHub;
-import 'menu_editor_test.dart' show row;
+import 'menu_editor_test.dart' show barSays, row;
 
 /// How the menu editor looks and is laid out (docs/menu-editor-look.md): its list of cards, the parts of
 /// what is open on cards in one column or two, a phone's editor over its list, the button that adds a dish
@@ -539,20 +539,19 @@ void main() {
       expect(key('editor-row:item:GTC'), findsOneWidget);
     });
 
-    testWidgets('the bar says the revision under the name, where four buttons leave one line no room', (tester) async {
-      await showEditor(tester, size: phone);
-      expect(find.text('Menu editor'), findsOneWidget);
-      expect(tester.widget<Text>(key('menu-revision')).data, 'revision 7');
-      // under the name, from the same edge, and before the first of the bar's buttons
-      final name = tester.getRect(find.text('Menu editor')), revision = tester.getRect(key('menu-revision'));
-      expect(revision.top, greaterThanOrEqualTo(name.bottom));
-      expect(revision.left, name.left);
-      expect(revision.right, lessThanOrEqualTo(tester.getRect(find.byTooltip('History')).left));
-      await tester.pumpWidget(const SizedBox());
-
-      await showEditor(tester);
-      expect(find.text('Menu editor · revision 7'), findsOneWidget);
-      expect(key('menu-revision'), findsNothing);
+    testWidgets('the bar says the revision under the name, and the name stands where it stood', (tester) async {
+      for (final size in [phone, const Size(1366, 1024)]) {
+        await showEditor(tester, size: size);
+        expect(barSays(tester), ('Menu editor', 'revision 7'));
+        // under the name, from the same edge, and before the first of the bar's buttons
+        final name = tester.getRect(find.text('Menu editor')), revision = tester.getRect(key('menu-revision'));
+        expect(revision.top, greaterThanOrEqualTo(name.bottom));
+        expect(revision.left, name.left);
+        expect(revision.right, lessThanOrEqualTo(tester.getRect(find.byTooltip('History')).left));
+        // where the bar of any other page has its name, and where it stood until the menu was read
+        expect(name.center.dy, closeTo(kToolbarHeight / 2, 0.6));
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 

@@ -16,7 +16,7 @@ from itertools import groupby
 from typing import Any
 
 from .. import localtime
-from .bill import clock_words
+from ..localtime import clock_words
 from .day import Block, DayPaper, long_day
 
 TITLE = "PRICES CHANGED"

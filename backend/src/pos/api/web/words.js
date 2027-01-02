@@ -100,11 +100,12 @@ export function isoDay(date) {
  * keeps what the network said ("[Errno 111] Connection refused"), which tells a manager nothing. */
 export function printerTrouble(error) {
   const said = String(error || '').toLowerCase();
-  if (said.includes('timed out')) return 'the printer did not answer';
+  if (said.includes('timed out') || said.includes('timeout')) return 'the printer did not answer';
   if (said.includes('refused')) return 'the printer refused the connection';
   if (said.includes('no route') || said.includes('unreachable')) return 'the printer cannot be reached on the network';
   if (said.includes('reset') || said.includes('broken pipe')) return 'the printer hung up part way';
   if (said.includes('name or service') || said.includes('getaddrinfo')) return 'the printer’s address is not known';
+  if (said.includes('not a printer address')) return 'what is set as the printer’s address is not one';
   return String(error || '');
 }
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/phone.dart';
 
 import 'counter_test.dart';
+import 'hub.dart' show titleWords;
 import 'details.dart';
 import 'phone_test.dart';
 
@@ -125,7 +126,7 @@ void main() {
       t.hub.lastOrder = order;
       await pickUp(tester);
       expect(t.hub.lastOrderAsked, ['+17815551234']); // the hub matches the digits, the app sends what the PBX said
-      expect(find.textContaining('#12 Linda'), findsOneWidget); // the check is open
+      expect(titleWords(tester), startsWith('#12 ')); // the check is open
       expect(t.hub.sent, isEmpty); // the order the number has, not a new one
       await stop(tester);
     });

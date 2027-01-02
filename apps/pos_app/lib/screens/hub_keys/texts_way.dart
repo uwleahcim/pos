@@ -11,6 +11,7 @@ mixin _HubKeysTextsWay on _HubKeysCore, _HubKeysSaying {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Make a new address?'),
+          scrollable: true,
           content: const Text(
             'The address Twilio has stops working at once: until the new one is in Twilio\'s console, texts show '
             'a few seconds later again, and a picture cannot be sent. The links to files already sent in texts '
@@ -62,6 +63,7 @@ mixin _HubKeysTextsWay on _HubKeysCore, _HubKeysSaying {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Turn it off?'),
+        scrollable: true,
         content: const Text(
           "The hub turns Twilio's calls away from then on. Texts still come, a few seconds later, and a text "
           'carries no picture and no file. The links to files already sent in texts stop working. Turning it on '

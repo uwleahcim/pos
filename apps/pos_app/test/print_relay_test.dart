@@ -17,8 +17,13 @@ class FakePrintBackend {
   final List<String> failures = [];
   String? leased;
 
+  /// Nobody answers, and somebody answers what is no print.
+  bool down = false, garbled = false;
+
   http.Client client() => MockClient((request) async {
     final path = request.url.path;
+    if (down) throw const SocketException('Connection refused', osError: OSError('Connection refused', 111));
+    if (garbled) return http.Response('not what this app knows', 200);
     if (path == '/print/printers') {
       return http.Response(
         jsonEncode({
@@ -86,8 +91,36 @@ void main() {
     expect(backend.failures.single, contains('no route'));
     expect(backend.doneBy, isEmpty);
     expect(relay.failed, 1);
-    expect(relay.lastError, contains('no route'));
+    expect(relay.lastError, 'the printer cannot be reached on the network');
     expect(backend.leased, isNull); // free for the next relay
+  });
+
+  test('what went wrong last is said in words, whoever failed', () async {
+    final backend = FakePrintBackend();
+    final api = PosApi(settings, client: backend.client());
+    Object fails = '';
+    final relay = PrintRelay(api, settings, send: (address, data) async => throw fails);
+    for (final (failed, says) in <(Object, String)>[
+      (const SocketException('Connection refused', port: 50122), 'the printer refused the connection'),
+      (const SocketException('Connection timed out'), 'the printer did not answer'),
+      (TimeoutException('Future not completed', const Duration(seconds: 4)), 'the printer did not answer'),
+      (const FormatException('not a printer address', 'wok'), "what is set as the printer's address is not one"),
+    ]) {
+      fails = failed;
+      backend.queued
+        ..clear()
+        ..add(job);
+      await relay.poll();
+      expect(relay.lastError, says);
+    }
+    backend.down = true;
+    await relay.poll();
+    expect(relay.lastError, 'The hub is not answering');
+    backend
+      ..down = false
+      ..garbled = true;
+    await relay.poll();
+    expect(relay.lastError, "The hub's answer could not be read");
   });
 
   test('the relay follows the setting', () async {

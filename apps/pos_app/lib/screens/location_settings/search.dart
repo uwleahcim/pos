@@ -41,7 +41,7 @@ mixin _LocationSearch on _LocationSettingsCore {
     return there;
   }
 
-  /// Takes the rows as they stand after a frame: the hub answers one row at a time, and the results follow.
+  /// Takes the rows as they stand after a frame: a row the hub had not given may come later, and the results follow.
   void _followRows() {
     if (!mounted || !_searching) return;
     final there = _readRows();
@@ -54,7 +54,7 @@ mixin _LocationSearch on _LocationSettingsCore {
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyF) return false;
     final keyboard = HardwareKeyboard.instance;
     if (!(keyboard.isMetaPressed || keyboard.isControlPressed) || keyboard.isAltPressed) return false;
-    if (!mounted || _loadError != null || !_drawn) return false;
+    if (!mounted || !_open) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     _openSearch();
     return true;

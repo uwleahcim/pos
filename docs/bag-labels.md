@@ -39,7 +39,7 @@ From the top, each line only when the order has it:
   order with no name says the number alone. A name that is not in the printer's own letters (陈) is drawn.
 - `BAG 2 OF 3`, large, white on black: the one thing that tells a label from the next.
 - `DELIVERY`, large, when the restaurant's driver brings it (`delivery.md`).
-- `READY BY 18:30`, as the ticket says it, with the day when it is not today: `READY BY 12:00  SAT NOV 28`.
+- `READY BY 6:30 PM`, as the ticket says it, with the day when it is not today: `READY BY 12:00 PM  SAT NOV 28`.
   An order for now with no time on it says no time.
 - A small line with the end of the order's id and when the labels were printed.
 

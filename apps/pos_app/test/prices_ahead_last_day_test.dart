@@ -61,7 +61,7 @@ const eveLast = 'Last day Friday, January 1, 2027: after it the prices from befo
 /// What the button of the last day says, in the box of the new prices or ([id]) under a set that waits.
 String lastSays(WidgetTester tester, [int? id]) {
   final name = id == null ? 'prices-ahead-last' : 'prices-ahead-last:$id';
-  return tester.widget<Text>(find.descendant(of: key(name), matching: find.byType(Text))).data!;
+  return tester.widget<Text>(find.descendant(of: key(name), matching: find.bySubtype<Text>())).data!;
 }
 
 /// Presses the button of the last day in the box of the new prices.

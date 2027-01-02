@@ -4,7 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../price_changes.dart';
 import '../prices_ahead.dart' show startDayWords;
-import 'compact.dart';
+import '../why_not.dart';
 import 'span_report.dart' show ReportLine;
 
 /// Putting the old prices of a save back (docs/price-changes.md, "Put the old prices back"): "Put prices
@@ -169,10 +169,9 @@ String notPutBack(ApiException err, {required String hourOver}) {
     401 || 403 => hourOver,
     404 when err.word != Refusal.noSuchSave => pricesBackOldHub,
     405 => pricesBackOldHub,
-    null when err.unsure => pricesBackUnsure,
-    null => 'The hub is not answering: nothing was put back.',
+    _ when err.unsure => pricesBackUnsure,
     409 when message == null => pricesBackStale,
-    _ => message ?? 'The prices could not be put back: ${err.message}',
+    _ => notDone(err, 'nothing was put back'),
   };
 }
 
@@ -206,7 +205,7 @@ class _BackBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title = theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary, letterSpacing: 0.6);
+    final title = theme.textTheme.labelLarge?.copyWith(letterSpacing: 0.6);
     final lines = backLines(save);
     final back = [for (final (_, under) in lines.goes) ...under].length;
     Widget under(String words) => Padding(
@@ -230,7 +229,6 @@ class _BackBox extends StatelessWidget {
     ];
     return AlertDialog(
       key: const ValueKey('prices-back-box'),
-      insetPadding: boxInset(context), // a phone keeps its width
       title: const Text(pricesBackTitle),
       content: SizedBox(
         width: 360,

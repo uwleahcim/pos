@@ -83,9 +83,9 @@ mixin _OrdersBooking on _OrdersCore, _OrdersReads {
     );
     final Book? book;
     try {
-      book = await widget.api.reservations();
-    } on ApiException {
-      return say('The hub cannot be reached, and the reservation book is kept there. Try again in a moment.');
+      book = await widget.api.reservations(soon: true);
+    } on ApiException catch (err) {
+      return say(notRead(err, 'The reservation book'));
     }
     if (book == null) return say('This hub is older than reservations. Update the hub for them.');
     if (!mounted) return;
@@ -106,7 +106,7 @@ mixin _OrdersBooking on _OrdersCore, _OrdersReads {
     final day = bookDayWords(made.day, after.today);
     final on = day == 'Today' || day == 'Tomorrow' ? day.toLowerCase() : day;
     say(
-      '${made.name} is booked for $on at ${made.time}',
+      '${made.name} is booked for $on at ${made.clock}',
       action: SnackBarAction(
         label: 'The book',
         onPressed: () => unawaited(_reservations(day: made.day)),

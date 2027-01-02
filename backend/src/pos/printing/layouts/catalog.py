@@ -106,7 +106,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "ticket_time",
             "label": "Sent time",
-            "about": "24-hour clock when the ticket printed (18:42)",
+            "about": "Clock time when the ticket printed (6:42 PM)",
             "size": "normal",
             "bold": False,
             "align": "right",
@@ -130,7 +130,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "promised_time",
             "label": "Promised ready time",
-            "about": "READY BY 18:30 (with the day when sent ahead)",
+            "about": "READY BY 6:30 PM (with the day when sent ahead)",
             "size": "normal",
             "bold": True,
             "align": "left",
@@ -621,7 +621,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "promised_time",
             "label": "Promised event time",
-            "about": "FOR 12:00  SAT DEC 5",
+            "about": "FOR 12:00 PM  SAT DEC 5",
             "size": "normal",
             "bold": True,
             "align": "left",
@@ -868,7 +868,7 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "promised_time",
             "label": "Ready-by time",
-            "about": "READY BY 18:30",
+            "about": "READY BY 6:30 PM",
             "size": "normal",
             "bold": True,
             "align": "left",

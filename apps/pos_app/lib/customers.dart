@@ -6,6 +6,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'clock.dart';
 import 'menu.dart';
 import 'points.dart';
 
@@ -202,9 +203,9 @@ class CustomerCard {
   String? get firstSaid =>
       firstDue <= 0 ? null : '${pointsWords(firstDue)} for a first visit, on the first check they pay';
 
-  /// One line on how well the restaurant knows them: `12 orders since Mar 2025, the last on 3 Nov`. The
+  /// One line on how well the restaurant knows them: `12 orders since Mar 2025, the last on Nov 3`. The
   /// orders the list from before this POS counts for them are counted in, and said: `40 orders since
-  /// Mar 2012, the last on 3 Nov, 38 of them before this POS`. "Since" is said only where it is known for
+  /// Mar 2012, the last on Nov 3, 38 of them before this POS`. "Since" is said only where it is known for
   /// every order counted (the website's part of the list says when somebody ordered last, never first).
   String summary(DateTime now) {
     final here = firstMs != null && lastMs != null && orders > 0 ? orders : 0;
@@ -216,35 +217,14 @@ class CustomerCard {
     final lasts = [if (here > 0) ?lastMs, if (then > 0) ?list?.lastMs];
     final since = firsts.contains(null) ? null : firsts.nonNulls.reduce(math.min);
     final last = lasts.isEmpty ? null : lasts.reduce(math.max);
-    final on = last == null ? null : _on(dayLabel(last, now));
+    final on = last == null ? null : onDayGone(DateTime.fromMillisecondsSinceEpoch(last), now);
     if (all == 1) return ['1 order${then > 0 ? ' before this POS' : ''}', ?on].join(', ');
     return [
-      since == null ? '$all orders' : '$all orders since ${monthLabel(since)}',
+      since == null ? '$all orders' : '$all orders since ${monthYear(DateTime.fromMillisecondsSinceEpoch(since))}',
       if (on != null) 'the last $on',
       if (then > 0) here > 0 ? '$then of them before this POS' : 'all before this POS',
     ].join(', ');
   }
-
-  static String _on(String day) => day == 'today' || day == 'yesterday' ? day : 'on $day';
-}
-
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/// A day as a person says it on the terminal's clock: `today`, `yesterday`, `3 Nov`, or `3 Nov 2025` for
-/// a day of another year.
-String dayLabel(int ms, DateTime now) {
-  final at = DateTime.fromMillisecondsSinceEpoch(ms);
-  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
-  if (days == 0) return 'today';
-  if (days == 1) return 'yesterday';
-  final day = '${at.day} ${_months[at.month - 1]}';
-  return at.year == now.year ? day : '$day ${at.year}';
-}
-
-/// `Mar 2025`.
-String monthLabel(int ms) {
-  final at = DateTime.fromMillisecondsSinceEpoch(ms);
-  return '${_months[at.month - 1]} ${at.year}';
 }
 
 /// A dish of a past order as the menu sells it today, ready to go on a new order.
@@ -321,14 +301,14 @@ class Again {
   const Again({this.lines = const [], this.missing = const []});
 
   factory Again.fromJson(Map<String, dynamic> json) {
-    final all = [for (final l in json['lines'] as List? ?? const []) AgainLine.fromJson(l as Map<String, dynamic>)];
+    final all = [for (final l in json['lines'] as List) AgainLine.fromJson(l as Map<String, dynamic>)];
     return Again(
       lines: [
         for (final l in all)
           if (l.readable) l,
       ],
       missing: [
-        for (final m in json['missing'] as List? ?? const []) AgainMissing.fromJson(m as Map<String, dynamic>),
+        for (final m in json['missing'] as List) AgainMissing.fromJson(m as Map<String, dynamic>),
         for (final l in all)
           if (!l.readable)
             AgainMissing(item: l.item, qty: l.qty, why: 'Its choices could not be read. Ring it in by hand.'),

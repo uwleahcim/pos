@@ -549,7 +549,7 @@ void main() {
       words = false;
       await tapKey(tester, 'today:DUCK:whole');
       expect(find.text('That is not on the menu any more.'), findsNothing);
-      expect(find.text(hubAway), findsOneWidget);
+      expect(find.text('$hubAway: it is as it was.'), findsOneWidget);
       expect(allLit(tester), ['onSale:DUCK:whole']);
       expect(told, isEmpty);
     });

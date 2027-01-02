@@ -83,7 +83,7 @@ on", walks through them.
 - **The tunnel's card says how the tunnel stands**, under the line about its token ("Set · tunnel 6ff42ae2
   · typed here by Mike, today": the start of the tunnel's id at Cloudflare, never the token). "On its way
   to Cloudflare, not connected yet" right after the token is saved; the page looks again by itself every
-  two seconds for half a minute, and then says "Connected to Cloudflare since 14:02", or in red why not:
+  two seconds for half a minute, and then says "Connected to Cloudflare since 2:02 PM", or in red why not:
   Cloudflare did not take the token, the hub cannot reach Cloudflare, or what Cloudflare's program last said.
 - **Try it**, on either card, asks for the address GloriaFood sends to (`orders.example.com`; leave it
   empty to try the push door alone). The hub knocks at its own push door and, with an address, from outside

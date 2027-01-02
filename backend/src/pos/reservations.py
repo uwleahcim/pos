@@ -348,11 +348,6 @@ def at_of(day: date, minute: int) -> int:
     return int(at.timestamp() * 1000)
 
 
-def day_words(day: date) -> str:
-    """A day as a host says it: "Sat 21 Nov"."""
-    return f"{day:%a} {day.day} {day:%b}"
-
-
 class Reservations:
     """The rules of the reservation book, over a store."""
 
@@ -379,7 +374,7 @@ class Reservations:
         if booking is None:
             raise Refused("unknown_booking", "This reservation is not in the book.")
         if booking.day < self.today():
-            raise Refused("day_over", f"This reservation was for {day_words(booking.day)}. That day is over.")
+            raise Refused("day_over", f"This reservation was for {localtime.day_words(booking.day)}. That day is over.")
         return booking
 
     def _booked(self, booking_id: str) -> Booking:
@@ -404,7 +399,7 @@ class Reservations:
         day = localtime.service_day_of(at_ms)
         standing = sum(1 for b in self._of_day(day) if b.status == "booked" and b.booking_id != but)
         if standing >= MOST_A_DAY:
-            raise Refused("too_many", f"{day_words(day)} has {MOST_A_DAY} reservations already.")
+            raise Refused("too_many", f"{localtime.day_words(day)} has {MOST_A_DAY} reservations already.")
 
     @as_one_step
     def add(
@@ -530,7 +525,7 @@ class Reservations:
 
     def _today_only(self, booking: Booking, what: str) -> None:
         if booking.day != self.today():
-            raise Refused("not_today", f"This reservation is for {day_words(booking.day)}. {what}")
+            raise Refused("not_today", f"This reservation is for {localtime.day_words(booking.day)}. {what}")
 
     @as_one_step
     def arrive(self, booking_id: str, on: bool = True) -> Booking:

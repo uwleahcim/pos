@@ -327,10 +327,16 @@ class _Ask {
 
   String get label => under == null ? group.name : '$under · ${group.name}';
 
+  /// What heads its choices on a tile with no room for the [label]: the dish, since they say themselves what they are.
+  String? get briefer => under;
+
   /// How many are picked that can be sold: one sold out since it was picked answers nothing.
   int get count => group.options
       .where((o) => o.available && choices.picked(group.groupId, o.optionId))
       .fold(0, (n, o) => n + choices.qty(o.optionId));
+
+  /// How many of them are picked, where it takes more than one: " (1/3)".
+  String get soFar => group.minSelect > 1 ? ' ($count/${group.minSelect})' : '';
   bool get answered => count >= group.minSelect;
 
   /// Whether a tap on [option] does something: one sold out since it was picked can be taken off.
@@ -400,15 +406,15 @@ class _RequiredSelectionsSection extends StatelessWidget {
                 ChoiceTile(
                   key: ValueKey(_PendingItemSelection.optionKey(ask, o)),
                   focusNode: focusOf(_PendingItemSelection.optionKey(ask, o)),
-                  groupLabel: ask.group.minSelect > 1
-                      ? '${ask.label} (${ask.count}/${ask.group.minSelect})'
-                      : ask.label,
+                  groupLabel: ask.label + ask.soFar,
+                  briefer: ask.briefer == null ? null : ask.briefer! + ask.soFar,
                   name: ask.choices.picked(ask.group.groupId, o.optionId) && ask.choices.qty(o.optionId) > 1
                       ? '${ask.choices.qty(o.optionId)}x ${o.name}'
                       : o.name,
                   priceLabel: o.free ? null : '+${o.price}',
                   available: o.available,
                   selected: ask.choices.picked(ask.group.groupId, o.optionId),
+                  counts: ask.group.allowQuantity && o.available,
                   taps: ask.taps(o),
                   dish: o.isDish,
                   onTap: () => onToggleOption(ask, o),
