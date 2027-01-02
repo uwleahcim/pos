@@ -125,12 +125,11 @@ class _ItemSheetState extends State<ItemSheet> with _HearsMarks {
   @override
   void _stand(Map<String, bool> onSale) {
     final detail = _detail;
-    if (detail == null) return; // not here yet: the hub gives it as it stands
     setState(() {
-      _detail = markedDish(detail, onSale);
       _sizes = [for (final size in _sizes) markedSize(size, onSale)];
+      if (detail != null) _detail = markedDish(detail, onSale);
     });
-    _reprice();
+    if (detail != null) _reprice(); // (one that is still on its way comes marked, and is priced then)
   }
 
   void _reprice() {

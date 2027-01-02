@@ -169,6 +169,9 @@ def test_a_hub_with_a_database_tells_it_too_between_its_looks_at_the_database():
     clock.at = NIGHT_OVER
     service.refresh()  # (the database was looked at a moment ago, and is not asked again)
     assert told == [1, 1]
+    clock.at += timedelta(seconds=1)
+    service.refresh()  # told on the stroke of four, they are not told again a second later
+    assert told == [1, 1]
 
 
 @pytest.mark.parametrize("body", [{"until": "tomorrow"}, {"until": "2027-01-03"}, {"until": ""}, {"until": 4}])

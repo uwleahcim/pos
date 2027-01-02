@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -269,6 +270,7 @@ void main() {
     late LiveHub live;
     late PosApi api;
     late List<ChosenLine> chosen;
+    late Map<String, Completer<void>> onItsWay; // by its path, what the hub answers and has not come yet
     Finder out(String key) => find.descendant(of: keyed(key), matching: find.text('86'));
     VoidCallback? add(WidgetTester tester) =>
         tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Add')).onPressed;
@@ -277,7 +279,13 @@ void main() {
     Future<void> menuTold(WidgetTester tester, String open) async {
       t = await terminal(tester);
       live = LiveHub(t.hub);
-      api = PosApi(t.settings, client: live.client)..live.start();
+      onItsWay = {};
+      final client = MockClient.streaming((request, body) async {
+        final answer = await live.handle(request, body);
+        await onItsWay[request.url.path]?.future;
+        return answer;
+      });
+      api = PosApi(t.settings, client: client, timeout: const Duration(hours: 1))..live.start();
       chosen = [];
       await tester.pumpWidget(
         MaterialApp(
@@ -375,6 +383,47 @@ void main() {
       await settled(tester);
       expect(allLit(tester), ['today:GTC:pint', 'onSale:GTC:quart']);
       await done(tester);
+      await finish(tester);
+    });
+
+    testWidgets('a size that runs out while the dish is still on its way shows it too', (tester) async {
+      await menuTold(tester, "Chef's Specials");
+      final dish = onItsWay['/menu/items/GTC'] = Completer();
+      Future<void> moment() async {
+        for (var n = 0; n < 10; n++) {
+          await tester.pump(const Duration(milliseconds: 50)); // (the sheet turns its wheel, and never settles)
+        }
+      }
+
+      await tester.longPress(find.text(gtc));
+      await moment();
+      expect(keyed('choice:rice:brown@0'), findsNothing);
+      t.hub.marks['GTC:pint'] = Hub.nightOver;
+      live.changed(topics: ['menu']);
+      await moment();
+      dish.complete();
+      await settled(tester);
+      expect(keyed('choice:rice:brown@0'), findsOneWidget);
+      expect(out('size:GTC:pint'), findsOneWidget);
+      expect(out('size:GTC:quart'), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('once it is closed it hears nothing, and what was on its way to it is nothing to it', (tester) async {
+      await menuTold(tester, "Chef's Specials");
+      await tester.longPress(find.text(gtc));
+      await settled(tester);
+      final menu = onItsWay['/menu'] = Completer();
+      await told(tester, {'GTC:pint': Hub.nightOver});
+      await tester.tap(find.text('Cancel'));
+      await settled(tester);
+      expect(find.byType(ItemSheet), findsNothing);
+      menu.complete();
+      await settled(tester);
+      expect(tester.takeException(), isNull);
+      t.hub.requests.clear();
+      await told(tester, {});
+      expect(t.hub.requests, ['GET /menu?channel=pos&locale=en']); // the menu behind it, and no more
       await finish(tester);
     });
 
