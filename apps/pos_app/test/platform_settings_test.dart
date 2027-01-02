@@ -32,6 +32,20 @@ void main() {
       }
     });
 
+    test('the service that says the phone is on ends with the app', () {
+      // (audit of 2026-12-10, fourth pass) The phone is the app's Dart side, which ends with its screen. A
+      // service left behind kept the notification "POS phone is on" up, with nothing there to ring.
+      final services = RegExp(r'<service\s[^>]*>').allMatches(manifest).map((m) => m.group(0)!).toList();
+      expect(services, hasLength(1));
+      expect(services.single, contains('android:name=".PhoneService"'));
+      expect(services.single, contains('android:stopWithTask="true"'));
+      const kotlin = 'android/app/src/main/kotlin/org/chinasky/pos_app';
+      final service = read('$kotlin/PhoneService.kt');
+      expect(service, contains('return START_NOT_STICKY'));
+      expect(service, isNot(contains('START_STICKY')));
+      expect(read('$kotlin/MainActivity.kt'), contains('PhoneService.set(this, false)'));
+    });
+
     test('no switch lets plain http through to anywhere', () {
       expect(manifest, isNot(contains('usesCleartextTraffic')));
       expect(manifest, contains('android:networkSecurityConfig="@xml/network_security_config"'));
