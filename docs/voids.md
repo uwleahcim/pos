@@ -466,7 +466,8 @@ closed and not paid in full; when the money comes, a manager opens it again and 
 **With no hub or cloud answering**, a check that was paid closes as ever: the payment and the close wait on
 the device and go when a hub is back. If a dish came from another screen meanwhile, the hub keeps the check
 open with the payment on it, and the device says what was not done (`outbox.md`). A check nobody paid has
-to wait, since nobody can check a PIN, and the box says so.
+to wait, since nobody can check a PIN, and the box says so. So does one this device never read, whose sum
+nobody can say: it stays open, and the screen says why (`through-an-outage.md`, "A sum that is not known").
 
 ### Where it shows
 

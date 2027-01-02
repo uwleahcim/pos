@@ -18,7 +18,11 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _Orde
     // a to-go order that was handed over was asked for its money then (setToGoStage): it may be paid later
     final handedOver = order.isTakeout && order.fields['stage'] == 'picked_up';
     if (handedOver) return _append(closeOp());
-    // (a check this screen has no figures of is left to the hub, which keeps it open if money is owed)
+    // A check this screen has no figures of is left to the hub, which keeps it open if money is owed. While none
+    // answers it stays open: it stood here as closed until the hub was back, and nobody was asked for the money.
+    if (due == null && !widget.api.connection.value.isOnline) {
+      return _say('${_noSums('this check')} It stays open: close it once a hub answers.');
+    }
     if (due == null || cents(due) <= 0) return _append(closeOp(nothingDue: true));
     var reasons = const <VoidReason>[]; // none while nobody can check a PIN: a payment needs no hub
     if (widget.api.connection.value.isOnline) {

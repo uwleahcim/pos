@@ -98,7 +98,10 @@ rang in during an outage was forgotten when the check was left: opened again, it
   why, **Not now** and **Send unpaid**. The button **Pay** says "What this order comes to could not be read"
   and why, and takes nothing.
 - **Close** asks for no reason that nobody can give yet: the hub judges it, and refuses to close a check with
-  money owed ([voids.md](voids.md), "Closing a check with money owed").
+  money owed ([voids.md](voids.md), "Closing a check with money owed"). While none answers the check stays open,
+  and the screen says so: "What this check comes to could not be read. The hub is not answering. It stays open:
+  close it once a hub answers." Until 2027-01-02 it stood there as closed, with nobody asked for the money, and
+  the hub refused it when it was back.
 - **Same again** says what the order comes to at once, and a dish whose choices are changed in an outage has them
   to change ("This line has no menu choices to change" stood there once the check had been left).
 - **A sent dish that only this device has a price for**, changed into one that costs less, takes the word a

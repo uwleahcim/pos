@@ -412,6 +412,26 @@ void main() {
       await stop(tester);
       t.outbox.dispose();
     });
+
+    testWidgets('keeps its check open while nobody can say what that comes to', (tester) async {
+      // (it stood there as closed, with nobody asked for the money. The hub refused it when it was back: an hour
+      // after the guest had gone, it may be)
+      final t = await cutOff(tester, read: false);
+      await ring(tester);
+      await tester.tap(key('action:Close'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(Dialog), findsNothing);
+      expect(
+        find.textContaining(
+          RegExp(r'^What this check comes to could not be read\..* It stays open: close it once a hub answers\.$'),
+        ),
+        findsOneWidget,
+      );
+      expect([for (final op in t.outbox.localOps('o1')) op['kind']], ['add_line']);
+      await stop(tester);
+      t.outbox.dispose();
+    });
   });
 
   group('an order that was started here', () {

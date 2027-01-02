@@ -86,10 +86,10 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     return order == null ? null : _checkOf(order).withSums;
   }
 
-  /// Why nobody can say what the order comes to.
-  String get _noSums => switch (_sumsLost) {
-    final err? => notRead(err, 'What this order comes to'),
-    null => 'What this order comes to is not known yet.',
+  /// Why nobody can say what [it] comes to.
+  String _noSums([String it = 'this order']) => switch (_sumsLost) {
+    final err? => notRead(err, 'What $it comes to'),
+    null => 'What $it comes to is not known yet.',
   };
 
   /// Asked before an order goes to the kitchen that nobody can say the price of: no food leaves unpaid without
@@ -100,7 +100,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
       builder: (context) => AlertDialog(
         title: const Text('Send it without taking money?'),
         scrollable: true,
-        content: Text('$_noSums It goes to the kitchen now, and is paid for later.'),
+        content: Text('${_noSums()} It goes to the kitchen now, and is paid for later.'),
         actions: [
           TextButton(autofocus: true, onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
           FilledButton(
@@ -180,7 +180,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     final sums = check ?? await _sumsNow(), due = sums?.due;
     if (!mounted) return;
     if (due == null || cents(due) <= 0) {
-      return _say(due == null ? '$_noSums Nothing was taken.' : 'Nothing is due on it any more.');
+      return _say(due == null ? '${_noSums()} Nothing was taken.' : 'Nothing is due on it any more.');
     }
     final choice = await showDialog<PayChoice>(
       context: context,
