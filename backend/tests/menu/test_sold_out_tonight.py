@@ -314,11 +314,9 @@ def test_one_that_is_not_on_the_menu_leaves_all_of_them_as_they_were():
     c, service, _ = client()
     told: list[int] = []
     service.on_change = lambda: told.append(1)
-    assert mark(c, "GTC:quart", also=["GTC:pint", "GTC:bucket"], code=404) == {
-        "error": "unknown_id",
-        "id": "GTC:bucket",
-    }
-    assert mark(c, "GTC:bucket", also=["GTC:pint"], code=404) == {"error": "unknown_id", "id": "GTC:bucket"}
+    gone = {"error": "unknown_id", "id": "GTC:bucket", "message": "That is not on the menu any more."}
+    assert mark(c, "GTC:quart", also=["GTC:pint", "GTC:bucket"], code=404) == gone
+    assert mark(c, "GTC:bucket", also=["GTC:pint"], code=404) == gone
     assert c.get("/menu/86").json() == {"items": []} and told == []
 
 

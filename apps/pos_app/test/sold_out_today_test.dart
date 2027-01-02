@@ -525,9 +525,13 @@ void main() {
           (_) async => words
               ? http.Response(
                   jsonEncode({
-                    'detail': {'error': 'bad_target', 'message': 'Nothing on the menu is called that.'},
+                    'detail': {
+                      'error': 'unknown_id',
+                      'id': 'DUCK:whole',
+                      'message': 'That is not on the menu any more.',
+                    },
                   }),
-                  409,
+                  404,
                 )
               : throw http.ClientException('refused'),
         ),
@@ -540,11 +544,11 @@ void main() {
         ),
       );
       await tapKey(tester, 'today:DUCK:whole');
-      expect(find.text('Nothing on the menu is called that.'), findsOneWidget);
+      expect(find.text('That is not on the menu any more.'), findsOneWidget);
       expect(allLit(tester), ['onSale:DUCK:whole']);
       words = false;
       await tapKey(tester, 'today:DUCK:whole');
-      expect(find.text('Nothing on the menu is called that.'), findsNothing);
+      expect(find.text('That is not on the menu any more.'), findsNothing);
       expect(find.text(hubAway), findsOneWidget);
       expect(allLit(tester), ['onSale:DUCK:whole']);
       expect(told, isEmpty);

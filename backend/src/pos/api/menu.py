@@ -153,7 +153,8 @@ def add_menu(app: FastAPI) -> None:
         menu: MenuService = hub.menu
         for target in (body.target_id, *body.also):
             if target not in menu.defs.variants and target not in menu.defs.options:
-                raise HTTPException(404, {"error": "unknown_id", "id": target})
+                message = "That is not on the menu any more."  # taken off it while a screen had its box open
+                raise HTTPException(404, {"error": "unknown_id", "id": target, "message": message})
         one_size = body.target_id in menu.defs.variants and not body.also
         if body.remaining is not None and (body.status != "available" or not one_size):
             # a number left is for a dish that is on sale, one size at a time; a choice that is only a word has none
