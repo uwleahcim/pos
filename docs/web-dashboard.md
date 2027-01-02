@@ -64,7 +64,8 @@ figures yet it says only "The hub is not answering". Nothing drops into the page
 - **Open checks**, oldest first.
 - **Kitchen is busy**: the minutes added to every quote. One tap, and it acts at once (it is the rush button
   of the app).
-- **Sold out**: the 86 board, with **Bring back** on each line.
+- **Sold out**: the 86 board in the words of the app's list (when each is back, and for a choice the groups
+  it is out in), with **Bring back** on each line.
 - **Came off the checks** (voids, comps, discounts), **On the clock**, **Online orders**.
 
 **Sales** is one day in full, any day: the six figures of the day's report, the day hour by hour, where the

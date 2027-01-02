@@ -53,8 +53,9 @@ handed to other roles under **Who may do what** (see `roles.md`); whoever was ha
 the menu, and behind their own PIN only the rows they may open. The screen holds:
 
 - **Sold out and running low**, first, because it is what a manager looks at during service: how many
-  dishes are sold out and how many have a number left, and the list of them with the fewest left at the top
-  (see `eighty-six.md`). Not a setting: a dish is put on it from the order screen.
+  dishes and choices are sold out and how many have a number left, and the list of them: what is out with when
+  it is back, then the fewest left first (see `eighty-six.md`). Not a setting: they are put on it from the order
+  screen.
 - **Today**, under it, for during service: the night as it stands on one screen, beside the same day last
   week at this time (see `today.md`). It is under **More** on the orders screen as well. Not a setting either.
 - **The day**, under that, for when service is over: what is still open, the day's sales, the money taken and

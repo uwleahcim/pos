@@ -27,11 +27,12 @@ a slot: "a combo is an item whose modifier groups offer other items as choices" 
   defaults are filled in, and only what they leave open is asked right under it, so a roll with a sauce to
   pick opens that one question under the roll (a block titled with the dish in the sheet, a tray button
   named "Kappa Maki · Sauce" in the tray), and a roll that needs nothing is simply chosen. A hold on the
-  button or the tray button opens the dish's own sheet: every choice on it, as its tile would show them, and a
-  note to the kitchen ("no sesame"), even when the dish has no choices at all; Done chooses the dish as made
-  there, and the button shows a tune mark once the dish differs from how it comes. The line goes on the check
-  only when every question down the levels is answered. Nesting goes as deep as the menu does (the hub stops
-  at eight levels, and refuses a menu where a dish offers itself).
+  button or the tray button opens the dish's own sheet: every choice on it, as its tile would show them, a
+  note to the kitchen ("no sesame"), even when the dish has no choices at all, and **86** for when the kitchen
+  is out of it (`eighty-six.md`); Done chooses the dish as made there, and the button shows a tune mark once
+  the dish differs from how it comes. The line goes on the check only when every question down the levels is
+  answered. Nesting goes as deep as the menu does (the hub stops at eight levels, and refuses a menu where a
+  dish offers itself).
 - **Layout.** The item sheet shows a dish's sizes and choices as the menu shows categories and dishes: a
   grid of buttons of the same shape, as many across as the screen takes, with the price in a badge. The tray
   under the tiles uses the same buttons.

@@ -21,7 +21,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
 ## Every document, by area
 
 - **The menu:** [Menus](docs/menus.md), [Choices that are dishes](docs/modifiers.md),
-  [What Extra, On the side and Light cost](docs/word-prices.md), [Sold out, and a number left](docs/eighty-six.md),
+  [What Extra, On the side and Light cost](docs/word-prices.md),
+  [Sold out until tomorrow, and a number left](docs/eighty-six.md),
   [Off-menu dishes and market prices](docs/off-menu-dish.md), [What goes with a dish](docs/goes-with.md),
   [A dish that goes to its own course](docs/own-course.md),
   [Dish names in Chinese](docs/dish-names.md), [Allergies told at the table](docs/allergies.md),

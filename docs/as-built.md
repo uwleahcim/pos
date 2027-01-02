@@ -106,8 +106,9 @@ The numbers are the design's own.
   PostgreSQL in the design's schema with an audit of every change (`pos/menu/store.py`); names in any
   number of languages with fallback chains (`pos/menu/defs.py`); the spreadsheet round trip and the import
   of the restaurant's GloriaFood menu; allergens; recipes and what a dish costs to make
-  (`docs/cost-per-dish.md`); sold out and a number left (`docs/eighty-six.md`); market prices and off-menu
-  dishes (`docs/off-menu-dish.md`); the menu editor in the app.
+  (`docs/cost-per-dish.md`); sold out, for the night or until it is brought back, and a number left
+  (`docs/eighty-six.md`); market prices and off-menu dishes (`docs/off-menu-dish.md`); the menu editor in the
+  app.
 - **Design only.** The media library: no photo of a dish is kept or shown.
 
 ### 8. Taxes
