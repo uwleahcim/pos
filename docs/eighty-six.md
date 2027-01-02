@@ -61,13 +61,14 @@ What is out is crossed out with an `86` wherever it is offered, and the dish is 
 
 **A choice that is a dish** (the soup with a lunch special, a roll of the maki combination; `modifiers.md`) is
 out when the dish is. A hold on it opens the dish's own sheet, as it did, now with **86** at its foot; when it
-is out already, the hold opens its 86 box. (A dish that is on no menu open now has no 86 there: it is marked
-from its tile, while its menu is open.)
+is out already, the hold opens its 86 box. (There is no 86 on it for a dish that is on no menu open now, nor
+for a size that no tile has: the small General Tso's of a combination is not the pint or the quart.)
 
 ## Picked before it ran out
 
-- **In a sheet or a tray that is open at the time**, what was picked stays lit and has the `86` on it, so that
-  it is clear what has to change. The dish cannot be added with it. A tap takes it off, and another is picked.
+- **In a sheet or a tray that is open at the time**, at whatever screen it was marked: what was picked stays
+  lit and has the `86` on it, so that it is clear what has to change. The dish cannot be added with it. A tap
+  takes it off, and another is picked. Brought back, it is there again at once.
 - **On a check already**, sent to the kitchen or not, the dish stays as it was rung in and keeps its price. Its
   note can be changed, and there can be fewer of it. One more of it, or the same dish made another way with the
   brown rice still on it, would need brown rice: the sheet says "Brown Rice is sold out", and so does the hub.
@@ -118,7 +119,8 @@ At four in the morning, the restaurant's own time (`POS_TIMEZONE`), not at midni
 - what was **Out today** is on sale again;
 - a number left is gone, and a dish that reached zero is on sale again with no number.
 
-What was marked **Stays out** is still out.
+What was marked **Stays out** is still out. Every screen is told at that moment, also one that was left on all
+night.
 
 **While no hub answers**, a terminal goes by the menu it read last and by the clock: what it knew to be out
 until four is on sale on it from then on. What is out is known for every dish the device has seen, also where
@@ -167,9 +169,12 @@ the dish itself was saved before it ran out.
   name, `status` and `until`. The app finds the same choice in other groups by its name (`Menus.places`). That
   rule is the app's alone: the hub marks the ids it is given.
 - An 86 does not move the menu's revision, so `GET /menu/revision` says nothing of it: the live feed does
-  (`adr/0007-the-hub-tells-the-screens.md`). What a device saved of a dish is from the day the menu was last
-  edited, so the app lays the menus it read last over it (`markedDish`), and ends what is over by the clock
-  (`asOf`), both in `apps/pos_app/lib/eighty_six.dart`.
+  (`adr/0007-the-hub-tells-the-screens.md`). It says so too when a night ends with something marked for it,
+  though nobody wrote anything (`MenuService._ended`, looked for once a second): a screen keeps each dish it
+  read until it hears that the menu changed (`apps/pos_app/lib/items_seen.dart`).
+- What a device saved of a dish is from the day the menu was last edited, so the app lays the menus it read
+  last over it (`markedDish`), and ends what is over by the clock (`asOf`), both in
+  `apps/pos_app/lib/eighty_six.dart`.
 - The board is `pos.menu.board.Board`, the half of `MenuEngine` that knows what can be sold at a moment.
   `status_of` says sold out at zero, `choice_status` says it of an option and of the dish behind it. In a line
   being priced a default that is out is left out where the group may be empty; where it may not, the line says

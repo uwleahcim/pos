@@ -116,12 +116,51 @@ def test_for_tonight_becomes_for_good_and_the_other_way_round():
 
 
 def test_a_number_left_says_when_it_clears_and_a_dish_marked_out_has_no_number():
-    c, _, _ = client()
+    c, service, _ = client()
     (row,) = mark(c, ROLL, "available", remaining=3)
     assert (row["status"], row["left"]) == ("available", 3) and datetime.fromisoformat(row["until"]) == NIGHT_OVER
     assert datetime.fromisoformat(offer(c, ROLL)["until"]) == NIGHT_OVER
     (row,) = mark(c, ROLL, until="tonight")  # the last three fell on the floor
     assert row["status"] == "sold_out" and "left" not in row and offer(c, ROLL)["left"] is None
+    assert mark(c, ROLL, remaining=3, code=422) == {"error": "bad_count", "id": ROLL}  # one or the other
+    out = service.engine.availability_for(ROLL, "sold_out", remaining=3)
+    assert out is not None and out.remaining is None  # and nothing is left to count, whoever asks the engine
+
+
+def test_the_screens_are_told_when_the_night_is_over():
+    """A screen that is never switched off keeps what it read of a dish until it hears that the menu changed.
+    Nobody writes anything at 4 AM, so it is the clock that says so: once for all that ended, a number left too."""
+    c, service, clock = client()
+    told: list[datetime] = []
+    service.on_change = lambda: told.append(clock.at)
+    mark(c, ROLL, until="tonight")
+    mark(c, "rice:brown", until="tonight")
+    mark(c, "GTC:quart", "available", remaining=3)
+    mark(c, "TSINGTAO:bottle")  # until somebody brings it back: no night ends that
+    assert told == [EVENING] * 4
+    clock.at = NIGHT_OVER - timedelta(seconds=1)
+    service.refresh()
+    assert len(told) == 4
+    clock.at = NIGHT_OVER + timedelta(seconds=1)  # (a look is once a second, and seldom on the stroke of four)
+    service.refresh()
+    service.refresh()
+    assert told[4:] == [clock.at]
+    clock.at += timedelta(days=1)
+    service.refresh()
+    assert len(told) == 5
+
+
+def test_a_hub_with_a_database_tells_it_too_between_its_looks_at_the_database():
+    clock = Clock(EVENING)
+    _, kept, told = hub()
+    service = MenuService(store=kept, now=clock)
+    service.on_change = lambda: told.append(1)
+    service.set_availability("GTC:quart", "sold_out", tonight=True)
+    service.refresh(force=True)
+    assert told == [1]
+    clock.at = NIGHT_OVER
+    service.refresh()  # (the database was looked at a moment ago, and is not asked again)
+    assert told == [1, 1]
 
 
 @pytest.mark.parametrize("body", [{"until": "tomorrow"}, {"until": "2027-01-03"}, {"until": ""}, {"until": 4}])
@@ -162,6 +201,7 @@ def test_the_menu_lists_every_choice_that_is_only_a_word_with_its_group():
     # group after group, in the menu's order
     groups = [row["group"] for row in listed]
     assert [g for n, g in enumerate(groups) if n == 0 or groups[n - 1] != g] == list(dict.fromkeys(groups))
+    assert groups.index("Rice") < groups.index("Sauces") < groups.index("Sushi options")
 
 
 def test_a_choice_nobody_can_pick_is_not_listed():
@@ -175,6 +215,9 @@ def test_a_choice_nobody_can_pick_is_not_listed():
     service._changed()
     assert "rice:none" not in choices(c)  # taken off the menu
     assert not [o for o in choices(c) if o.startswith("addons:")]  # a group no dish asks
+    defs.options["rice:brown"] = replace(defs.options["rice:brown"], child_groups=("addons",))
+    service._changed()
+    assert [o for o in choices(c) if o.startswith("addons:")]  # asked of whoever has the brown rice
 
 
 def test_a_choice_marked_for_tonight_is_off_where_it_is_picked_and_back_by_itself():
@@ -192,6 +235,19 @@ def test_a_choice_marked_for_tonight_is_off_where_it_is_picked_and_back_by_itsel
     assert option(c, "GTC", "rice:brown")["status"] == "available"
     assert choices(c)["rice:brown"] == {**choices(c)["rice:brown"], "status": "available", "until": None}
     assert add(c, "o1", "L3", 3, brown)["refused"] == []
+
+
+def test_a_choice_that_is_a_dish_is_out_when_the_dish_is_and_when_it_is_itself():
+    """The egg roll beside a combination plate: out with the egg rolls themselves, and off the plate alone
+    (by a program of ours or the web: a screen marks the dish) with the egg rolls still on sale."""
+    c, _, _ = client()
+    roll, beside = "EGGROLL:regular", "side_slot:eggroll"
+    (row,) = mark(c, roll, until="tonight")
+    assert "groups" not in row and option(c, "C5", beside)["status"] == "sold_out"
+    mark(c, roll, "available")
+    (row,) = mark(c, beside, until="tonight")
+    assert row["groups"] and option(c, "C5", beside)["status"] == "sold_out"
+    assert offer(c, roll)["status"] == "available"
 
 
 def test_the_same_rice_is_marked_everywhere_in_one_go_and_is_one_row_of_the_board():
@@ -219,6 +275,13 @@ def test_what_was_not_marked_the_same_is_a_row_of_its_own():
     rows = mark(c, JUICE, until="tonight")
     assert [r["groups"] for r in rows if r["name"] == "Pineapple"] == [["Juice"]]
     assert choices(c)[FRUIT]["status"] == "available"
+
+
+def test_what_two_people_marked_is_a_row_of_each():
+    c, _, _ = client("gloriafood")
+    mark(c, BROWN)
+    rows = mark(c, LUNCH_BROWN, by="Ben")
+    assert [(r["groups"], r["by"]) for r in rows] == [(["Lunch Rice"], "Ben"), (["Rice"], "Amy")]
 
 
 def test_all_the_sizes_of_a_dish_are_marked_in_one_go():

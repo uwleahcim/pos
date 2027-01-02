@@ -213,7 +213,8 @@ class MenuService:
         self.revision = 0
         self._checked = 0.0
         # Called when what the menu sells changed here: a save, a save picked up from elsewhere, the 86
-        # board. The API tells the screens through it (`pos.api.feed`).
+        # board, a night that ended what was marked for it. The API tells the screens through it
+        # (`pos.api.feed`).
         self.on_change: Callable[[], object] | None = None
         self._changes = 0  # counts them: an answer kept from before a change is not given again
         self._kept: OrderedDict[tuple[str, str], tuple[MenuEngine, int, datetime, list[dict[str, Any]]]]
@@ -230,6 +231,7 @@ class MenuService:
         self._refreshing = threading.Lock()  # one look at the database for news at a time
         self._still = False  # True on the copy an answer is worked out from (`_of_one_menu`)
         self._board = ""  # the 86 board's mark as this hub last read it (`MenuStore.marks`)
+        self._looked = self._now()  # when the board was last looked over for what has ended since (`_ended`)
         self._ahead = ahead.InMemory()  # the prices kept for a day, on a hub with no database to keep them
         self._ahead_after = 0.0  # no look for prices to start before this (`time.monotonic`): the last one failed
         if store is not None:
@@ -258,7 +260,10 @@ class MenuService:
         either was news to this hub.
 
         Each look begins with the prices kept for a day (`pos.menu.ahead`): where that day has come, they are
-        put on the menu first, and the look then finds the menu moved like after any save."""
+        put on the menu first, and the look then finds the menu moved like after any save. And where the night
+        ended since the last look, with something marked for it, the screens are told (`_ended`)."""
+        if self._ended():
+            self._changed()
         if self.store is None:
             return self._start_ahead()
         now = time.monotonic()
@@ -288,6 +293,14 @@ class MenuService:
             self._refreshing.release()
         self._changed()
         return True
+
+    def _ended(self) -> bool:
+        """Whether something on the 86 board ended by itself since the last look: the night is over, and what
+        was out for tonight is on sale again. Nobody wrote anything, so nothing in the database says so; but a
+        screen that is never switched off keeps what it read of a dish until it hears that the menu changed,
+        and would have last night's brown rice sold out all day."""
+        before, self._looked = self._looked, self._now()
+        return any(s.until and before < s.until <= self._looked for s in self.engine.availability.values())
 
     def _changed(self) -> None:
         self._changes += 1
